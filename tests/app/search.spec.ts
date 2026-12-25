@@ -12,6 +12,8 @@ test("search works with the keyboard alone", async ({ app }) => {
   await expect(box).toBeFocused();
   await app.page.keyboard.type("poet");
   await expect(found).toHaveCount(3);
+  // "poe" finds the same three in another order.
+  await expect(app.page.getByLabel("Found ideas")).toHaveAttribute("aria-busy", "false");
   await app.page.keyboard.press("ArrowDown");
   await expect(found.nth(1)).toBeFocused();
   await app.page.keyboard.press("ArrowDown");
@@ -31,6 +33,22 @@ test("search works with the keyboard alone", async ({ app }) => {
   await app.page.keyboard.press("Enter");
   await expect(app.page.getByRole("dialog")).toHaveCount(0);
   await expect(app.panel).toHaveAccessibleName("Write a poetry newsletter");
+});
+
+test("results that come late leave the keyboard where it can go on", async ({ app }) => {
+  await app.open();
+  await app.dump("Read more poetry. Write some poetry. Buy stamps for letters.");
+  await app.page.keyboard.press("Meta+k");
+  const box = app.page.getByRole("searchbox", { name: "Find ideas" });
+  const found = app.page.getByRole("list", { name: "Found ideas" }).getByRole("button");
+  await app.page.keyboard.type("poetry");
+  await expect(found).toHaveCount(2);
+  await box.fill("stamps slowly");
+  await app.page.keyboard.press("ArrowDown");
+  await expect(found.nth(1)).toBeFocused();
+  // The one that was chosen is gone.
+  await expect(found).toHaveText([/Buy stamps/]);
+  await expect(box).toBeFocused();
 });
 
 test("search can stay in one space, and says when it finds nothing", async ({ app }) => {

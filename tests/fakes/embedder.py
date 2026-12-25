@@ -1,6 +1,7 @@
 """A pretend meaning model. Texts are alike if they share telling words.
 
-Any two ideas are a little alike, as with the real model.
+Any two ideas are a little alike, as with the real model. A question with
+"slowly" in it takes a second.
 """
 
 import array
@@ -9,6 +10,7 @@ import json
 import math
 import os
 import sys
+import time
 import zlib
 
 import common
@@ -34,6 +36,8 @@ def main() -> None:
     common.send(event="ready")
     for line in sys.stdin:
         request = json.loads(line)
+        if request["as"] == "question" and "slowly" in request["texts"][0]:
+            time.sleep(1)
         common.send(event="result", vectors=[embed(x, request["as"]) for x in request["texts"]])
 
 

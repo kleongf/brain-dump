@@ -1,7 +1,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { GraphNode, SearchResult } from "@shared/types";
 import clsx from "clsx";
-import { type KeyboardEvent, useDeferredValue, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import KindMark from "../components/KindMark";
 import { Choices } from "../components/SettingControls";
 import { showError } from "../errors";
@@ -43,6 +50,8 @@ function Search() {
   const hurry = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  /** Whether the keyboard was in the list when the last results came. */
+  const wasInList = useRef(false);
 
   const choose = (node: GraphNode) => {
     setSearchOpen(false);
@@ -56,6 +65,7 @@ function Search() {
       : Promise.resolve([]);
     search.then((results) => {
       if (!current) return;
+      wasInList.current = !!list.current?.contains(document.activeElement);
       setFound({ query: wanted, where, results });
       if (hurry.current && results[0]) choose(results[0].node);
       hurry.current = false;
@@ -64,6 +74,13 @@ function Search() {
       current = false;
     };
   }, [wanted, where, spaceId]);
+
+  // The idea that was chosen may be gone. Without this, no key would do anything.
+  useLayoutEffect(() => {
+    if (wasInList.current && !list.current!.contains(document.activeElement)) {
+      input.current!.focus();
+    }
+  }, [found]);
 
   const { results } = found;
   const isCurrent = found.query === query.trim() && found.where === where;
@@ -130,6 +147,7 @@ function Search() {
       <ul
         ref={list}
         aria-label="Found ideas"
+        aria-busy={!isCurrent}
         onKeyDown={onListKeyDown}
         className="group max-h-90 overflow-y-auto"
       >
