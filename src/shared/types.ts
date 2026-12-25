@@ -92,9 +92,19 @@ export interface GraphEdge {
   by: "model" | "user";
 }
 
+/** Ideas that belong together, by their links and by what they mean. */
+export interface Topic {
+  id: string;
+  name: string;
+  /** The idea first that the others hang on most. */
+  nodeIds: string[];
+}
+
 export interface Graph {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** The largest first. An idea is in one of them, or in none. */
+  topics: Topic[];
 }
 
 /** What a dump did to the graph. */

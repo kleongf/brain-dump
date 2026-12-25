@@ -76,3 +76,21 @@ export const ANSWER_FROM = 0.3;
 /** Those that fit this much worse than the best one are left out. */
 export const ANSWER_BESIDE_BEST = 0.2;
 export const MAX_ANSWER_TOKENS = 700;
+
+/**
+ * Topics are ideas that pull each other together. A link pulls with a strength
+ * of 1. So do two ideas whose topics are at least ALIKE_SURE alike, and it goes
+ * down to nothing at ALIKE_FROM. Any two topics are about 0.67 alike. These
+ * numbers are from tests/lab, where the subject of each idea is known.
+ */
+export const ALIKE_FROM = 0.75;
+export const ALIKE_SURE = 0.9;
+/** Only so many of the ideas that are most alike to one pull it. */
+export const MOST_ALIKE = 4;
+export const FILE_LINK_COUNTS = 0.3;
+/** The model puts what matters most into the first numbers of a vector. The rest of them change nothing here. */
+export const TOPIC_NUMBERS = 256;
+/** A topic with fewer ideas is called like the first of them. */
+export const NAMED_FROM = 3;
+export const MAX_NAME_TOKENS = 16;
+export const LONGEST_TOPIC_NAME = 40;

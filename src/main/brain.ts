@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import {
   type DumpResult,
   type Entry,
   type EntryKind,
+  type Graph,
   type GraphNode,
   MAX_DUMP_LENGTH,
   type NodeChanges,
@@ -20,7 +22,9 @@ import {
   LOOKED_AT_FROM,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
+  MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
+  NAMED_FROM,
   REASON_SAMPLING,
   SAME_FROM,
   SAME_LIKELY,
@@ -52,15 +56,17 @@ import {
   yesOf,
 } from "./graph/link";
 import type { Idea } from "./graph/split";
+import { namePrompt, readName, Topics } from "./graph/topics";
 import { type ChatServer, type PromptMessage, weigh, write } from "./llm";
+import type { ReadAs } from "./models";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
 
 /** The models that the graph is made with. Tests bring their own. */
 export interface Models {
   chat: (signal: AbortSignal) => Promise<ChatServer>;
-  /** What texts mean. A question is read in a different way than an idea. */
-  meaning: (texts: string[], as: "idea" | "question") => Promise<Float32Array[]>;
+  /** What texts mean. It depends on what they are read as. */
+  meaning: (texts: string[], as: ReadAs) => Promise<Float32Array[]>;
   /** Whether `meaning` would answer right away. */
   meaningReady: () => boolean;
 }
@@ -86,13 +92,18 @@ export class Brain {
   private readonly lanes = { dump: false, question: false };
   private readonly moving = new AbortController();
   private catchingUp = false;
+  /** While a topic gets a name. Stopped as soon as there is something else to do. */
+  private naming: AbortController | null = null;
+  private readonly topics: Topics;
   private closed = false;
 
   constructor(
     private readonly store: BrainStore,
     private readonly models: Models,
     private readonly events: BrainEvents,
-  ) {}
+  ) {
+    this.topics = new Topics(store, randomUUID);
+  }
 
   /** Go on with what was waiting when the app was closed. */
   start(): void {
@@ -107,6 +118,7 @@ export class Brain {
   close(): void {
     this.closed = true;
     this.moving.abort();
+    this.naming?.abort();
     for (const controller of this.working.values()) controller.abort();
   }
 
@@ -154,6 +166,31 @@ export class Brain {
     return left;
   }
 
+  private async readAll(
+    as: ReadAs,
+    next: () => GraphNode[],
+    save: (node: GraphNode, vector: Float32Array) => void,
+  ): Promise<void> {
+    for (;;) {
+      const nodes = next();
+      if (!nodes.length || this.closed) return;
+      const vectors = await this.models.meaning(nodes.map(textOf), as);
+      if (this.closed) return;
+      nodes.forEach((node, index) => {
+        // It may have changed again in the meantime, or be gone.
+        const now = this.store.getNode(node.id);
+        if (now && textOf(now) === textOf(node)) save(now, vectors[index]!);
+      });
+    }
+  }
+
+  /** A space as it is now, sorted into topics. */
+  async graph(spaceId: SpaceId): Promise<Graph> {
+    await this.topics.sort(spaceId);
+    void this.nameTopics();
+    return this.store.getGraph(spaceId);
+  }
+
   updateNode(id: string, changes: NodeChanges): void {
     this.store.updateNode(id, changes);
     this.events.onGraph(this.store.getNode(id)!.spaceId);
@@ -185,22 +222,56 @@ export class Brain {
   async catchUp(): Promise<void> {
     if (this.catchingUp || !this.models.meaningReady()) return;
     this.catchingUp = true;
+    const changed = new Set<SpaceId>();
     try {
-      for (;;) {
-        const nodes = this.store.withoutVector(CATCH_UP);
-        if (!nodes.length || this.closed) break;
-        const vectors = await this.models.meaning(nodes.map(textOf), "idea");
-        if (this.closed) break;
-        nodes.forEach((node, index) => {
-          // It may have changed again in the meantime, or be gone.
-          const now = this.store.getNode(node.id);
-          if (now && textOf(now) === textOf(node)) this.store.saveVector(node.id, vectors[index]!);
-        });
-      }
+      await this.readAll(
+        "idea",
+        () => this.store.withoutVector(CATCH_UP),
+        ({ id }, vector) => this.store.saveVector(id, vector),
+      );
+      await this.readAll(
+        "topic",
+        () => this.store.withoutTopicVector(CATCH_UP),
+        ({ id, spaceId }, vector) => {
+          this.topics.learn(id, vector);
+          changed.add(spaceId);
+        },
+      );
     } catch (error) {
       this.events.log(`[meaning] ${String(error)}`);
     } finally {
       this.catchingUp = false;
+    }
+    // They may belong to other topics now.
+    if (!this.closed) for (const spaceId of changed) this.events.onGraph(spaceId);
+  }
+
+  /** Give names to topics while there is nothing else to do. */
+  private async nameTopics(): Promise<void> {
+    if (this.naming) return;
+    this.naming = new AbortController();
+    const { signal } = this.naming;
+    try {
+      while (!this.closed && !this.busy) {
+        const topic = this.store.topicToName(NAMED_FROM);
+        if (!topic) break;
+        // Not in the turn itself, because it may still be loading.
+        const server = await this.models.chat(signal);
+        const { text } = await this.turns.take(false, signal, () =>
+          write(server, namePrompt(topic.titles), {
+            sampling: REASON_SAMPLING,
+            maxTokens: MAX_NAME_TOKENS,
+            signal,
+          }),
+        );
+        if (signal.aborted) break;
+        this.store.nameTopic(topic.id, readName(text), topic.titles.length);
+        this.events.onGraph(topic.spaceId);
+      }
+    } catch (error) {
+      if (!signal.aborted) this.events.log(`[topics] ${String(error)}`);
+    } finally {
+      this.naming = null;
     }
   }
 
@@ -228,6 +299,7 @@ export class Brain {
   private async work(kind: EntryKind): Promise<void> {
     if (this.lanes[kind]) return;
     this.lanes[kind] = true;
+    this.naming?.abort();
     try {
       for (;;) {
         const entry = this.closed ? null : this.store.nextEntry(kind);
@@ -237,6 +309,7 @@ export class Brain {
     } finally {
       this.lanes[kind] = false;
     }
+    void this.nameTopics();
   }
 
   private async handle(entry: Entry): Promise<void> {
@@ -248,6 +321,8 @@ export class Brain {
       if (entry.kind === "dump") {
         const result = await this.sort(entry, signal);
         this.save({ ...entry, status: "done", result });
+        // First, so that the new ideas appear where their topic is.
+        await this.catchUp();
         this.events.onGraph(this.store.getEntry(entry.id)!.spaceId);
       } else {
         await this.answer(entry, signal);

@@ -3,7 +3,7 @@ import { BrainStore, type PlannedIdea } from "../../src/main/db";
 import type { NodeKind, SpaceId } from "../../src/shared/types";
 
 /** What somebody could have been thinking about for a few weeks. */
-const TOPICS: Record<string, [NodeKind, string, string[]][]> = {
+export const TOPICS: Record<string, [NodeKind, string, string[]][]> = {
   "Balcony garden": [
     [
       "idea",
@@ -66,9 +66,21 @@ const BRIDGES: [string, string, string][] = [
   ["Cancel the gym membership", "Never the same way twice in a week", "walks as exercise"],
 ];
 
+/** Different for each idea, and much alike for those with the same subject. */
+function meaning(subject: number, idea: number): Float32Array {
+  const vector = new Float32Array(256);
+  for (let at = 0; at < 256; at++) {
+    vector[at] =
+      Math.sin((at + 1) * (subject + 1) * 1.7311) + 0.4 * Math.sin((at + 3) * (idea + 1) * 2.317);
+  }
+  const length = Math.hypot(...vector);
+  return vector.map((number) => number / length);
+}
+
 /**
  * Fill a data folder that the app has not opened yet with a believable graph.
- * With more than 36 ideas, the topics repeat with a number behind the title.
+ * With more than 36 ideas, the topics repeat with a number behind the title. There
+ * are 25 subjects then, and the topic of each idea is known already.
  */
 export function seed(dataFolder: string, ideas = 36, spaceId: SpaceId = null): void {
   const store = new BrainStore(join(dataFolder, "ideas.db"));
@@ -76,7 +88,7 @@ export function seed(dataFolder: string, ideas = 36, spaceId: SpaceId = null): v
   for (let round = 1; left > 0; round++) {
     const name = (title: string) => (round === 1 ? title : `${title} ${round}`);
     const ids = new Map<string, string>();
-    for (const [topic, all] of Object.entries(TOPICS)) {
+    for (const [at, [topic, all]] of Object.entries(TOPICS).entries()) {
       const chosen = all.slice(0, left);
       left -= chosen.length;
       if (!chosen.length) break;
@@ -101,6 +113,8 @@ export function seed(dataFolder: string, ideas = 36, spaceId: SpaceId = null): v
       store.saveEntry({ ...entry, status: "done", result });
       for (const node of store.getGraph(spaceId).nodes.slice(-chosen.length)) {
         ids.set(round === 1 ? node.title : node.title.replace(/ \d+$/, ""), node.id);
+        const subject = at + 5 * (round % 5);
+        if (ideas > 36) store.saveTopicVector(node.id, meaning(subject, round * 100 + ids.size));
       }
     }
   }

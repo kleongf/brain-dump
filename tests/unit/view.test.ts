@@ -11,9 +11,10 @@ import {
 } from "../../src/renderer/src/graph/view";
 
 const node = (id: string, place: Place | null = null) => ({ id, place }) as GraphNode;
-const graph = (nodes: GraphNode[], links: string[] = []): Graph => ({
+const graph = (nodes: GraphNode[], links: string[] = [], topics: string[] = []): Graph => ({
   nodes,
   edges: links.map((link) => ({ id: link, a: link[0]!, b: link[1]!, reason: "", by: "model" })),
+  topics: topics.map((ids) => ({ id: ids, name: ids, nodeIds: ids.split("") })),
 });
 const apart = (layout: Layout, a: string, b: string) => {
   const [one, other] = [layout.bodies.get(a)!, layout.bodies.get(b)!];
@@ -24,6 +25,32 @@ function settle(layout: Layout): void {
 }
 
 describe("where ideas go", () => {
+  test("ideas of one topic are together, even without links, and topics are apart", () => {
+    const layout = new Layout();
+    const topics = ["abcdefgh", "ijklmnop", "qrstuvwx"];
+    layout.update(
+      graph(
+        // Mixed, so that they do not start out together.
+        [..."aiqbjrcksdlteumfvngwohxp"].map((id) => node(id)),
+        ["ai", "jq"],
+        topics,
+      ),
+    );
+    settle(layout);
+    const middles = topics.map((ids) => {
+      const bodies = [...ids].map((id) => layout.bodies.get(id)!);
+      const mean = (axis: "x" | "y" | "z") => bodies.reduce((sum, body) => sum + body[axis], 0) / 8;
+      return new Vector3(mean("x"), mean("y"), mean("z"));
+    });
+    for (const [index, ids] of topics.entries()) {
+      for (const id of ids) {
+        const { x, y, z } = layout.bodies.get(id)!;
+        const distances = middles.map((middle) => middle.distanceTo(new Vector3(x, y, z)));
+        expect(distances.indexOf(Math.min(...distances)), id).toBe(index);
+      }
+    }
+  });
+
   test("linked ones end up closer than others, and none in the same place", () => {
     const layout = new Layout();
     layout.update(

@@ -17,6 +17,8 @@ declare module "d3-force-3d" {
   interface LinkForce<Body> extends Force<Body> {
     id(id: (body: Body) => string): this;
     distance(distance: number): this;
+    /** Once the simulation has them, links have bodies in place of IDs. */
+    strength(strength: (link: { source: Body; target: Body }) => number): this;
   }
   interface ChargeForce<Body> extends Force<Body> {
     strength(strength: number): this;

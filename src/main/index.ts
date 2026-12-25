@@ -361,11 +361,11 @@ function main(): void {
     return id as string;
   };
   const spaceName = (id: SpaceId) => (id === null ? "Overall" : store.getSpace(id)!.name);
-  const preview = (spaceId: unknown, options: unknown) => {
+  const preview = async (spaceId: unknown, options: unknown) => {
     const id = space(spaceId);
     return exportGraph(
       spaceName(id),
-      store.getGraph(id),
+      await brain.graph(id),
       (nodeId) => store.getPassages(nodeId),
       exportOptions(options),
     );
@@ -400,7 +400,7 @@ function main(): void {
       graphChanged(null);
     },
 
-    getGraph: (spaceId) => store.getGraph(space(spaceId)),
+    getGraph: (spaceId) => brain.graph(space(spaceId)),
     updateNode: (id, changes) => brain.updateNode(text(id), nodeChanges(changes)),
     deleteNode: (id) => {
       const node = store.getNode(text(id));
@@ -473,7 +473,7 @@ function main(): void {
 
     previewExport: preview,
     saveExport: async (spaceId, options) => {
-      const { text: content, fileName } = preview(spaceId, options);
+      const { text: content, fileName } = await preview(spaceId, options);
       const { filePath } = await dialog.showSaveDialog(window!, {
         defaultPath: join(app.getPath("documents"), fileName.replaceAll(/[/:]/g, "-")),
       });

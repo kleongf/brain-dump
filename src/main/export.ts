@@ -1,11 +1,10 @@
 import { dayOf } from "@shared/days";
-import { findTopics } from "@shared/topics";
-import type { ExportOptions, ExportPreview, Graph, GraphNode, Passage } from "@shared/types";
+import type { ExportOptions, ExportPreview, Graph, GraphNode, Passage, Topic } from "@shared/types";
 import { estimateTokens } from "./llm";
 
-interface Content extends Graph {
+interface Content extends Pick<Graph, "nodes" | "edges"> {
   name: string;
-  /** Every idea is in exactly one of them. Those without links have no name. */
+  /** Every idea is in exactly one of them. The rest have no name. */
   topics: { name: string | null; nodes: GraphNode[] }[];
   /** Word for word, or null if they are left out. */
   originals: ((nodeId: string) => Passage[]) | null;
@@ -28,7 +27,7 @@ export function exportGraph(
     name,
     nodes,
     edges,
-    topics: sortIntoTopics({ nodes, edges }),
+    topics: sortIntoTopics(nodes, graph.topics),
     originals: originals ? passages : null,
     now,
   };
@@ -37,14 +36,13 @@ export function exportGraph(
   return { text, tokens: estimateTokens(text), fileName: `${name}.${extension}` };
 }
 
-function sortIntoTopics(graph: Graph): Content["topics"] {
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const topics = findTopics(graph).map(({ name, nodeIds }) => ({
-    name,
-    nodes: nodeIds.map((id) => byId.get(id)!),
-  }));
-  const found = new Set(topics.flatMap(({ nodes }) => nodes));
-  const rest = graph.nodes.filter((node) => !found.has(node));
+function sortIntoTopics(all: GraphNode[], found: Topic[]): Content["topics"] {
+  const byId = new Map(all.map((node) => [node.id, node]));
+  const topics = found
+    .map(({ name, nodeIds }) => ({ name, nodes: nodeIds.flatMap((id) => byId.get(id) ?? []) }))
+    .filter(({ nodes }) => nodes.length > 1);
+  const sorted = new Set(topics.flatMap(({ nodes }) => nodes));
+  const rest = all.filter((node) => !sorted.has(node));
   return rest.length ? [...topics, { name: null, nodes: rest }] : topics;
 }
 
@@ -106,7 +104,7 @@ function toMarkdown({ name, nodes, edges, topics, originals, now }: Content): st
         : []),
       ...topics.flatMap((topic) => [
         topic.name === null
-          ? `## ${topics.length > 1 ? "Ideas without links" : "Ideas"}`
+          ? `## ${topics.length > 1 ? "Other ideas" : "Ideas"}`
           : `## Topic: ${oneLine(topic.name)}`,
         ...topic.nodes.map(idea),
       ]),

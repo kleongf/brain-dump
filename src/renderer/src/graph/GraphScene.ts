@@ -1,5 +1,4 @@
-import { findTopics, type Topic } from "@shared/topics";
-import type { Graph, GraphNode } from "@shared/types";
+import type { Graph, GraphNode, Topic } from "@shared/types";
 import {
   AdditiveBlending,
   Color,
@@ -58,6 +57,19 @@ interface Ball {
   labelShown: boolean;
 }
 
+/** A topic as it is drawn: a cloud of color, with a name above it. */
+interface Group {
+  topic: Topic;
+  hue: number;
+  color: Rgb;
+  /** Of the links inside it. */
+  linkColor: Rgb;
+  middle: Vector3;
+  radius: number;
+  label: HTMLButtonElement;
+  labelSize: { width: number; height: number };
+}
+
 interface Flight {
   start: number;
   length: number;
@@ -65,12 +77,17 @@ interface Flight {
   to: { target: Vector3; back: Vector3; distance: number; shift: [number, number] };
 }
 
+const SMALLEST_BALL = 4.2;
 const MOST_LABELS = 40;
 /** Smaller balls than this, in pixels, have no name unless they matter. */
 const SMALLEST_NAMED = 4.5;
 const FLIGHT = 1100;
 /** Room around a ball for its glow and name, in pixels. */
 const MARGIN = { x: 80, y: 30 };
+/** Smaller topics have no cloud and no name. */
+const SMALLEST_TOPIC = 3;
+/** How much of the view a topic may fill, from its middle, before its name makes room for those of its ideas. */
+const TOPIC_FILLS = 0.42;
 /** How far to turn on the way to an idea, so that one sees the depth. */
 const TURN = 0.35;
 const UP = new Vector3(0, 1, 0);
@@ -84,6 +101,15 @@ function hueOf(id: string): number {
   let sum = 0;
   for (const letter of id) sum = (sum * 31 + letter.charCodeAt(0)) % 9973;
   return (sum * 137.5) % 360;
+}
+
+/** The hue itself, or one further around the circle that is not like those in use. */
+function freeHue(wanted: number, used: number[]): number {
+  const apart = 180 / (used.length + 2);
+  const isFree = (hue: number) =>
+    used.every((other) => Math.abs(((hue - other + 540) % 360) - 180) >= apart);
+  const hues = Array.from({ length: 24 }, (_, step) => (wanted + step * 15) % 360);
+  return hues.find(isFree) ?? wanted;
 }
 
 const mix = (from: number, to: number, part: number) => from + (to - from) * part;
@@ -106,15 +132,16 @@ export class GraphScene {
   /** Links that belong to what is in focus. */
   private readonly brightLinks: LineSegments2;
   private readonly labels = document.createElement("div");
+  /** The names of topics are buttons, so that the keyboard and screen readers get to them. */
+  private readonly topicList = document.createElement("ul");
   private readonly watcher: ResizeObserver;
 
   private readonly shown = new Map<string, Ball>();
   private edges: Graph["edges"] = [];
   private focus: Focus = { nodeId: null, lit: [], covered: 0 };
   private hovered: string | null = null;
-  private topics: (Topic & { color: Rgb })[] = [];
-  /** The ideas that topics are named after. */
-  private centers = new Set<string>();
+  private groups = new Map<string, Group>();
+  private hoveredGroup: string | null = null;
   private neighbours = new Map<string, Set<string>>();
   private size = { width: 1, height: 1 };
   private frame = 0;
@@ -126,9 +153,12 @@ export class GraphScene {
   private shift: [number, number] = [0, 0];
   /** The person has turned or zoomed since the camera last moved by itself. */
   private steered = false;
+  /** The topic that each idea is in. */
+  private groupOf = new Map<string, string>();
   private linksMoved = true;
   private spots: Spot[] = [];
   private labelBoxes: Box[] = [];
+  private topicBoxes: Box[] = [];
   private pressed: { x: number; y: number } | null = null;
 
   constructor(
@@ -142,7 +172,9 @@ export class GraphScene {
     this.renderer.setPixelRatio(devicePixelRatio);
     this.labels.setAttribute("aria-hidden", "true");
     this.labels.className = "pointer-events-none absolute inset-0 overflow-hidden";
-    host.append(canvas, this.labels);
+    this.topicList.setAttribute("aria-label", "Topics");
+    this.topicList.className = "pointer-events-none absolute inset-0 overflow-hidden";
+    host.append(canvas, this.labels, this.topicList);
 
     this.colors = readColors(host);
     const line = { vertexColors: true, transparent: true, depthTest: false, depthWrite: false };
@@ -184,7 +216,11 @@ export class GraphScene {
     this.controls.addEventListener("change", () => this.wake());
 
     canvas.addEventListener("pointermove", (event) => this.pointAt(event));
-    canvas.addEventListener("pointerleave", () => this.hover(null));
+    // Not pointerleave, which comes after the strip has heard that the pointer is on one of its marks.
+    canvas.addEventListener("pointerout", () => {
+      this.hover(null);
+      this.hoverGroup(null);
+    });
     canvas.addEventListener("pointerdown", ({ offsetX: x, offsetY: y }) => {
       this.pressed = { x, y };
     });
@@ -193,7 +229,9 @@ export class GraphScene {
       this.pressed = null;
       // Otherwise the person turned the view.
       if (button !== 0 || !pressed || Math.hypot(x - pressed.x, y - pressed.y) > 4) return;
-      this.listeners.onPick(pick(x, y, this.spots, this.labelBoxes));
+      const group = pick(x, y, [], this.topicBoxes);
+      if (group) this.flyToGroup(group);
+      else this.listeners.onPick(pick(x, y, this.spots, this.labelBoxes));
     });
     canvas.addEventListener("webglcontextrestored", () => this.wake());
 
@@ -202,7 +240,7 @@ export class GraphScene {
     this.resize();
     // Names are wider or narrower once the font is there.
     void document.fonts.ready.then(() => {
-      for (const ball of this.shown.values()) this.measure(ball);
+      for (const one of [...this.shown.values(), ...this.groups.values()]) this.measure(one);
       this.wake();
     });
   }
@@ -219,6 +257,7 @@ export class GraphScene {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.labels.remove();
+    this.topicList.remove();
   }
 
   // ── what to show ────────────────────────────────────
@@ -231,10 +270,7 @@ export class GraphScene {
       this.neighbours.get(a)?.add(b);
       this.neighbours.get(b)?.add(a);
     }
-    this.topics = findTopics(graph)
-      .filter(({ nodeIds }) => nodeIds.length > 2)
-      .map((topic) => ({ ...topic, color: this.colors.topic(hueOf(topic.nodeIds[0]!)) }));
-    this.centers = new Set(this.topics.map(({ nodeIds }) => nodeIds[0]!));
+    this.setGroups(graph.topics.filter(({ nodeIds }) => nodeIds.length >= SMALLEST_TOPIC));
     this.layout.update(graph);
     if (this.layout.moving && (first || reducedMotion.matches)) {
       // A very large graph goes on in the drawings, so that the window does not freeze.
@@ -249,7 +285,9 @@ export class GraphScene {
       const look = {
         node,
         color: this.colors.kinds[node.kind],
-        radius: 4.2 + 1.5 * Math.sqrt(links) + 1.2 * Math.sqrt(Math.max(0, node.mentions - 1)),
+        // A file is never mentioned.
+        radius:
+          SMALLEST_BALL + 1.5 * Math.sqrt(links) + 1.2 * Math.sqrt(Math.max(0, node.mentions - 1)),
       };
       const old = this.shown.get(node.id);
       const ball: Ball = old
@@ -278,9 +316,71 @@ export class GraphScene {
       this.shown.delete(id);
     }
     this.balls.reserve(this.shown.size);
-    this.clouds.reserve(this.topics.length);
+    this.clouds.reserve(this.groups.size);
     this.light();
     if (first) this.showAll(false);
+  }
+
+  private setGroups(topics: Topic[]): void {
+    const before = this.groups;
+    const hues = topics.flatMap(({ id }) => before.get(id)?.hue ?? []);
+    this.groups = new Map(
+      topics.map((topic) => {
+        const old = before.get(topic.id);
+        before.delete(topic.id);
+        if (old) return [topic.id, Object.assign(old, { topic })];
+        const hue = freeHue(hueOf(topic.id), hues);
+        hues.push(hue);
+        return [topic.id, this.makeGroup(topic, hue)];
+      }),
+    );
+    for (const { label } of before.values()) label.parentElement!.remove();
+    if (this.hoveredGroup && !this.groups.has(this.hoveredGroup)) this.hoveredGroup = null;
+    // The largest first, for the keyboard and screen readers as well.
+    [...this.groups.values()].forEach(({ label }, index) => {
+      const item = label.parentElement!;
+      const there = this.topicList.children[index]!;
+      if (there !== item) there.before(item);
+    });
+    const changed = [...this.groups.values()].filter(({ topic, label }) => {
+      // Larger topics have larger names.
+      const size = `${Math.min(19, 13 + Math.sqrt(topic.nodeIds.length) * 0.7).toFixed(1)}px`;
+      if (label.textContent === topic.name && label.style.fontSize === size) return false;
+      label.textContent = topic.name;
+      label.style.fontSize = size;
+      return true;
+    });
+    for (const group of changed) this.measure(group);
+    this.groupOf = new Map(topics.flatMap(({ id, nodeIds }) => nodeIds.map((node) => [node, id])));
+  }
+
+  private makeGroup(topic: Topic, hue: number): Group {
+    const { cloud, link, name } = this.colors.topic(hue);
+    const label = document.createElement("button");
+    label.type = "button";
+    label.className = "graph-label graph-topic";
+    label.dataset.topic = topic.id;
+    label.style.color = name;
+    // The pointer goes through to the canvas, so that one can also turn and zoom from here.
+    label.addEventListener("click", () => this.flyToGroup(topic.id));
+    label.addEventListener("focus", () => {
+      if (label.matches(":focus-visible")) this.hoverGroup(topic.id);
+    });
+    label.addEventListener("blur", () => this.hoverGroup(null));
+    const item = document.createElement("li");
+    item.append(label);
+    this.topicList.append(item);
+    const labelSize = { width: 0, height: 0 };
+    return {
+      topic,
+      hue,
+      color: cloud,
+      linkColor: link,
+      middle: new Vector3(),
+      radius: 0,
+      label,
+      labelSize,
+    };
   }
 
   setFocus(focus: Focus): void {
@@ -312,6 +412,20 @@ export class GraphScene {
     this.renderer.domElement.style.cursor = id ? "pointer" : "";
     this.listeners.onHover(id);
     this.light();
+  }
+
+  /** Shows which ideas are in a topic. */
+  private hoverGroup(id: string | null): void {
+    if (id === this.hoveredGroup) return;
+    this.hoveredGroup = id;
+    this.renderer.domElement.style.cursor = id ? "pointer" : "";
+    this.light();
+  }
+
+  private flyToGroup(id: string): void {
+    this.fly(this.groups.get(id)!.topic.nodeIds, true);
+    // Otherwise the view would go back when the window changes its size.
+    this.steered = true;
   }
 
   showAll(animate = true): void {
@@ -410,6 +524,8 @@ export class GraphScene {
     const found = new Set(lit);
     const near = this.neighbours.get(nodeId ?? "");
     const calm = !near && !found.size;
+    const inGroup = this.hoveredGroup && this.groups.get(this.hoveredGroup)?.topic.nodeIds;
+    const members = calm && inGroup ? new Set(inGroup) : null;
     for (const [id, ball] of this.shown) {
       ball.goal =
         id === nodeId || id === this.hovered
@@ -418,11 +534,15 @@ export class GraphScene {
             ? 1.45
             : near?.has(id)
               ? 1.05
-              : calm
-                ? ball.node.done
-                  ? 0.55
-                  : 1
-                : 0.3;
+              : members
+                ? members.has(id)
+                  ? 1.15
+                  : 0.3
+                : calm
+                  ? ball.node.done
+                    ? 0.55
+                    : 1
+                  : 0.3;
       if (reducedMotion.matches) ball.light = ball.goal;
     }
     this.linksMoved = true;
@@ -545,21 +665,23 @@ export class GraphScene {
     const { nodeId, lit } = this.focus;
     // With many topics, there are many clouds in front of each other.
     const strength =
-      (nodeId || lit.length ? 0.2 : 0.42) / Math.sqrt(Math.max(1, this.topics.length / 5));
-    this.topics.forEach(({ nodeIds, color }, index) => {
-      const balls = nodeIds.map((id) => this.shown.get(id)!);
-      const middle = new Vector3();
+      (nodeId || lit.length ? 0.2 : 0.42) / Math.sqrt(Math.max(1, this.groups.size / 5));
+    [...this.groups.values()].forEach((group, index) => {
+      const { topic, color, middle } = group;
+      const balls = topic.nodeIds.map((id) => this.shown.get(id)!);
+      middle.set(0, 0, 0);
       for (const { body } of balls) middle.add(body);
       middle.divideScalar(balls.length);
       let wide = 0;
       for (const { body } of balls) wide += middle.distanceTo(body);
       const radius = 14 + (0.7 * wide) / balls.length;
+      group.radius = 14 + wide / balls.length;
       // It thins out as the camera comes close, instead of vanishing when it is inside.
       const depth = -middle.clone().applyMatrix4(this.camera.matrixWorldInverse).z;
       const near = Math.min(1, Math.max(0, depth / (radius * 4) - 0.2));
       this.clouds.set(index, middle, color, radius, strength * near);
     });
-    this.clouds.send(this.topics.length);
+    this.clouds.send(this.groups.size);
   }
 
   private placeLinks(): void {
@@ -567,15 +689,22 @@ export class GraphScene {
     const groups = { normal: [] as number[], bright: [] as number[] };
     const colors = { normal: [] as number[], bright: [] as number[] };
     const color = new Color();
+    // Many links on top of each other would hide the ideas and their topics.
+    this.links.material.opacity = 0.5 * Math.min(1, Math.sqrt(200 / this.edges.length));
     for (const edge of this.edges) {
       const ends = [this.shown.get(edge.a), this.shown.get(edge.b)];
       const [one, other] = ends;
       if (!one || !other) continue;
       const group = this.isBright(edge) ? "bright" : "normal";
-      const strength = Math.min(one.light, other.light, 1) * Math.min(one.grown, other.grown);
+      const topic = this.groupOf.get(edge.a);
+      const across = topic !== this.groupOf.get(edge.b) && group === "normal";
+      const inside =
+        across || group === "bright" ? undefined : this.groups.get(topic ?? "")?.linkColor;
+      const strength =
+        Math.min(one.light, other.light, 1) * Math.min(one.grown, other.grown) * (across ? 0.6 : 1);
       for (const { body, color: tone } of [one, other]) {
         groups[group].push(body.x, body.y, body.z);
-        color.setRGB(...tone, SRGBColorSpace).multiplyScalar(strength ** 1.5);
+        color.setRGB(...(inside ?? tone), SRGBColorSpace).multiplyScalar(strength ** 1.5);
         colors[group].push(color.r, color.g, color.b);
       }
     }
@@ -602,7 +731,7 @@ export class GraphScene {
     return label;
   }
 
-  private measure({ label, labelSize }: Ball): void {
+  private measure({ label, labelSize }: Pick<Ball, "label" | "labelSize">): void {
     labelSize.width = label.offsetWidth;
     labelSize.height = label.offsetHeight;
   }
@@ -622,23 +751,32 @@ export class GraphScene {
           (id === this.hovered || id === nodeId ? 1000 : 0) +
           (lit.includes(id) ? 500 : 0) +
           (near?.has(id) ? 250 : 0) +
-          (this.centers.has(id) ? 20 : 0) +
           spot.radius * (ball.labelShown ? 1.3 : 1);
         return { spot, ball, rank };
       })
-      .filter(({ spot, rank }) => rank >= 20 || spot.radius > SMALLEST_NAMED)
-      .sort((one, other) => other.rank - one.rank)
-      .map(({ spot, ball }): Box => {
+      .filter(({ spot, rank }) => rank >= 250 || spot.radius > SMALLEST_NAMED)
+      .map(({ spot, ball, rank }): Box & { rank: number } => {
         const size = ball.labelSize;
         return {
+          rank,
           id: spot.id,
           left: Math.max(44, Math.min(width - size.width - 4, spot.x - size.width / 2)),
           top: spot.y + spot.radius + 4,
           ...size,
         };
       });
-    this.labelBoxes = chooseLabels(ranked, this.spots, MOST_LABELS);
-    const boxes = new Map(this.labelBoxes.map((box) => [box.id, box]));
+    const all = [...ranked, ...this.topicLabels(width)].sort((one, other) => other.rank - one.rank);
+    const chosen = chooseLabels(all, this.spots, MOST_LABELS);
+    this.labelBoxes = chosen.filter(({ id }) => this.shown.has(id));
+    this.topicBoxes = chosen.filter(({ id }) => this.groups.has(id));
+    const boxes = new Map(chosen.map((box) => [box.id, box]));
+    for (const [id, { label }] of this.groups) {
+      const box = boxes.get(id);
+      const isDim = this.hoveredGroup && this.hoveredGroup !== id;
+      label.style.opacity = box ? (isDim ? "0.4" : "1") : "0";
+      if (box)
+        label.style.transform = `translate(${box.left.toFixed(1)}px, ${box.top.toFixed(1)}px)`;
+    }
     for (const [id, ball] of this.shown) {
       const box = boxes.get(id);
       ball.labelShown = Boolean(box);
@@ -648,8 +786,41 @@ export class GraphScene {
     }
   }
 
-  private pointAt({ offsetX, offsetY, buttons }: PointerEvent): void {
+  /** Where the names of topics would be: above each, as long as it can be seen as a whole. */
+  private topicLabels(right: number): (Box & { rank: number })[] {
+    // Next to an open idea, or those that were found, they would only be in the way.
+    if (this.focus.nodeId || this.focus.lit.length) return [];
+    const { width, height } = this.size;
+    const scale = height / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    const point = new Vector3();
+    return [...this.groups].flatMap(([id, { topic, middle, radius, labelSize }]) => {
+      point.copy(middle).applyMatrix4(this.camera.matrixWorldInverse);
+      const depth = -point.z;
+      const wide = (radius * scale) / depth;
+      const isHovered = id === this.hoveredGroup;
+      const ballSize = (SMALLEST_BALL * scale) / depth;
+      const above = Math.min(1, Math.max(0, ballSize - SMALLEST_NAMED + 1));
+      if (depth <= 0 || (wide > TOPIC_FILLS * Math.min(right, height) && !isHovered)) return [];
+      point.applyMatrix4(this.camera.projectionMatrix);
+      const x = ((point.x + 1) / 2) * width;
+      const y = ((1 - point.y) / 2) * height;
+      if (x < 0 || x > right || y < 0 || y > height) return [];
+      return {
+        id,
+        rank: isHovered ? 2000 : 100 + topic.nodeIds.length,
+        left: Math.max(44, Math.min(right - labelSize.width - 4, x - labelSize.width / 2)),
+        // From far away, it is easier to see what a name belongs to if it is in the middle.
+        top: Math.max(52, y - wide * above - labelSize.height * (0.5 + above / 2)),
+        ...labelSize,
+      };
+    });
+  }
+
+  private pointAt({ offsetX: x, offsetY: y, buttons }: PointerEvent): void {
     // While turning, whatever passes under the pointer is not meant.
-    if (!buttons) this.hover(pick(offsetX, offsetY, this.spots, this.labelBoxes));
+    if (buttons) return;
+    const group = pick(x, y, [], this.topicBoxes);
+    this.hover(group ? null : pick(x, y, this.spots, this.labelBoxes));
+    this.hoverGroup(group);
   }
 }

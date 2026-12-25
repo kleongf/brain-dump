@@ -214,6 +214,13 @@ body,
   transition: opacity 180ms;
 }
 
+.graph-topic {
+  max-width: 260px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
 /* The strip beside the graph has a short line for each idea. */
 .no-bar {
   scrollbar-width: none;

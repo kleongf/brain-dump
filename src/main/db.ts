@@ -118,6 +118,29 @@ const MIGRATIONS = [
   `,
   // Of the web page that an entry came from.
   "ALTER TABLE entries ADD COLUMN address TEXT;",
+  `
+  -- Ideas that belong together. Without a name, one is called like its first idea.
+  CREATE TABLE topics (
+    id TEXT PRIMARY KEY,
+    space_id TEXT REFERENCES spaces (id) ON DELETE CASCADE,
+    name TEXT,
+    -- How many ideas it had when it was named, or 0.
+    named_for INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE topic_nodes (
+    node_id TEXT PRIMARY KEY REFERENCES nodes (id) ON DELETE CASCADE,
+    topic_id TEXT NOT NULL REFERENCES topics (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX topic_nodes_by_topic ON topic_nodes (topic_id);
+  -- What the topic of an idea is, as 32-bit floats of length 1 together.
+  CREATE TABLE topic_vectors (
+    node_id TEXT PRIMARY KEY REFERENCES nodes (id) ON DELETE CASCADE,
+    vector BLOB NOT NULL
+  ) STRICT;
+  -- Topics now have places of their own, so everything is arranged once more.
+  UPDATE nodes SET x = NULL, y = NULL, z = NULL;
+  `,
 ];
 
 /** An idea that a dump adds to the graph. */
@@ -134,6 +157,14 @@ export interface PlannedIdea {
   sameAs: string | null;
   /** To a node, or to the key of another idea in the plan. */
   links: { to: string; reason: string }[];
+}
+
+export interface SavedTopic {
+  id: string;
+  name: string | null;
+  /** How many ideas it had when it was named, or 0. */
+  namedFor: number;
+  nodeIds: string[];
 }
 
 type Row = Record<string, SQLInputValue>;
@@ -190,6 +221,15 @@ const toNode = (row: Row): GraphNode => ({
   place: row.x === null ? null : [row.x as number, row.y as number, row.z as number],
   createdAt: row.created_at as number,
   updatedAt: row.updated_at as number,
+});
+
+const toBytes = (vector: Float32Array) =>
+  new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength);
+
+const toVector = ({ node_id, vector }: Row) => ({
+  id: node_id as string,
+  // Copied, because the bytes may not start where a float can.
+  vector: new Float32Array(new Uint8Array(vector as Uint8Array).buffer),
 });
 
 const NODES = `
@@ -358,8 +398,17 @@ export class BrainStore {
   // ── the graph ───────────────────────────────────────
 
   getGraph(spaceId: SpaceId): Graph {
+    const nodes = this.all(`${NODES} WHERE space_id IS ? ORDER BY nodes.rowid`, spaceId).map(
+      toNode,
+    );
+    const titles = new Map(nodes.map(({ id, title }) => [id, title]));
     return {
-      nodes: this.all(`${NODES} WHERE space_id IS ? ORDER BY nodes.rowid`, spaceId).map(toNode),
+      nodes,
+      topics: this.getTopics(spaceId).map(({ id, name, nodeIds }) => ({
+        id,
+        name: name ?? titles.get(nodeIds[0]!)!,
+        nodeIds,
+      })),
       edges: this.all(
         "SELECT edges.* FROM edges JOIN nodes ON nodes.id = edges.a WHERE nodes.space_id IS ? ORDER BY edges.rowid",
         spaceId,
@@ -503,6 +552,7 @@ export class BrainStore {
       if (title !== undefined || notes !== undefined) {
         // It may mean something else now.
         this.run("DELETE FROM vectors WHERE node_id = ?", id);
+        this.run("DELETE FROM topic_vectors WHERE node_id = ?", id);
         this.index(id);
       }
     });
@@ -610,6 +660,97 @@ export class BrainStore {
     ).map((row) => ({ spaceId: row.space_id as SpaceId, count: row.count as number }));
   }
 
+  // ── topics ──────────────────────────────────────────
+
+  saveTopicVector(nodeId: string, vector: Float32Array): void {
+    this.run("INSERT OR REPLACE INTO topic_vectors VALUES (?, ?)", nodeId, toBytes(vector));
+  }
+
+  getTopicVectors(spaceId: SpaceId): { id: string; vector: Float32Array }[] {
+    return this.all(
+      `SELECT node_id, vector FROM topic_vectors JOIN nodes ON nodes.id = node_id
+       WHERE nodes.space_id IS ? ORDER BY nodes.rowid`,
+      spaceId,
+    ).map(toVector);
+  }
+
+  /** IDs of the ideas in a space whose topic was read. */
+  listTopicVectors(spaceId: SpaceId): string[] {
+    return this.all(
+      "SELECT node_id FROM topic_vectors JOIN nodes ON nodes.id = node_id WHERE nodes.space_id IS ?",
+      spaceId,
+    ).map((row) => row.node_id as string);
+  }
+
+  withoutTopicVector(limit: number): GraphNode[] {
+    return this.all(
+      `${NODES} WHERE kind != 'source' AND id NOT IN (SELECT node_id FROM topic_vectors) LIMIT ?`,
+      limit,
+    ).map(toNode);
+  }
+
+  /** The largest first. Ideas that have left the space are left out. */
+  getTopics(spaceId: SpaceId): SavedTopic[] {
+    return this.all(
+      `SELECT topics.*, json_group_array(node_id ORDER BY position) AS ids
+       FROM topics JOIN topic_nodes ON topic_id = topics.id JOIN nodes ON nodes.id = node_id
+       WHERE topics.space_id IS ? AND nodes.space_id IS topics.space_id
+       GROUP BY topics.id ORDER BY COUNT(*) DESC, topics.rowid`,
+      spaceId,
+    ).map((row) => ({
+      id: row.id as string,
+      name: row.name as string | null,
+      namedFor: row.named_for as number,
+      nodeIds: JSON.parse(row.ids as string) as string[],
+    }));
+  }
+
+  /** In place of those that the space had. */
+  saveTopics(spaceId: SpaceId, topics: SavedTopic[]): void {
+    this.together(() => {
+      this.run("DELETE FROM topics WHERE space_id IS ?", spaceId);
+      for (const { id, name, namedFor, nodeIds } of topics) {
+        this.run("INSERT INTO topics VALUES (?, ?, ?, ?)", id, spaceId, name, namedFor);
+        nodeIds.forEach((node, position) => {
+          this.run("INSERT OR REPLACE INTO topic_nodes VALUES (?, ?, ?)", node, id, position);
+        });
+      }
+    });
+  }
+
+  /** One that has at least so many ideas and no name, or that has doubled since it got one. */
+  topicToName(from: number): { id: string; spaceId: SpaceId; titles: string[] } | null {
+    const row = this.get(
+      `SELECT topics.id, topics.space_id, json_group_array(title ORDER BY position) AS titles
+       FROM topics JOIN topic_nodes ON topic_id = topics.id JOIN nodes ON nodes.id = node_id
+       WHERE nodes.space_id IS topics.space_id
+       GROUP BY topics.id HAVING COUNT(*) >= MAX(?, 2 * named_for)
+       ORDER BY COUNT(*) DESC LIMIT 1`,
+      from,
+    );
+    return (
+      (row && {
+        id: row.id as string,
+        spaceId: row.space_id as SpaceId,
+        titles: JSON.parse(row.titles as string) as string[],
+      }) ??
+      null
+    );
+  }
+
+  /** A name that another topic of the space has says nothing, so it is not taken. */
+  nameTopic(id: string, name: string | null, namedFor: number): void {
+    this.run(
+      `UPDATE topics SET named_for = ?1, name = CASE WHEN EXISTS (
+         SELECT 1 FROM topics AS other
+         WHERE other.id != ?2 AND other.space_id IS topics.space_id AND lower(other.name) = lower(?3)
+       ) THEN NULL ELSE ?3 END WHERE id = ?2`,
+      namedFor,
+      id,
+      name,
+    );
+  }
+
   savePlaces(places: Record<string, [number, number, number]>): void {
     this.together(() => {
       for (const [id, [x, y, z]] of Object.entries(places)) {
@@ -621,11 +762,7 @@ export class BrainStore {
   // ── finding ideas ───────────────────────────────────
 
   saveVector(nodeId: string, vector: Float32Array): void {
-    this.run(
-      "INSERT OR REPLACE INTO vectors VALUES (?, ?)",
-      nodeId,
-      new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength),
-    );
+    this.run("INSERT OR REPLACE INTO vectors VALUES (?, ?)", nodeId, toBytes(vector));
   }
 
   /** Of one space, or with undefined, of all of them. */
@@ -634,11 +771,7 @@ export class BrainStore {
     return this.all(
       `SELECT node_id, vector FROM vectors JOIN nodes ON nodes.id = node_id ${where}`,
       ...(spaceId === undefined ? [] : [spaceId]),
-    ).map(({ node_id, vector }) => ({
-      id: node_id as string,
-      // Copied, because the bytes may not start where a float can.
-      vector: new Float32Array(new Uint8Array(vector as Uint8Array).buffer),
-    }));
+    ).map(toVector);
   }
 
   /** Ideas that are new to the model that finds them by meaning. */

@@ -71,6 +71,13 @@ def is_todo(prompt: str) -> str:
     return "no" if "dream" in prompt else "yes"
 
 
+def name(prompt: str) -> str:
+    """Names a group of ideas after the word that most of them share."""
+    titles = re.findall(r"^- (.+)$", prompt, re.M)
+    words = [word for title in titles for word in sorted(set(telling(title)))]
+    return f"All about {max(words, key=words.count)}" if words else "?"
+
+
 def answer(prompt: str) -> str:
     ideas = re.findall(r"^(\d+)\. (.+)$", prompt, re.M)
     question = prompt.split("Their question: ")[-1]
@@ -116,6 +123,7 @@ class Handler(BaseHTTPRequestHandler):
                 else sort(prompt, most, again=True) if prompt.startswith("Some of what")
                 else fits(prompt) if prompt.startswith("They look for:")
                 else is_todo(prompt) if prompt.startswith("They said:")
+                else name(prompt) if prompt.startswith("The group:")
                 else judge(system, prompt) if prompt.startswith("Idea A:")
                 else answer(prompt)
             )  # fmt: skip

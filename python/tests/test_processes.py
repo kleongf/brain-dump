@@ -261,6 +261,9 @@ def test_turns_texts_into_vectors(models: Path) -> None:
     # A question is read together with what it is for.
     [question] = embed(process, ["Grow tomatoes"], "question")
     assert not np.allclose(one, question, atol=1e-3)
+    [topic] = embed(process, ["Grow tomatoes"], "topic")
+    assert not np.allclose(one, topic, atol=1e-3)
+    assert not np.allclose(question, topic, atol=1e-3)
     # Far more than fits, and nothing at all.
     assert embed(process, ["word " * 5000, ""]).shape == (2, 32)
     assert process.close() == 0
