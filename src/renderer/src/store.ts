@@ -1,6 +1,7 @@
 import { dayOf } from "@shared/days";
 import {
   type AppStatus,
+  type AppUpdate,
   type BrainApi,
   type Entry,
   type EntryKind,
@@ -55,6 +56,8 @@ interface State {
   due: Record<string, number>;
   /** Settings cover everything beside the sidebar, which comes back afterwards. */
   settingsOpen: boolean;
+  /** Null until the window has asked. */
+  update: AppUpdate | null;
 }
 
 export const useStore = create<State>(() => ({
@@ -81,6 +84,7 @@ export const useStore = create<State>(() => ({
   renaming: null,
   due: {},
   settingsOpen: false,
+  update: null,
 }));
 
 const { getState: get, setState: set } = useStore;
@@ -102,8 +106,13 @@ export async function connect(): Promise<void> {
   // It may be another day by now.
   window.addEventListener("focus", () => void loadDue().catch(showError));
   api.onOpenSettings(() => setSettingsOpen(true));
-  const [status, spaces] = await Promise.all([api.getStatus(), api.listSpaces()]);
-  set({ status, spaces });
+  api.onUpdate((update) => set({ update }));
+  const [status, spaces, update] = await Promise.all([
+    api.getStatus(),
+    api.listSpaces(),
+    api.getUpdate(),
+  ]);
+  set({ status, spaces, update });
   const last = localStorage.getItem(LAST_SPACE);
   await Promise.all([openSpace(spaces.some(({ id }) => id === last) ? last : null), loadDue()]);
 }

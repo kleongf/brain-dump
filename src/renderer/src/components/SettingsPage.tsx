@@ -19,6 +19,7 @@ import { setSettingsOpen } from "../store";
 import PageFrame from "./PageFrame";
 import Part from "./Part";
 import { Choices, Row, Rows, Toggle } from "./SettingControls";
+import Updates from "./Updates";
 
 export default function SettingsPage() {
   return (
@@ -36,6 +37,7 @@ export default function SettingsPage() {
       <Appearance />
       <Writing />
       <Shortcuts />
+      <Updates />
     </PageFrame>
   );
 }

@@ -1,0 +1,6 @@
+#!/bin/sh
+# plutil -extract <key> raw <file>
+case "$2" in
+  CFBundleIdentifier) echo com.kleongf.brain-dump ;;
+  *) echo "${FAKE_RELEASE:-9.0.0}" ;;
+esac

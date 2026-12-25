@@ -71,6 +71,11 @@ export class Brain {
     void this.work("dump");
   }
 
+  /** Something is being sorted or answered. */
+  get busy(): boolean {
+    return this.lanes.dump || this.lanes.question;
+  }
+
   close(): void {
     this.closed = true;
     for (const controller of this.working.values()) controller.abort();

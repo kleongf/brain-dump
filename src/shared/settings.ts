@@ -57,6 +57,8 @@ export interface Settings {
   sendKeys: SendKeys;
   /** Shows the most useful keys under the text box. */
   keyHints: boolean;
+  /** Asks GitHub for a new version now and then. */
+  checkUpdates: boolean;
   /** Only the shortcuts that were changed. */
   keys: Partial<Record<Action, string>>;
 }
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textSize: "medium",
   sendKeys: "enter",
   keyHints: true,
+  checkUpdates: true,
   keys: {},
 };
 
@@ -91,6 +94,7 @@ const CHECKS: { [Name in keyof Settings]: (value: unknown) => boolean } = {
   textSize: oneOf(TEXT_SIZES),
   sendKeys: oneOf(SEND_KEYS),
   keyHints: isBoolean,
+  checkUpdates: isBoolean,
   keys: isKeys,
 };
 

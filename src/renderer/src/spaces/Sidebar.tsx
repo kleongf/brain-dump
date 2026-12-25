@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { Orbit, PanelLeft, Plus, Search, Settings } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { iconButton } from "../components/buttons";
+import { UpdateCard } from "../components/Updates";
 import { showError } from "../errors";
 import { useKeys } from "../shortcuts";
 import {
@@ -91,6 +92,7 @@ export default function Sidebar() {
           </DropTarget>
         ))}
       </div>
+      <UpdateCard />
       <Row
         icon={<Settings size={15} />}
         title={settingsKeys}

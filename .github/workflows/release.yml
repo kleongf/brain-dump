@@ -1,0 +1,39 @@
+# Builds the app for its Update button to download. Started by hand, with
+# "Run workflow" on the Actions page.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Offer it to everybody who has the app
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        # To list what has changed since the last one.
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      # The app takes this copy of uv along.
+      - uses: astral-sh/setup-uv@v7
+        with: { enable-cache: false }
+      - run: npm ci
+      - run: npm run release:try
+        if: ${{ !inputs.publish }}
+      - run: npm run release
+        if: ${{ inputs.publish }}

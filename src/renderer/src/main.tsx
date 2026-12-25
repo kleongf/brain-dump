@@ -5,11 +5,13 @@ import { loadSettings } from "./settings";
 import { listenForShortcuts } from "./shortcuts";
 import { connect } from "./store";
 import { followSettings } from "./theme";
+import { holdUpdates } from "./updates";
 import "./styles.css";
 
 listenForShortcuts();
 void Promise.all([loadSettings(), connect()]).then(() => {
   followSettings();
+  holdUpdates();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />

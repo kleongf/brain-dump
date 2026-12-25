@@ -160,6 +160,33 @@ export interface ExportPreview {
   fileName: string;
 }
 
+/** A newer version of the app. */
+export interface Update {
+  version: string;
+  /** What changed, one line each. */
+  notes: string[];
+  /** Of the download, in bytes. */
+  size: number;
+}
+
+export type UpdateState =
+  /** This copy of the app cannot be updated, for this reason. */
+  | { state: "off"; reason: string }
+  | { state: "none"; checkedAt: number | null }
+  | { state: "checking" }
+  | { state: "available"; update: Update }
+  | { state: "downloading"; update: Update; done: number }
+  /** Downloaded. The app restarts once nothing is going on. */
+  | { state: "waiting"; update: Update }
+  | { state: "installing"; update: Update }
+  | { state: "failed"; message: string; update: Update | null };
+
+export interface AppUpdate {
+  /** The version that is running. */
+  version: string;
+  now: UpdateState;
+}
+
 /** Everything the window can ask the main process to do. */
 export interface BrainApi {
   getSettings(): Promise<Settings>;
@@ -222,4 +249,13 @@ export interface BrainApi {
   openMicrophoneSettings(): Promise<void>;
   /** 16 kHz mono samples in, text out. At most MAX_PIECE_SECONDS of them. */
   transcribe(samples: Float32Array): Promise<string>;
+
+  getUpdate(): Promise<AppUpdate>;
+  onUpdate(listener: (update: AppUpdate) => void): () => void;
+  checkForUpdate(): Promise<void>;
+  /** Downloads the update, and restarts the app once nothing is going on. */
+  installUpdate(): Promise<void>;
+  cancelUpdate(): Promise<void>;
+  /** While this is on, the app does not restart by itself. */
+  holdUpdate(hold: boolean): Promise<void>;
 }

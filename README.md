@@ -1,6 +1,6 @@
 # Brain Dump
 
-A Mac app that turns brain dumps into a graph of linked ideas. Talk, type, or drop in a file. A model on your own Mac sorts what you said into ideas, links them to the ones you already have, and shows them as a graph that you can fly through. Nothing leaves your Mac.
+A Mac app that turns brain dumps into a graph of linked ideas. Talk, type, or drop in a file. A model on your own Mac sorts what you said into ideas, links them to the ones you already have, and shows them as a graph that you can fly through. Nothing you say or write leaves your Mac.
 
 - **Sorting, linking, and answers:** [Qwen3.5-4B, 4-bit MLX](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit)
 - **Finding ideas by meaning:** [Qwen3-Embedding-0.6B](https://huggingface.co/mlx-community/Qwen3-Embedding-0.6B-8bit)
@@ -24,6 +24,8 @@ npm run package
 ```
 
 This makes `dist/mac-arm64/Brain Dump.app`. Drag it to Applications. It brings its own copy of uv, so it needs nothing else.
+
+The installed app asks GitHub every four hours whether there is a newer version, and installs it when you click Update. You can turn that off in the settings. A new version comes from the Release workflow on the Actions page.
 
 ## Check it
 

@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, statSync, truncateSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { performance } from "node:perf_hooks";
 import {
   app,
   BrowserWindow,
@@ -34,6 +35,11 @@ import { ChatModel, MeaningModel, SpeechModel } from "./models";
 import { readFileInBackground } from "./read-file";
 import { SettingsFile } from "./settings";
 import { prepare, type SetupPaths } from "./setup";
+import { Updates } from "./updates";
+
+// Now and then, Node loses this one while it starts, and then cannot load its
+// own Request and Response. The window would stay blank until the next launch.
+globalThis.performance ??= performance as typeof globalThis.performance;
 
 const APP_ORIGIN = "app://brain";
 
@@ -122,7 +128,7 @@ function servePage(): void {
   });
 }
 
-/** Rarely, the first try fails for no clear reason, which leaves the window blank. */
+/** Tries again, because a page that did not load leaves the window blank for good. */
 async function loadPage(window: BrowserWindow, log: (line: string) => void): Promise<void> {
   for (let attempt = 1; attempt <= 3 && !window.isDestroyed(); attempt++) {
     try {
@@ -158,7 +164,7 @@ function openInBrowser(url: string): void {
   }
 }
 
-function createWindow(log: (line: string) => void): void {
+function createWindow(log: (line: string) => void, onClosed: () => void): void {
   window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -186,6 +192,7 @@ function createWindow(log: (line: string) => void): void {
   });
   window.on("closed", () => {
     window = null;
+    onClosed();
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     openInBrowser(url);
@@ -332,6 +339,20 @@ function main(): void {
     }
   };
 
+  const { BRAIN_RELEASES: releases } = process.env;
+  const updates = new Updates({
+    version: app.getVersion(),
+    program: app.getPath("exe"),
+    packaged: app.isPackaged,
+    folder: join(dataFolder, "updates"),
+    releases,
+    off: app.isPackaged || releases ? null : "Only the installed app can update.",
+    isBusy: () => preparing || brain.busy || speech.busy,
+    onChange: (update) => send(EVENTS.update, update),
+    quit: () => app.quit(),
+    log,
+  });
+
   /** Null stands for the overall graph. */
   const space = (id: unknown): SpaceId => {
     if (id === null) return null;
@@ -353,7 +374,11 @@ function main(): void {
     changeSettings: (changes) => {
       nativeTheme.themeSource = settings.change(changes).mode;
     },
-    getStatus: status,
+    getStatus: () => {
+      // The window works, so an update that was just installed can stay.
+      updates.started(() => settings.current.checkUpdates);
+      return status();
+    },
     retrySetup: startModels,
 
     listSpaces: () => store.listSpaces(),
@@ -455,6 +480,12 @@ function main(): void {
       }
       return speech.transcribe(samples);
     },
+
+    getUpdate: () => updates.current,
+    checkForUpdate: () => updates.check(),
+    installUpdate: () => updates.install(),
+    cancelUpdate: () => updates.cancel(),
+    holdUpdate: (hold) => updates.hold(hold === true),
   };
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle(name, (event, ...args: unknown[]) => {
@@ -471,6 +502,13 @@ function main(): void {
         role: "appMenu",
         submenu: [
           { role: "about" },
+          {
+            label: "Check for Updates…",
+            click: () => {
+              send(EVENTS.openSettings, null);
+              void updates.check();
+            },
+          },
           { type: "separator" },
           { label: "Settings…", click: () => send(EVENTS.openSettings, null) },
           { type: "separator" },
@@ -497,12 +535,14 @@ function main(): void {
       { role: "windowMenu" },
     ]),
   );
-  createWindow(log);
+  // What the window was holding on to is gone with it.
+  const openWindow = () => createWindow(log, () => updates.hold(false));
+  openWindow();
   brain.start();
   void startModels();
 
   app.on("activate", () => {
-    if (!window) createWindow(log);
+    if (!window) openWindow();
   });
   app.on("second-instance", () => {
     window?.restore();
@@ -512,6 +552,7 @@ function main(): void {
     if (process.platform !== "darwin") app.quit();
   });
   app.on("will-quit", () => {
+    updates.close();
     brain.close();
     chat.stop();
     speech.stop();
