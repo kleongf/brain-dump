@@ -13,7 +13,6 @@ import {
   AT_ONCE,
   CANDIDATES,
   FOUND,
-  FOUND_FROM,
   GRAPH_SAMPLING,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
@@ -25,7 +24,7 @@ import {
 } from "./config";
 import type { BrainStore, PlannedIdea } from "./db";
 import { askPrompt } from "./graph/ask";
-import { meaningOf, merge, nearest, type Vector } from "./graph/find";
+import { answersTo, meaningOf, merge, nearest, type Vector } from "./graph/find";
 import { findIdeas } from "./graph/ideas";
 import {
   chooseLinks,
@@ -41,7 +40,7 @@ import {
   yesOf,
 } from "./graph/link";
 import type { Idea } from "./graph/split";
-import { type ChatServer, weigh, write } from "./llm";
+import { type ChatServer, type PromptMessage, weigh, write } from "./llm";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
 
@@ -147,8 +146,7 @@ export class Brain {
     const lists = [this.store.searchWords(searchWords(text), spaceId)];
     if (this.models.meaningReady()) {
       const [vector] = await this.models.meaning([text], "question");
-      const near = nearest(vector!, this.store.getVectors(spaceId), limit * 2, FOUND_FROM);
-      lists.push(near.map(({ id }) => id));
+      lists.push(answersTo(vector!, this.store.getVectors(spaceId), limit * 2));
     }
     return this.store.getNodes(merge(lists, limit));
   }
@@ -248,7 +246,10 @@ export class Brain {
     const ideas = await findIdeas(
       entry.text,
       new Date(entry.createdAt),
-      (prompt, schema) => this.write(prompt, schema, signal),
+      {
+        write: (prompt, schema) => this.write(prompt, schema, signal),
+        howLikely: (prompt) => this.howLikely(prompt, signal),
+      },
       this.events.log,
     );
     const vectors = await this.meanings(ideas);
@@ -379,17 +380,19 @@ export class Brain {
     });
   }
 
-  private write(
-    prompt: Parameters<typeof write>[1],
-    schema: object,
-    signal: AbortSignal,
-  ): Promise<string> {
+  private write(prompt: PromptMessage[], schema: object, signal: AbortSignal): Promise<string> {
     return this.turns.take(false, signal, async () => {
       const server = await this.models.chat(signal);
       const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, schema, signal };
       const { text } = await write(server, prompt, options);
       return text;
     });
+  }
+
+  private howLikely(prompt: PromptMessage[], signal: AbortSignal): Promise<number> {
+    return this.turns.take(false, signal, async () =>
+      yesOf(await weigh(await this.models.chat(signal), prompt, signal)),
+    );
   }
 
   // ── questions ───────────────────────────────────────

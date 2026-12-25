@@ -43,7 +43,7 @@ def sort(prompt: str, again: bool = False) -> str:
             "when": when[0] if when and kind == "todo" else None,
             "notes": [text] if len(words) > 6 else [],
         })  # fmt: skip
-    return json.dumps({"ideas": ideas})
+    return json.dumps({"things": [idea["title"] for idea in ideas], "ideas": ideas})
 
 
 def judge(system: str, prompt: str) -> str:
@@ -56,6 +56,11 @@ def judge(system: str, prompt: str) -> str:
     if "one digit" in system:
         return "3" if shared else "0"
     return shared[0]
+
+
+def is_todo(prompt: str) -> str:
+    """Asked about each todo alone. It finds a "dream" no task after all."""
+    return "no" if "dream" in prompt else "yes"
 
 
 def answer(prompt: str) -> str:
@@ -99,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
             text = (
                 sort(prompt) if prompt.startswith("The dump:")
                 else sort(prompt, again=True) if prompt.startswith("Some of what")
+                else is_todo(prompt) if prompt.startswith("They said:")
                 else judge(system, prompt) if prompt.startswith("Idea A:")
                 else answer(prompt)
             )  # fmt: skip

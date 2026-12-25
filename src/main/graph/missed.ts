@@ -41,7 +41,7 @@ export function missedPrompt(part: DumpPart, answer: string, numbers: number[]):
       content: `Some of what they said is not in your answer yet:
 ${lines.join("\n")}
 
-Write down what is missing, in the same form. If it belongs to an idea that you already have, use exactly the same name, and write only the new notes. If nothing of it is worth keeping, answer with an empty list.`,
+Write down what is missing, in the same form. If it belongs to an idea that you already have, use exactly the same name, and write only the new notes. If nothing of it is worth keeping, leave both lists empty.`,
     },
   ];
 }

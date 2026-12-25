@@ -1,4 +1,4 @@
-import { RELATED_FROM } from "../config";
+import { FOUND_BESIDE_BEST, FOUND_FROM, RELATED_FROM } from "../config";
 
 export interface Vector {
   id: string;
@@ -23,6 +23,13 @@ export function nearest(
     .filter(({ score }) => score >= from)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+/** The ideas that have to do with a question. */
+export function answersTo(question: Float32Array, among: Vector[], limit: number): string[] {
+  const near = nearest(question, among, limit, FOUND_FROM);
+  const from = (near[0]?.score ?? 0) * FOUND_BESIDE_BEST;
+  return near.filter(({ score }) => score >= from).map(({ id }) => id);
 }
 
 /**

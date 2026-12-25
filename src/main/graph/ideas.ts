@@ -13,15 +13,20 @@ import {
   wholeDump,
   withoutRepeats,
 } from "./split";
+import { checkTodos } from "./todo";
 
-/** Has the model write something that fits a JSON schema. */
-export type Ask = (prompt: PromptMessage[], schema: object) => Promise<string>;
+export interface Sorter {
+  /** Has the model write something that fits a JSON schema. */
+  write: (prompt: PromptMessage[], schema: object) => Promise<string>;
+  /** How likely the model would answer yes, from 0 to 1. */
+  howLikely: (prompt: PromptMessage[]) => Promise<number>;
+}
 
 /** Find the ideas in a dump. There is always at least one. */
 export async function findIdeas(
   text: string,
   now: Date,
-  ask: Ask,
+  model: Sorter,
   log: (line: string) => void,
 ): Promise<Idea[]> {
   const sentences = cutSentences(text);
@@ -30,7 +35,7 @@ export async function findIdeas(
   const addMissed = async (part: DumpPart, answer: string, found: Found[]) => {
     const numbers = missed(part, found);
     if (!numbers.length) return found;
-    const more = await ask(missedPrompt(part, answer, numbers), ideasSchema(part));
+    const more = await model.write(missedPrompt(part, answer, numbers), ideasSchema(part));
     return joinIdeas(sentences, found, readIdeas(more, sentences, part, now) ?? []);
   };
 
@@ -39,14 +44,16 @@ export async function findIdeas(
   for (const part of cutParts(sentences)) {
     // A second try, because a model that is this small now and then slips.
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const answer = await ask(splitPrompt(part), ideasSchema(part));
+      const answer = await model.write(splitPrompt(part), ideasSchema(part));
       const found = readIdeas(answer, sentences, part, now);
       if (!found) {
         log(`[dump] could not read attempt ${attempt}: ${answer.slice(0, 300)}`);
         continue;
       }
       understood = true;
-      ideas = joinIdeas(sentences, ideas, await addMissed(part, answer, found));
+      const whole = await addMissed(part, answer, found);
+      const checked = await checkTodos(whole, sentences, model.howLikely);
+      ideas = joinIdeas(sentences, ideas, checked);
       break;
     }
   }

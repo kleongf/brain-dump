@@ -13,6 +13,9 @@ export const DUMP_PART_TOKENS = 1_200;
 export const MAX_IDEAS_PER_PART = 12;
 export const MAX_IDEA_TOKENS = 1_600;
 
+/** How sure the model has to be that something is a todo. */
+export const TODO_LIKELY = 0.5;
+
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
 /** How many of them the model reads side by side. More takes more memory. */
@@ -48,7 +51,9 @@ export const SAME_FROM = 0.67;
 export const SAME_LIKELY = 0.25;
 
 /** How many ideas a question gets, and how alike they have to be to it. A
- * question is never very much like its answer. */
+ * question is never very much like its answer. Next to one that fits well, those
+ * that fit much worse only distract. Also from tests/lab, with 58 questions. */
 export const FOUND = 8;
-export const FOUND_FROM = 0.3;
+export const FOUND_FROM = 0.25;
+export const FOUND_BESIDE_BEST = 0.65;
 export const MAX_ANSWER_TOKENS = 700;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { merge, nearest } from "../../src/main/graph/find";
+import { answersTo, merge, nearest } from "../../src/main/graph/find";
 import {
   chooseLinks,
   closeness,
@@ -20,6 +20,7 @@ import {
   wholeDump,
   withoutRepeats,
 } from "../../src/main/graph/split";
+import { checkTodos } from "../../src/main/graph/todo";
 
 const TEXT = `Okay so the balcony gets six hours of sun. I could grow tomatoes there!
 - call the dentist on Monday
@@ -116,6 +117,7 @@ describe("splitting a dump", () => {
     const text = JSON.stringify(ideasSchema(part!));
     expect(text).toContain('"minimum":1,"maximum":5');
     expect(text).toContain('"required":["sentences","title","kind","when","notes"]');
+    expect(text).toContain('"required":["things","ideas"]');
   });
 
   test("a date that was not said is not believed", () => {
@@ -139,6 +141,11 @@ describe("splitting a dump", () => {
     expect(due(two)).toBeNull();
     expect(due(two, "Buy it before Monday")).toBe("2026-12-28");
     expect(due("The party is on Monday", "Party", "idea")).toBeNull();
+    // No day at all, or not one certain day.
+    expect(due("Look up how it was done in the 1920s")).toBeNull();
+    expect(due("Fire the kiln every Friday")).toBeNull();
+    expect(due("Fire the kiln on Friday nights")).toBeNull();
+    expect(due("Fire the kiln on Friday night")).toBe("2026-12-25");
   });
 
   test("a long dump is sorted in parts, with numbers that go on", () => {
@@ -211,6 +218,37 @@ describe("what the model left out", () => {
   });
 });
 
+describe("todos are checked one by one", () => {
+  const text = "Friday nights could be date nights, bring your own wine. I need a kiln. Call Ben.";
+  const all = cutSentences(text);
+  const check = (...ideas: object[]) =>
+    checkTodos(read(answerOf(...ideas), text)!, all, ([, user]) =>
+      Promise.resolve(user!.content.includes("The thing: Call") ? 0.9 : 0.1),
+    );
+
+  test("what is no todo becomes an idea", async () => {
+    const [kiln, ben] = await check(
+      idea("The kiln", [2], { kind: "todo", when: "Friday" }),
+      idea("Call Ben", [3], { kind: "todo" }),
+    );
+    expect(kiln).toMatchObject({ kind: "idea", due: null });
+    expect(ben).toMatchObject({ kind: "todo" });
+  });
+
+  test("or goes, if another idea already says it", async () => {
+    const dates = idea("Date nights", [1], {
+      notes: ["Friday nights", "Bring your own wine", "I need a kiln"],
+    });
+    const wine = idea("Bring your own wine", [1], { kind: "todo", notes: ["On Friday nights"] });
+    // Says the same, but came from another sentence.
+    const kiln = idea("Kiln", [2], { kind: "todo" });
+    const titles = (ideas: { title: string }[]) => ideas.map(({ title }) => title);
+    expect(titles(await check(dates, wine, kiln))).toEqual(["Date nights", "Kiln"]);
+    // One of two that say the same has to stay.
+    expect(await check(wine, { ...wine, title: "Bring wine" })).toHaveLength(1);
+  });
+});
+
 test("a note that is in two ideas stays in the smaller one", () => {
   const ideas = read(
     answerOf(
@@ -279,6 +317,17 @@ test("the nearest come first, and those too far away not at all", () => {
   ];
   const found = nearest(Float32Array.of(1, 0), among, 5, 0.3);
   expect(found.map(({ id }) => id)).toEqual(["same", "near"]);
+});
+
+test("next to an idea that fits a question well, others that hardly do are left out", () => {
+  const question = Float32Array.of(1, 0);
+  const at = (id: string, like: number) => ({ id, vector: Float32Array.of(like, 0) });
+  expect(answersTo(question, [at("poor", 0.3), at("good", 0.6), at("fair", 0.4)], 5)).toEqual([
+    "good",
+    "fair",
+  ]);
+  expect(answersTo(question, [at("poor", 0.3), at("no", 0.2)], 5)).toEqual(["poor"]);
+  expect(answersTo(question, [], 5)).toEqual([]);
 });
 
 test("what is on more than one list comes first", () => {

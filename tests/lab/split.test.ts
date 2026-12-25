@@ -2,11 +2,12 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { GRAPH_SAMPLING, MAX_IDEA_TOKENS } from "../../src/main/config";
-import { type Ask, findIdeas } from "../../src/main/graph/ideas";
+import { findIdeas, type Sorter } from "../../src/main/graph/ideas";
+import { yesOf } from "../../src/main/graph/link";
 import { missed } from "../../src/main/graph/missed";
 import { cutSentences } from "../../src/main/graph/sentences";
 import { cutParts, type Found, type Idea } from "../../src/main/graph/split";
-import { type PromptMessage, write } from "../../src/main/llm";
+import { weigh, write } from "../../src/main/llm";
 import { ChatModel } from "../../src/main/models";
 import type { GraphNode } from "../../src/shared/types";
 import { DUMPS } from "../trial/dumps";
@@ -51,15 +52,22 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
   const chosen = process.env.LAB_VARIANTS?.split(",") ?? Object.keys(VARIANTS);
   const table: string[] = [];
   const report: string[] = [];
+  /** How likely each todo is to be one, to choose TODO_LIKELY by. */
+  const checked: string[] = [];
   for (const name of chosen) {
-    const { system, schema } = VARIANTS[name]!;
-    const ask: Ask = async (prompt, usual) => {
-      const messages: PromptMessage[] = system
-        ? [{ role: "system", content: system }, ...prompt.slice(1)]
-        : prompt;
-      const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, signal };
-      const server = await chat.server(signal);
-      return (await write(server, messages, { ...options, schema: schema(usual) })).text;
+    const change = VARIANTS[name]!;
+    const model: Sorter = {
+      write: async ([system, ...prompt], schema) => {
+        const messages = [{ ...system!, content: change(system!.content) }, ...prompt];
+        const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, signal, schema };
+        return (await write(await chat.server(signal), messages, options)).text;
+      },
+      howLikely: async (prompt) => {
+        const likely = yesOf(await weigh(await chat.server(signal), prompt, signal));
+        const [, thing] = /The thing: (.*)/.exec(prompt.at(-1)!.content)!;
+        checked.push(`${likely.toFixed(2)} ${thing}`);
+        return likely;
+      },
     };
     for (const [set, dumps] of Object.entries(SETS)) {
       const count = { wanted: 0, found: 0, made: 0, todos: 0, todosFound: 0, otherTodos: 0 };
@@ -68,11 +76,12 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
       for (const { text, ideas: wanted } of dumps) {
         const started = Date.now();
         // A Friday, as good as any other day.
-        const ideas = await findIdeas(text, new Date("2026-12-25T10:00:00"), ask, (line) =>
+        const ideas = await findIdeas(text, new Date("2026-12-25T10:00:00"), model, (line) =>
           report.push(line),
         );
         seconds += (Date.now() - started) / 1000;
         report.push(`\n> ${text}\n`);
+        report.push(...checked.splice(0).map((line) => `- CHECKED ${line}`));
         const nodes = ideas.map(asNode);
         const found = match(wanted, nodes);
         for (const { title, kind, due, notes } of ideas) {

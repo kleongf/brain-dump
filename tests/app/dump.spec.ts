@@ -53,6 +53,16 @@ test("what the model skips at first is asked for again", async ({ app }) => {
   ]);
 });
 
+test("a todo that turns out to be none becomes an idea", async ({ app }) => {
+  await app.open();
+  await app.dump("I need to dream about boats more often. I need to call Ben.");
+  const { nodes } = await app.graph();
+  expect(nodes.map(({ title, kind }) => `${title}: ${kind}`)).toEqual([
+    "I need to dream about boats: idea",
+    "I need to call Ben: todo",
+  ]);
+});
+
 test("a question lights up ideas, and its answer leads to them", async ({ app }) => {
   await app.open();
   await app.dump("Grow tomatoes on the balcony. Paint the kitchen blue. Cook tomato soup.");
