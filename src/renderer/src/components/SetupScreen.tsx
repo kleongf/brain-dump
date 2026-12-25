@@ -40,7 +40,7 @@ function Progress({ setup }: { setup: SetupState }) {
   const part = downloading ? setup.done / setup.total : 0;
   const label = downloading
     ? `Downloading the models: ${gigabytes(setup.done)} of ${gigabytes(setup.total)} GB`
-    : "Installing Python packages";
+    : "Getting what the models need. This can take a few minutes.";
   return (
     <div className="mt-5">
       <div

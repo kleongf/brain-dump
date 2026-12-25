@@ -31,7 +31,7 @@ test("the first launch installs Python and everything that the models need", asy
     cpSync(join(RESOURCES, "python", file), join(scripts, file));
   }
   await app.open({ BRAIN_SCRIPTS: scripts, BRAIN_PYTHON: "" }, PROGRAM);
-  await expect(app.page.getByText("Installing Python packages")).toBeVisible();
+  await expect(app.page.getByText("Getting what the models need")).toBeVisible();
   await expect(app.textBox).toBeVisible({ timeout: 9 * 60_000 });
   await app.dump("Plant a tree.");
   await expect(app.node("Plant a tree")).toBeVisible();
