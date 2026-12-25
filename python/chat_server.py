@@ -93,8 +93,10 @@ def main() -> None:
 
         httpd = Server((host, port), handler)
         common.send(messages, event="listening", port=httpd.server_address[1])
+        listening.set()
         httpd.serve_forever()
 
+    listening = threading.Event()
     load_default = server.ModelProvider.load_default
 
     def load_and_report(self: server.ModelProvider) -> None:
@@ -104,6 +106,9 @@ def main() -> None:
             common.send(messages, event="error", message=str(error))
             # This runs in a thread, whose failure would not end the process.
             os._exit(1)
+        # The app has to know the port by then, and a small model loads faster
+        # than the server starts.
+        listening.wait()
         common.send(messages, event="ready")
 
     server.ModelProvider.load_default = load_and_report
