@@ -23,6 +23,7 @@ import { VARIANTS } from "./split-variants";
  * LAB_REPORT, to be read.
  *
  * LAB_VARIANTS: only these prompts
+ * LAB_SETS: only these dumps, such as "long"
  * LAB_RUNS: how often, because the model answers a little differently each time
  * LAB_ANSWERS: a file that keeps all answers
  * LAB_REPLAY=1: take them from there, without the model
@@ -61,16 +62,33 @@ const asNode = ({ title, notes, kind }: Idea, index: number) =>
 /** A Friday, as good as any other day. */
 const NOW = new Date("2026-12-25T10:00:00");
 
-const SETS = { trial: DUMPS, fresh: FRESH };
+/** All of them in one go, 20 minutes of talking. What belongs together is far
+ * apart, and with another `step`, other things are next to each other. */
+const inOneGo = (step: number) => {
+  const all = [...DUMPS, ...FRESH];
+  const mixed = all.map((_, index) => all[(index * step) % all.length]!);
+  return {
+    text: mixed.map(({ text }) => text).join("\n\n"),
+    ideas: mixed.flatMap(({ ideas }) => ideas),
+  };
+};
+const SETS = {
+  trial: DUMPS,
+  fresh: FRESH,
+  // These steps share no divisor with the 44 dumps, so each order has all of them.
+  long: [5, 13, 21].map(inOneGo),
+};
+
+const sets = process.env.LAB_SETS?.split(",") ?? Object.keys(SETS);
 
 test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async () => {
-  const chosen = process.env.LAB_VARIANTS?.split(",") ?? Object.keys(VARIANTS);
+  const chosen = process.env.LAB_VARIANTS?.split(",") ?? ["app"];
   const table: string[] = [];
   const report: string[] = [];
   /** How likely each idea is to be a todo, to choose TODO_LIKELY by. */
   const checked: string[] = [];
   for (const name of chosen) {
-    const change = VARIANTS[name]!;
+    const { prompt: change, partTokens } = VARIANTS[name]!;
     let run = 0;
     let all: Sentence[] = [];
     const howLikely = (prompt: PromptMessage[]) =>
@@ -78,8 +96,8 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
         yesOf(await weigh(await chat.server(signal), prompt, signal)),
       );
     const model: Sorter = {
-      write: async ([system, ...prompt], schema) => {
-        const messages = [{ ...system!, content: change(system!.content) }, ...prompt];
+      write: async (prompt, schema) => {
+        const messages = change(prompt);
         const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, signal, schema };
         const { text } = await answers.get({ run, messages }, async () =>
           write(await chat.server(signal), messages, options),
@@ -93,7 +111,7 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
       },
       howLikely,
     };
-    for (const [set, dumps] of Object.entries(SETS)) {
+    for (const [set, dumps] of Object.entries(SETS).filter(([set]) => sets.includes(set))) {
       const count = {
         dumps: 0,
         wanted: 0,
@@ -109,7 +127,7 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
         run = Math.floor(count.dumps++ / dumps.length);
         all = cutSentences(text);
         const started = Date.now();
-        const ideas = await findIdeas(text, NOW, model, (line) => report.push(line));
+        const ideas = await findIdeas(text, NOW, model, (line) => report.push(line), partTokens);
         seconds += (Date.now() - started) / 1000;
         report.push(`\n> ${text}\n`);
         report.push(...checked.splice(0).map((line) => `- CHECKED ${line}`));

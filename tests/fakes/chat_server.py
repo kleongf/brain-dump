@@ -24,7 +24,7 @@ SPEED = float(os.environ.get("FAKE_SECONDS_PER_WORD", "0.003"))
 garbled = 0
 
 
-def sort(prompt: str, again: bool = False) -> str:
+def sort(prompt: str, most: int, again: bool = False) -> str:
     ideas: list[dict] = []
     for number, text in re.findall(r"^(\d+)\. (.+)$", prompt, re.M):
         if "easy to miss" in text and not again:
@@ -43,6 +43,8 @@ def sort(prompt: str, again: bool = False) -> str:
             "when": when[0] if when and kind == "todo" else None,
             "notes": [text] if len(words) > 6 else [],
         })  # fmt: skip
+    # The real one cannot write more than this either.
+    ideas = ideas[:most]
     return json.dumps({"things": [idea["title"] for idea in ideas], "ideas": ideas})
 
 
@@ -105,11 +107,13 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         messages = [message["content"] for message in body["messages"]]
         system, prompt = messages[0], messages[-1]
+        schema = body.get("chat_template_kwargs", {}).get("answer_schema") or {}
+        most = schema.get("properties", {}).get("ideas", {}).get("maxItems", 0)
         text = special(system, prompt)
         if text is None:
             text = (
-                sort(prompt) if prompt.startswith("The dump:")
-                else sort(prompt, again=True) if prompt.startswith("Some of what")
+                sort(prompt, most) if prompt.startswith("The dump:")
+                else sort(prompt, most, again=True) if prompt.startswith("Some of what")
                 else fits(prompt) if prompt.startswith("They look for:")
                 else is_todo(prompt) if prompt.startswith("They said:")
                 else judge(system, prompt) if prompt.startswith("Idea A:")

@@ -123,12 +123,12 @@ export class App {
   }
 
   /** Send a dump, and wait until its ideas are in the graph. */
-  async dump(text: string): Promise<void> {
+  async dump(text: string, options: { timeout?: number } = {}): Promise<void> {
     const before = await this.entries.count();
     await this.choose("Dump");
     await this.send(text);
     await expect(this.entries).toHaveCount(before + 1);
-    await expect(this.entries.last()).toHaveAttribute("data-entry", "done");
+    await expect(this.entries.last()).toHaveAttribute("data-entry", "done", options);
   }
 
   async ask(question: string): Promise<void> {

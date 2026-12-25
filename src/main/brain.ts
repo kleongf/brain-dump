@@ -12,6 +12,8 @@ import {
   ANSWER_SAMPLING,
   AT_ONCE,
   CANDIDATES,
+  DUMP_PART_TOKENS,
+  FILE_PART_TOKENS,
   FOUND,
   GRAPH_SAMPLING,
   LOOKED_AT,
@@ -277,6 +279,7 @@ export class Brain {
         howLikely: (prompt) => this.howLikely(prompt, signal),
       },
       this.events.log,
+      entry.source ? FILE_PART_TOKENS : DUMP_PART_TOKENS,
     );
     const vectors = await this.meanings(ideas);
     signal.throwIfAborted();

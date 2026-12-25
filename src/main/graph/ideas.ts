@@ -1,3 +1,4 @@
+import { DUMP_PART_TOKENS } from "../config";
 import type { PromptMessage } from "../llm";
 import { missed, missedPrompt } from "./missed";
 import { cutSentences } from "./sentences";
@@ -5,8 +6,10 @@ import {
   cutParts,
   type DumpPart,
   type Found,
+  halves,
   type Idea,
   ideasSchema,
+  isFull,
   joinIdeas,
   readIdeas,
   splitPrompt,
@@ -28,6 +31,7 @@ export async function findIdeas(
   now: Date,
   model: Sorter,
   log: (line: string) => void,
+  partTokens = DUMP_PART_TOKENS,
 ): Promise<Idea[]> {
   const sentences = cutSentences(text);
 
@@ -41,7 +45,8 @@ export async function findIdeas(
 
   let ideas: Found[] = [];
   let understood = false;
-  for (const part of cutParts(sentences)) {
+  const parts = cutParts(sentences, partTokens);
+  for (let part = parts.shift(); part; part = parts.shift()) {
     // A second try, because a model that is this small now and then slips.
     for (let attempt = 1; attempt <= 2; attempt++) {
       const answer = await model.write(splitPrompt(part), ideasSchema(part));
@@ -51,6 +56,11 @@ export async function findIdeas(
         continue;
       }
       understood = true;
+      // With less to read, it gets to the rest as well.
+      if (isFull(answer) && part.sentences.length > 1) {
+        parts.unshift(...halves(part));
+        break;
+      }
       const whole = await addMissed(part, answer, found);
       const checked = await checkTodos(whole, sentences, model.howLikely);
       ideas = joinIdeas(sentences, ideas, checked);

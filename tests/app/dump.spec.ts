@@ -41,6 +41,33 @@ test("a later dump links to earlier ideas, and the same idea grows", async ({ ap
   expect((await app.graph()).nodes[0]).toMatchObject({ mentions: 1, notes: [] });
 });
 
+const THINGS =
+  "roof stairs garden kitchen cellar attic garage fence gutter chimney boiler carpet balcony hallway pantry shed driveway porch bathroom window doorbell mailbox lawn hedge pond patio";
+/** More ideas than the model may name in one answer and its second look. */
+const MANY = THINGS.split(" ").map((thing) => `The ${thing} could look much nicer`);
+
+/** Comparing that many ideas takes some seconds, even with pretend models. */
+const LONG = { timeout: 25_000 };
+
+test("a long dump keeps every idea", async ({ app }) => {
+  await app.open();
+  await app.dump(
+    MANY.map((title) => `${title} once somebody takes the time for it.`).join(" "),
+    LONG,
+  );
+  await expect(app.nodes).toHaveText(MANY);
+});
+
+test("a file that is full of ideas keeps every one", async ({ app }) => {
+  await app.open();
+  const buffer = Buffer.from(MANY.join(".\n"));
+  await app.page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "house.md", mimeType: "text/markdown", buffer });
+  await expect(app.entries.last()).toHaveAttribute("data-entry", "done", LONG);
+  await expect(app.nodes).toHaveText(["house.md", ...MANY]);
+});
+
 test("what the model skips at first is asked for again", async ({ app }) => {
   await app.open();
   await app.dump(

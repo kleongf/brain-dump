@@ -95,20 +95,41 @@ export interface DumpPart {
   first: number;
 }
 
-/** Cut a long dump into parts that the model can keep track of. */
+/** Cut a long dump into parts of about the same length, that the model can keep track of. */
 export function cutParts(sentences: Sentence[], limit = DUMP_PART_TOKENS): DumpPart[] {
+  const sizes = sentences.map(({ text }) => estimateTokens(text));
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const each = total / Math.ceil(total / limit);
   const parts: DumpPart[] = [];
-  let used = Infinity;
+  let used = 0;
   sentences.forEach((sentence, index) => {
-    const size = estimateTokens(sentence.text);
-    if (used + size > limit) {
+    // One that lies across two parts goes where most of it is.
+    if (used + sizes[index]! / 2 >= parts.length * each) {
       parts.push({ sentences: [], first: index + 1 });
-      used = 0;
     }
     parts.at(-1)!.sentences.push(sentence);
-    used += size;
+    used += sizes[index]!;
   });
   return parts;
+}
+
+export function halves({ sentences, first }: DumpPart): DumpPart[] {
+  const middle = Math.ceil(sentences.length / 2);
+  return [
+    { sentences: sentences.slice(0, middle), first },
+    { sentences: sentences.slice(middle), first: first + middle },
+  ];
+}
+
+/** Whether the model had no room for more, so that ideas may be missing. */
+export function isFull(answer: string): boolean {
+  try {
+    const { things, ideas } = JSON.parse(answer) as { things: unknown[]; ideas: unknown[] };
+    return Math.max(things.length, ideas.length) >= MAX_IDEAS_PER_PART;
+  } catch {
+    // It broke off in the middle.
+    return true;
+  }
 }
 
 export function splitPrompt({ sentences, first }: DumpPart): PromptMessage[] {

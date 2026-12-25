@@ -6,8 +6,14 @@ export const REASON_SAMPLING = { temperature: 0, top_p: 1, top_k: 1 } as const;
 export const ANSWER_SAMPLING = { temperature: 0.7, top_p: 0.8, top_k: 20 } as const;
 
 /** A dump longer than this is split in several goes, so that the model does not
- * lose track. About five minutes of talking. */
-export const DUMP_PART_TOKENS = 1_200;
+ * lose track. About a minute and a half of talking. From tests/lab, with 20
+ * minutes of it in one go: parts of 1,200 find 70% of the ideas, parts of 400
+ * find 80%, and with 300 or 250 it is 85%. */
+export const DUMP_PART_TOKENS = 300;
+/** Files and web pages use more words for each idea. In parts as short as that,
+ * they fill the graph with ideas that overlap. A file that is full of ideas is
+ * cut further, see `isFull`. */
+export const FILE_PART_TOKENS = 1_200;
 
 /** The most ideas the model may make out of one such part. */
 export const MAX_IDEAS_PER_PART = 12;
