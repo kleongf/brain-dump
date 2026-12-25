@@ -1,0 +1,172 @@
+about: start 11:38:06
+
+ RUN  v5.1.2 ~/work/brain-dump
+
+(node:75024) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+| Pairs | Right | Found |
+|---|---|---|
+| about | 100% | 80% |
+| alone | 100% | 67% |
+| together | 73% | 65% |
+
+20 topics, 54 links, 85% of them within a subject
+Searches find 74% of a subject
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:38:06
+   Duration  418.72s (tests 100%)
+
+about: exit 0, end 11:45:05
+topics links find split: start 11:45:05
+
+ RUN  v5.1.2 ~/work/brain-dump
+
+stdout | tests/lab/split.test.ts > ideas are those that a person would find
+| app | trial | 90% | 1.44 | 5 of 7 | 5 | 1 | 0 | 4.1 |
+
+stdout | tests/lab/split.test.ts > ideas are those that a person would find
+| app | fresh | 92% | 1.17 | 9 of 11 | 1 | 0 | 1 | 4.5 |
+
+stdout | tests/lab/split.test.ts > ideas are those that a person would find
+| app | long | 82% | 1.04 | 34 of 54 | 16 | 2 | 2 | 163.6 |
+
+ ❯ tests/lab/split.test.ts (1 test | 1 failed) 678413ms
+   × ideas are those that a person would find 677055ms
+(node:75143) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+lab, by meaning alone: 11 topics, pure 81%, whole 23%
+Home renovation <- "Home renovation"
+    Kitchen counter height | Plumbing issues and solution | Kitchen tiles | Kitchen budget | Fix the bedroom window | Buy foam strips | Lighting the hallway | Where do the books go | Lighting setup for the room | Kitchen measurements | Raise the counter for the dishwasher
+Pottery studio logistics <- "Pottery studio logistics"
+    Kiln costs and requirements | Rent a shelf in the pottery studio | Ask Petra about her kiln cost | Summer workshop plans | Handling full or unused shelves | Kiln schedule details | Shelf labels for firing
+Social connections <- "Social connections"
+    Knowing when to see someone | Sometimes calling them | Talk to Nina more | Do long calls with people I miss | Make a list of people to call | Walking phone club
+App design <- "App design"
+    App name and designer | App features with Jonas | Design the first screen layout | Topics to ask about | What if it's just a widget
+Rhythmic habits <- "Rhythmic habits"
+    Walk after work without deciding | Sleeping well after walks | Pattern of starting new things in January | Decide once, not every day
+Budgeting <- "Budgeting"
+    Eating out costs 400 a month | Second visit for pickup | Cook on Sunday for three days
+Landlord plumbing <- "Landlord plumbing"
+    Call landlord for plumbing | Harbour Street space details | Find a repair contact
+Privacy app <- "Privacy app"
+    Privacy first on the website | App for remembering people | Pricing model
+Home projects <- "Home projects"
+    Clay story for the door | Mum's birthday watercolor course
+Speech recognition <- "Speech recognition"
+    Speech recognition for names | Test speech recognition
+Spanish trip <- "Spanish trip"
+    Learn Spanish for Valencia trip | Find a language exchange partner
+
+lab, with the links that belong there: 11 topics, pure 99%, whole 39%
+Home renovation <- "Home renovation"
+    Kitchen counter height | Kitchen tiles | Kitchen budget | Fix the bedroom window | Find a repair contact | Buy foam strips | Lighting the hallway | Where do the books go | Lighting setup for the room | Kitchen measurements | Raise the counter for the dishwasher
+Life habits <- "Life habits"
+    Do long calls with people I miss | Sleeping well after walks | Pattern of starting new things in January | Decide once, not every day | Walk after work without deciding | Talk to Nina more | Make a list of people to call | Send Nina the soup recipe | Walking phone club
+App design <- "App design"
+    App for remembering people | Knowing when to see someone | App features with Jonas | App name and designer | Design the first screen layout | Topics to ask about | What if it's just a widget | Sometimes calling them
+Pottery studio rental <- "Pottery studio rental"
+    Kiln costs and requirements | Rent a shelf in the pottery studio | Ask Petra about her kiln cost | Membership model for shelf rental | Handling full or unused shelves | Kiln schedule details | Shelf labels for firing
+Spanish trip prep <- "Spanish trip prep"
+    Learn Spanish for Valencia trip | Find a language exchange partner | Attend language cafe | Eating out costs 400 a month | Cook on Sunday for three days
+Date night wheel <- "Date night wheel"
+    Date nights with two people and one wheel | Real money from glazing | Second visit for pickup
+Plumbing issues <- "Plumbing issues"
+    Call landlord for plumbing | Harbour Street space details | Plumbing issues and solution
+Summer workshops <- "Summer workshops"
+    Summer workshop plans | Mum's birthday watercolor course
+Clay door project <- "Clay door project"
+    Reclaimed clay scraps | Clay story for the door
+Website strategy <- "Website strategy"
+    Privacy first on the website | Pricing model
+Speech recognition <- "Speech recognition"
+    Speech recognition for names | Test speech recognition
+
+sample, as the app links it: 5 topics, pure 88%, whole 93%
+Walking app <- "Walking app"
+    Never the same way twice in a week | Suggest a walk by how much time I have | Quiet streets before busy ones | Try the map data for my own street | Can it work without a signal? | Collect the sounds of a walk | A page that shows every street walked | A walk after lunch instead of coffee | Cancel the gym membership
+Balcony garden planning <- "Balcony garden planning"
+    Collect rain water in a barrel | Grow tomatoes on the balcony | Buy pots of at least 20 liters | Do tomatoes like coffee grounds? | Herbs next to the kitchen door | A bench with storage inside | Ask the landlord about the railing | Swap seedlings with the neighbours
+Podcast production <- "Podcast production"
+    Borrow a better microphone | Each episode opens one machine | First episode: the typewriter | Who still repairs jukeboxes? | Keep every episode under 20 minutes | Let people send in a sound to guess | A map of the workshops we visit | Is there music that is free to use?
+Kitchen organization <- "Kitchen organization"
+    Sharpen the kitchen knives | One new recipe every Sunday | Tomato soup from roasted tomatoes | Cook double and freeze half | Why does my bread come out flat? | A shelf for the things I use daily | Dinner with a theme for friends
+Productive habits <- "Productive habits"
+    Mornings are for making things | What would I do with a free Friday? | Write three lines every evening | Say no with an alternative
+
+subjects, as the app links them: 7 topics, pure 78%, whole 66%
+Beekeeping <- "Beekeeping"
+    Rent a hive to the orchard in spring | Put a second hive behind the shed | Order jars before the honey harvest | Why did the queen leave last summer? | Plant clover for the bees | Hang the bikes on the cellar wall | Build the frames for the hive in winter
+Choir rehearsal <- "Choir rehearsal"
+    Stand in a circle to warm up | Sing the spring concert in the small church | Find two more tenors | Ask Ruth to play the piano part | Send the notes out before the rehearsal | Record a rehearsal to hear our mistakes
+Bike trip planning <- "Bike trip planning"
+    Ride to the lake in two days | The chain slips in third gear | Buy a new inner tube | Is a dynamo light worth it? | Visit the village where she was born | Take the bikes on the train back
+Grandma's family history <- "Grandma's family history"
+    Record grandma telling the ferry story | Scan the photos in her attic | Who is the man on the wedding picture? | Draw the family tree on one big sheet | Give the keeper a sister who writes letters | End it before the ship arrives
+Woodworking <- "Woodworking"
+    Build a bed frame out of ash | Sharpen the chisels properly | Oil the table instead of varnish | Take the evening course on dovetails | Keep the offcuts for small boxes
+Logbook mysteries <- "Logbook mysteries"
+    The weather in the logbook is wrong | The lighthouse keeper is the one who lies | Look up how logbooks were kept in the 1920s | Write the storm chapter first
+Work schedule <- "Work schedule"
+    Move the weekly report to Thursday | Ask for a four-day week | Fewer people in the planning meeting | Write down what I did each quarter
+
+the first dump of all: 1 topics, pure 100%, whole 100%
+Church concert <- "Church concert"
+    Sing the spring concert in the small church | Find two more tenors | Stand in a circle to warm up | Ask Ruth to play the piano part
+
+stdout | tests/lab/links.test.ts > links are those that a person would draw
+Links: {"found":85,"nonsense":6,"strong":39,"fine":11,"no":3}. Everything is in ~/work/brain-dump/lab-links.json
+
+stdout | tests/lab/links.test.ts > ideas that are the same become one, and others do not
+Same: {"same":7,"joined":4,"wronglyJoined":0}
+
+stdout | tests/lab/find.test.ts > a search finds the ideas that have to do with it
+Finds nothing that fits: presents
+
+stdout | tests/lab/find.test.ts > a search finds the ideas that have to do with it
+Search: {"anyFound":98,"found":85,"toNothing":88,"othersEach":2.32}
+
+stdout | tests/lab/find.test.ts > an answer gets the ideas that belong in it
+Finds nothing that fits: presents
+
+stdout | tests/lab/find.test.ts > an answer gets the ideas that belong in it
+Answers: {"anyFound":98,"found":87,"toNothing":100,"othersEach":2.04}
+
+ ❯ tests/lab/find.test.ts (2 tests | 1 failed) 52645ms
+   × an answer gets the ideas that belong in it 50686ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/lab/find.test.ts > an answer gets the ideas that belong in it
+AssertionError: expected 2.04 to be less than or equal to 2
+ ❯ measure tests/lab/find.test.ts:94:34
+     92|   expect.soft(result.found).toBeGreaterThanOrEqual(limits.found);
+     93|   expect.soft(result.toNothing).toBeGreaterThanOrEqual(limits.toNothin…
+     94|   expect.soft(result.othersEach).toBeLessThanOrEqual(limits.othersEach…
+       |                                  ^
+     95| }
+     96|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/lab/split.test.ts > ideas are those that a person would find
+AssertionError: ideas found, long: expected 82 to be greater than or equal to 84
+ ❯ tests/lab/split.test.ts:159:45
+    157|         const share = (some: number, all: number, what: string) =>
+    158|           expect.soft(part(some, all), `${what}, ${set}`);
+    159|         share(found, wanted, "ideas found").toBeGreaterThanOrEqual(LIM…
+       |                                             ^
+    160|         share(todosFound, todos, "todos found").toBeGreaterThanOrEqual…
+    161|         share(otherTodos, made, "wrong todos").toBeLessThanOrEqual(LIM…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 2 passed (4)
+      Tests  2 failed | 8 passed (10)
+   Start at  11:45:05
+   Duration  862.41s (tests 100%)
+
+topics links find split: exit 1, end 11:59:28
