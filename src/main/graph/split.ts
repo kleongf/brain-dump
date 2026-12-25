@@ -215,6 +215,25 @@ export function joinIdeas(all: Sentence[], ideas: Found[], more: Found[]): Found
   return result;
 }
 
+/**
+ * A small idea is often cut out of a larger one, and then the same note is in
+ * both. It stays in the one that came from fewer sentences.
+ */
+export function withoutRepeats(ideas: Found[]): Found[] {
+  const plain = (note: string) => note.toLowerCase().replace(/^\W+|\W+$/g, "");
+  const best = new Map<string, Found>();
+  for (const idea of ideas) {
+    for (const note of idea.notes.map(plain)) {
+      const other = best.get(note);
+      if (!other || idea.from.length < other.from.length) best.set(note, idea);
+    }
+  }
+  return ideas.map((idea) => ({
+    ...idea,
+    notes: idea.notes.filter((note) => best.get(plain(note)) === idea),
+  }));
+}
+
 /** What a dump becomes if the model cannot make sense of it. */
 export function wholeDump(text: string): Idea {
   const all = cutSentences(text);

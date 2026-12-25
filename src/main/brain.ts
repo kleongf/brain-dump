@@ -26,6 +26,7 @@ import {
 import type { BrainStore, PlannedIdea } from "./db";
 import { askPrompt } from "./graph/ask";
 import { meaningOf, merge, nearest, type Vector } from "./graph/find";
+import { findIdeas } from "./graph/ideas";
 import {
   chooseLinks,
   closeness,
@@ -39,19 +40,7 @@ import {
   type Seen,
   yesOf,
 } from "./graph/link";
-import { missed, missedPrompt } from "./graph/missed";
-import { cutSentences, type Sentence } from "./graph/sentences";
-import {
-  cutParts,
-  type DumpPart,
-  type Found,
-  type Idea,
-  ideasSchema,
-  joinIdeas,
-  readIdeas,
-  splitPrompt,
-  wholeDump,
-} from "./graph/split";
+import type { Idea } from "./graph/split";
 import { type ChatServer, weigh, write } from "./llm";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
@@ -256,7 +245,12 @@ export class Brain {
   // ── dumps ───────────────────────────────────────────
 
   private async sort(entry: Entry, signal: AbortSignal): Promise<DumpResult> {
-    const ideas = await this.split(entry, signal);
+    const ideas = await findIdeas(
+      entry.text,
+      new Date(entry.createdAt),
+      (prompt, schema) => this.write(prompt, schema, signal),
+      this.events.log,
+    );
     const vectors = await this.meanings(ideas);
     signal.throwIfAborted();
     const known = this.store.getVectors(entry.spaceId);
@@ -275,45 +269,6 @@ export class Brain {
     if (entry.source) plan.unshift(sourceNode(entry.source, plan));
     signal.throwIfAborted();
     return this.store.applyDump(entry.id, plan);
-  }
-
-  private async split({ text, createdAt }: Entry, signal: AbortSignal): Promise<Idea[]> {
-    const sentences = cutSentences(text);
-    const now = new Date(createdAt);
-    let ideas: Found[] = [];
-    let understood = false;
-    for (const part of cutParts(sentences)) {
-      // A second try, because a model that is this small now and then slips.
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        const answer = await this.write(splitPrompt(part), ideasSchema(part), signal);
-        const found = readIdeas(answer, sentences, part, now);
-        if (!found) {
-          this.events.log(`[dump] could not read attempt ${attempt}: ${answer.slice(0, 300)}`);
-          continue;
-        }
-        understood = true;
-        const all = await this.addMissed(sentences, part, answer, found, now, signal);
-        ideas = joinIdeas(sentences, ideas, all);
-        break;
-      }
-    }
-    if (!ideas.length && understood) this.events.log("[dump] no idea names its sentences");
-    return ideas.length ? ideas : [wholeDump(text)];
-  }
-
-  /** Have the model look again at what it left out, if there is anything. */
-  private async addMissed(
-    all: Sentence[],
-    part: DumpPart,
-    answer: string,
-    found: Found[],
-    now: Date,
-    signal: AbortSignal,
-  ): Promise<Found[]> {
-    const numbers = missed(part, found);
-    if (!numbers.length) return found;
-    const more = await this.write(missedPrompt(part, answer, numbers), ideasSchema(part), signal);
-    return joinIdeas(all, found, readIdeas(more, all, part, now) ?? []);
   }
 
   /** Without the model for it, ideas are still linked by their words. */

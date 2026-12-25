@@ -18,6 +18,7 @@ import {
   readIdeas,
   splitPrompt,
   wholeDump,
+  withoutRepeats,
 } from "../../src/main/graph/split";
 
 const TEXT = `Okay so the balcony gets six hours of sun. I could grow tomatoes there!
@@ -54,6 +55,16 @@ describe("sentences", () => {
     const all = cutSentences(text);
     expect(all.length).toBeGreaterThan(3);
     expect(all.map((sentence) => sentence.text).join(" ")).toBe(text.trim());
+  });
+
+  test("a name after a title such as Ms. stays with it", () => {
+    const text = "I miss Ms. Albrecht from school. I saw Dr. Weber vs. St. Pauli. Fine. Call Mr.";
+    expect(cutSentences(text).map((sentence) => sentence.text)).toEqual([
+      "I miss Ms. Albrecht from school.",
+      "I saw Dr. Weber vs. St. Pauli.",
+      "Fine.",
+      "Call Mr.",
+    ]);
   });
 
   test("neighbours become one passage", () => {
@@ -198,6 +209,19 @@ describe("what the model left out", () => {
     ]);
     expect(missed(part!, whole)).toEqual([]);
   });
+});
+
+test("a note that is in two ideas stays in the smaller one", () => {
+  const ideas = read(
+    answerOf(
+      idea("Balcony", [1, 2, 3], { notes: ["Six hours of sun", "Call the dentist on Monday"] }),
+      idea("Dentist", [3], { kind: "todo", notes: ["call the dentist on Monday."] }),
+    ),
+  )!;
+  expect(withoutRepeats(ideas).map(({ notes }) => notes)).toEqual([
+    ["Six hours of sun"],
+    ["call the dentist on Monday."],
+  ]);
 });
 
 describe("linking", () => {

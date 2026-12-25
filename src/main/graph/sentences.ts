@@ -9,6 +9,21 @@ export interface Sentence {
 const LONGEST = 280;
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+/** Their dot does not end a sentence, but the system thinks so. */
+const SHORT = /\b(?:mr|mrs|ms|dr|prof|st|vs|approx)\.\s*$/i;
+
+function* cutLine(line: string): Generator<{ segment: string; index: number }> {
+  let waiting: { segment: string; index: number } | null = null;
+  for (const { segment, index } of sentences.segment(line)) {
+    waiting = waiting
+      ? { segment: waiting.segment + segment, index: waiting.index }
+      : { segment, index };
+    if (SHORT.test(segment)) continue;
+    yield waiting;
+    waiting = null;
+  }
+  if (waiting) yield waiting;
+}
 
 /**
  * Cut a dump into sentences and lines. The model says which of them an idea
@@ -24,7 +39,7 @@ export function cutSentences(text: string): Sentence[] {
     if (end > start) found.push({ start, end, text: text.slice(start, end) });
   };
   for (const line of text.matchAll(/[^\n]+/g)) {
-    for (const { segment, index } of sentences.segment(line[0])) {
+    for (const { segment, index } of cutLine(line[0])) {
       let from = line.index + index;
       const to = from + segment.length;
       while (to - from > LONGEST) {
