@@ -1,14 +1,42 @@
 import { describe, expect, test } from "vitest";
-import { merge, nearest } from "../../src/main/graph/find";
-import { linkPrompt, readLinks } from "../../src/main/graph/link";
+import { answersTo, merge, nearest } from "../../src/main/graph/find";
+import {
+  chooseLinks,
+  closeness,
+  gradeOf,
+  gradePrompt,
+  readReason,
+  sameTitle,
+  yesOf,
+} from "../../src/main/graph/link";
+import { missed, missedPrompt } from "../../src/main/graph/missed";
 import { cutSentences, passagesOf } from "../../src/main/graph/sentences";
-import { cutParts, readIdeas, splitPrompt, wholeDump } from "../../src/main/graph/split";
+import {
+  cutParts,
+  ideasSchema,
+  joinIdeas,
+  readIdeas,
+  splitPrompt,
+  wholeDump,
+  withoutRepeats,
+} from "../../src/main/graph/split";
+import { checkTodos } from "../../src/main/graph/todo";
 
 const TEXT = `Okay so the balcony gets six hours of sun. I could grow tomatoes there!
 - call the dentist on Monday
 Tomatoes need a big pot, like 20 liters. What about basil?`;
 const NOW = new Date("2026-12-23T10:00:00"); // A Wednesday.
 
+/** An idea as the model writes it. */
+const idea = (title: string, sentences: number[], more: object = {}) => ({
+  sentences,
+  title,
+  kind: "idea",
+  when: null,
+  notes: [],
+  ...more,
+});
+const answerOf = (...ideas: object[]) => JSON.stringify({ ideas }).replaceAll("},{", "}, {");
 const read = (answer: string, text = TEXT) => {
   const all = cutSentences(text);
   return readIdeas(answer, all, cutParts(all)[0]!, NOW);
@@ -30,6 +58,16 @@ describe("sentences", () => {
     expect(all.map((sentence) => sentence.text).join(" ")).toBe(text.trim());
   });
 
+  test("a name after a title such as Ms. stays with it", () => {
+    const text = "I miss Ms. Albrecht from school. I saw Dr. Weber vs. St. Pauli. Fine. Call Mr.";
+    expect(cutSentences(text).map((sentence) => sentence.text)).toEqual([
+      "I miss Ms. Albrecht from school.",
+      "I saw Dr. Weber vs. St. Pauli.",
+      "Fine.",
+      "Call Mr.",
+    ]);
+  });
+
   test("neighbours become one passage", () => {
     const all = cutSentences(TEXT);
     const passages = passagesOf(all, [4, 1, 2, 2]);
@@ -40,21 +78,19 @@ describe("sentences", () => {
 
 describe("splitting a dump", () => {
   test("reads ideas, notes, and dates", () => {
-    const ideas = read(`IDEA: Grow tomatoes on the balcony
-KIND: idea
-FROM: 1-2, 4
-- Six hours of sun
-- **Big pot**, 20 liters
-
-IDEA: Call the dentist
-KIND: todo
-FROM: 3
-WHEN: on Monday
-- Call the dentist
-
-IDEA: Basil?
-KIND: question
-FROM: 5`)!;
+    const ideas = read(
+      answerOf(
+        idea("Grow tomatoes on the balcony", [1, 2, 4], {
+          notes: ["Six hours of sun", "**Big pot**, 20 liters", "Six hours of sun"],
+        }),
+        idea("Call the dentist", [3], {
+          kind: "todo",
+          when: "on Monday",
+          notes: ["Call the dentist."],
+        }),
+        idea("Basil?", [5], { kind: "question" }),
+      ),
+    )!;
     expect(ideas).toMatchObject([
       { kind: "idea", notes: ["Six hours of sun", "Big pot, 20 liters"], due: null },
       { kind: "todo", title: "Call the dentist", notes: [], due: "2026-12-28" },
@@ -63,15 +99,53 @@ FROM: 5`)!;
     expect(ideas[0]!.passages).toHaveLength(2);
   });
 
-  test("drops an idea that names no sentence, or one that does not exist", () => {
-    const answer = "IDEA: Made up\nKIND: idea\nFROM: 9\n\nIDEA: No source\nKIND: idea";
-    expect(read(answer)).toEqual([]);
-    expect(read("Sure! Here are some thoughts.")).toBeNull();
+  test("an answer that was cut off keeps the ideas that are done", () => {
+    const whole = answerOf(
+      idea("Tomatoes", [1], { notes: ["Six hours of sun"] }),
+      idea("Basil", [5], { notes: ["What about it?"] }),
+      idea("Dentist", [3]),
+    );
+    const titles = (answer: string) => read(answer)?.map(({ title }) => title);
+    expect(titles(whole.slice(0, -20))).toEqual(["Tomatoes", "Basil"]);
+    expect(titles(whole.slice(0, 40))).toBeUndefined();
+    expect(titles("Sure! Here are some thoughts.")).toBeUndefined();
+    expect(titles(answerOf())).toEqual([]);
+  });
+
+  test("the model has to name sentences of this part", () => {
+    const [part] = cutParts(cutSentences(TEXT));
+    const text = JSON.stringify(ideasSchema(part!));
+    expect(text).toContain('"minimum":1,"maximum":5');
+    expect(text).toContain('"required":["sentences","title","kind","when","notes"]');
+    expect(text).toContain('"required":["things","ideas"]');
   });
 
   test("a date that was not said is not believed", () => {
-    const answer = "IDEA: Call\nKIND: todo\nFROM: 3\nWHEN: tomorrow";
-    expect(read(answer)![0]!.due).toBeNull();
+    const due = (sentence: number) =>
+      read(answerOf(idea("Do it", [sentence], { kind: "todo", when: "tomorrow" })))![0]!.due;
+    expect(due(4)).toBeNull();
+    // What was said wins.
+    expect(due(3)).toBe("2026-12-28");
+  });
+
+  test("a day that the model left out is still found, if it is the only one", () => {
+    const due = (said: string, title = "Call", kind = "todo") =>
+      read(answerOf(idea(title, [1], { kind })), said)![0]!.due;
+    expect(due("I need to call the dentist on Monday")).toBe("2026-12-28");
+    expect(due("Call Ben tomorrow at 5")).toBe("2026-12-24");
+    expect(due("I need to call now, or at 5")).toBeNull();
+    // The first of March would be too early or too late.
+    expect(due("My passport runs out in March")).toBeNull();
+    expect(due("Call Mia to thank her for last Friday")).toBeNull();
+    const two = "Buy it before Monday, since Mia comes on Tuesday";
+    expect(due(two)).toBeNull();
+    expect(due(two, "Buy it before Monday")).toBe("2026-12-28");
+    expect(due("The party is on Monday", "Party", "idea")).toBeNull();
+    // No day at all, or not one certain day.
+    expect(due("Look up how it was done in the 1920s")).toBeNull();
+    expect(due("Fire the kiln every Friday")).toBeNull();
+    expect(due("Fire the kiln on Friday nights")).toBeNull();
+    expect(due("Fire the kiln on Friday night")).toBe("2026-12-25");
   });
 
   test("a long dump is sorted in parts, with numbers that go on", () => {
@@ -82,7 +156,7 @@ FROM: 5`)!;
     const { first } = parts[1]!;
     expect(splitPrompt(parts[1]!)[1]!.content).toContain(`\n${first}. One more`);
     // A part can only name its own sentences.
-    const answer = `IDEA: Boat\nKIND: idea\nFROM: 1, ${first}`;
+    const answer = answerOf(idea("Boat", [1, first]));
     expect(readIdeas(answer, all, parts[1]!, NOW)![0]!.passages).toEqual([
       { start: all[first - 1]!.start, end: all[first - 1]!.end },
     ]);
@@ -101,34 +175,137 @@ FROM: 5`)!;
   });
 });
 
+describe("what the model left out", () => {
+  const all = cutSentences(TEXT);
+  const [part] = cutParts(all);
+  const answer = answerOf(
+    idea("Grow tomatoes on the balcony", [1, 2, 4], {
+      notes: ["The balcony gets six hours of sun"],
+    }),
+  );
+  const ideas = readIdeas(answer, all, part!, NOW)!;
+
+  test("is found, whether or not an idea names its sentence", () => {
+    // 3 is nowhere, and 4 is named, but not written down. "What about basil?"
+    // is too short to ask again.
+    expect(missed(part!, ideas)).toEqual([3, 4]);
+    const [, , before, last] = missedPrompt(part!, answer, [3, 4]);
+    expect(before!.content).toBe(answer);
+    expect(last!.content).toContain("\n4. Tomatoes need a big pot, like 20 liters.\n");
+  });
+
+  test("joins the idea with the same name, or becomes a new one", () => {
+    const more = readIdeas(
+      answerOf(
+        idea("grow tomatoes on the balcony", [4], {
+          notes: ["They need a big pot, like 20 liters", "The balcony gets six hours of sun"],
+        }),
+        idea("Call the dentist", [3], { kind: "todo" }),
+      ),
+      all,
+      part!,
+      NOW,
+    )!;
+    const whole = joinIdeas(all, ideas, more);
+    expect(whole).toMatchObject([
+      {
+        title: "Grow tomatoes on the balcony",
+        notes: ["The balcony gets six hours of sun", "They need a big pot, like 20 liters"],
+      },
+      { title: "Call the dentist", due: "2026-12-28" },
+    ]);
+    expect(missed(part!, whole)).toEqual([]);
+  });
+});
+
+describe("todos are checked one by one", () => {
+  const text = "Friday nights could be date nights, bring your own wine. I need a kiln. Call Ben.";
+  const all = cutSentences(text);
+  const check = (...ideas: object[]) =>
+    checkTodos(read(answerOf(...ideas), text)!, all, ([, user]) =>
+      Promise.resolve(user!.content.includes("The thing: Call") ? 0.9 : 0.1),
+    );
+
+  test("what is no todo becomes an idea", async () => {
+    const [kiln, ben] = await check(
+      idea("The kiln", [2], { kind: "todo", when: "Friday" }),
+      idea("Call Ben", [3], { kind: "todo" }),
+    );
+    expect(kiln).toMatchObject({ kind: "idea", due: null });
+    expect(ben).toMatchObject({ kind: "todo" });
+  });
+
+  test("or goes, if another idea already says it", async () => {
+    const dates = idea("Date nights", [1], {
+      notes: ["Friday nights", "Bring your own wine", "I need a kiln"],
+    });
+    const wine = idea("Bring your own wine", [1], { kind: "todo", notes: ["On Friday nights"] });
+    // Says the same, but came from another sentence.
+    const kiln = idea("Kiln", [2], { kind: "todo" });
+    const titles = (ideas: { title: string }[]) => ideas.map(({ title }) => title);
+    expect(titles(await check(dates, wine, kiln))).toEqual(["Date nights", "Kiln"]);
+    // One of two that say the same has to stay.
+    expect(await check(wine, { ...wine, title: "Bring wine" })).toHaveLength(1);
+  });
+});
+
+test("a note that is in two ideas stays in the smaller one", () => {
+  const ideas = read(
+    answerOf(
+      idea("Balcony", [1, 2, 3], { notes: ["Six hours of sun", "Call the dentist on Monday"] }),
+      idea("Dentist", [3], { kind: "todo", notes: ["call the dentist on Monday."] }),
+    ),
+  )!;
+  expect(withoutRepeats(ideas).map(({ notes }) => notes)).toEqual([
+    ["Six hours of sun"],
+    ["call the dentist on Monday."],
+  ]);
+});
+
 describe("linking", () => {
-  const candidates = ["a", "b", "c", "d", "e"].map((id) => ({ id, title: id, notes: ["note"] }));
-  const all = () => true;
+  const tomatoes = { title: "Grow tomatoes", notes: ["Six hours of sun", "Needs big pots"] };
+  const pots = { title: "Buy pots", notes: ["Clay ones dry out"] };
 
-  test("reads links, and only to ideas on the list", () => {
-    const answer = "2 same\n4 related: both about soup.\n1. related - needs water\n9 related: x";
-    expect(readLinks(answer, candidates, all)).toEqual({
-      sameAs: "b",
-      links: [
-        { to: "d", reason: "both about soup" },
-        { to: "a", reason: "needs water" },
-      ],
-    });
-    expect(linkPrompt(candidates[0]!, candidates)[1]!.content).toContain("\n2. b · note");
+  test("the new idea is read first, and only once for all the others", () => {
+    const [system, user] = gradePrompt(tomatoes, pots);
+    expect(system!.content).toContain("one digit");
+    expect(user!.content).toBe(
+      "Idea A: Grow tomatoes · Six hours of sun · Needs big pots\nIdea B: Buy pots · Clay ones dry out\nAnswer:",
+    );
   });
 
-  test("an idea that cannot be the same is related instead", () => {
-    expect(readLinks("2 same", candidates, () => false)).toEqual({
-      sameAs: null,
-      links: [{ to: "b", reason: "much the same idea" }],
-    });
+  test("a grade is the average of what the model might have said", () => {
+    expect(gradeOf({ 3: 0.5, 2: 0.25, 1: 0.25, the: 0.1 })).toBeCloseTo(2.25);
+    expect(gradeOf({ the: 0.9 })).toBe(0);
+    expect(yesOf({ yes: 0.2, no: 0.6 })).toBeCloseTo(0.25);
+    expect(yesOf({})).toBe(0);
   });
 
-  test("tells none from nonsense, and stops at three", () => {
-    expect(readLinks("none", candidates, all)).toEqual({ sameAs: null, links: [] });
-    expect(readLinks("I think so", candidates, all)).toBeNull();
-    const many = "1 related: x\n2 related: x\n3 related: x\n4 related: x\n4 related: x";
-    expect(readLinks(many, candidates, all)!.links).toHaveLength(3);
+  test("only close ideas are linked, but one that is alone still gets its best link", () => {
+    const rated = (...all: number[]) => all.map((closeness) => ({ closeness }));
+    expect(chooseLinks(rated(4.5, 6, 3.9, 5, 4.6))).toEqual(rated(6, 5, 4.6));
+    expect(chooseLinks(rated(3, 3.8, 3.9))).toEqual(rated(3.9));
+    expect(chooseLinks(rated(3, 1))).toEqual([]);
+    expect(chooseLinks([])).toEqual([]);
+    // Alike in words only, or only by the model's word.
+    expect(chooseLinks(rated(closeness(0.6, 0.5), closeness(0.2, 2.5)))).toEqual([]);
+  });
+
+  test("a link says what both ideas are about", () => {
+    const read = (answer: string) => readReason(answer, tomatoes, pots);
+    expect(read("Pots for the tomatoes.\nBecause")).toBe("both about pots for the tomatoes");
+    expect(read("Both are about pot sizes")).toBe("both about pot sizes");
+    // Only the name of one of them, or a whole story. So a word that they share has to do.
+    expect(read("“Buy pots”")).toBe("both about pots");
+    expect(read("the tomatoes that you grow in the big pots that you buy in the shop")).toBe(
+      "both about pots",
+    );
+    expect(readReason("", tomatoes, { title: "Call Ben", notes: [] })).toBe("");
+    const spanish = { title: "Learn Spanish", notes: [] };
+    expect(readReason("Spanish at the library", spanish, pots)).toBe(
+      "both about Spanish at the library",
+    );
+    expect(sameTitle({ title: "Buy pots!" }, pots)).toBe(true);
   });
 });
 
@@ -140,6 +317,17 @@ test("the nearest come first, and those too far away not at all", () => {
   ];
   const found = nearest(Float32Array.of(1, 0), among, 5, 0.3);
   expect(found.map(({ id }) => id)).toEqual(["same", "near"]);
+});
+
+test("next to an idea that fits a question well, others that hardly do are left out", () => {
+  const question = Float32Array.of(1, 0);
+  const at = (id: string, like: number) => ({ id, vector: Float32Array.of(like, 0) });
+  expect(answersTo(question, [at("poor", 0.3), at("good", 0.6), at("fair", 0.4)], 5)).toEqual([
+    "good",
+    "fair",
+  ]);
+  expect(answersTo(question, [at("poor", 0.3), at("no", 0.2)], 5)).toEqual(["poor"]);
+  expect(answersTo(question, [], 5)).toEqual([]);
 });
 
 test("what is on more than one list comes first", () => {

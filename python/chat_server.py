@@ -1,11 +1,14 @@
 """Run the mlx_lm server for the desktop app.
 
-This is the stock server with five changes:
+This is the stock server with seven changes:
 
 * It listens on a free port and reports the number, so nothing can clash.
 * It only answers requests that carry the token the app generated. Without
   that, any web page open in a browser could send prompts to it.
 * It does not need a network to start.
+* It can keep an answer to a JSON schema, see form.py.
+* It exits if the model fails, so that the app can start it again. The stock
+  one stays, and turns every request down.
 * It exits when the app does, even if the app crashed.
 * It reports how long a tool call is getting. The stock server says nothing
   until the call is complete, so the app could not show progress, and the
@@ -25,6 +28,7 @@ from mlx_lm import server
 from mlx_lm.generate import TextStateMachine
 
 import common
+import form
 
 
 def exit_when_stdin_closes() -> None:
@@ -58,6 +62,19 @@ def report_tool_calls(generate: Callable) -> Callable:
     return wrapper
 
 
+def keep_to_schema(make: Callable, tokenizer: Callable[[], object]) -> Callable:
+    """Requests have no field for a schema here, but anything may be passed on to
+    the chat template, which ignores what it does not know."""
+
+    def wrapper(args: object) -> list[Callable]:
+        processors = make(args) or []
+        if schema := (args.chat_template_kwargs or {}).get("answer_schema"):
+            processors.append(form.Form(tokenizer(), schema))
+        return processors
+
+    return wrapper
+
+
 def main() -> None:
     messages = common.claim_stdout()
     exit_when_stdin_closes()
@@ -65,6 +82,10 @@ def main() -> None:
     mx.set_cache_limit(common.MLX_CACHE_LIMIT)
 
     class Server(ThreadingHTTPServer):
+        # The app asks several things at once. macOS turns away what does not
+        # fit in the line, and the stock line is 5 long.
+        request_queue_size = 64
+
         def server_bind(self) -> None:
             # The stock one asks the network for the name of this Mac, which can
             # take half a minute when there is none.
@@ -106,10 +127,12 @@ def main() -> None:
 
     listening = threading.Event()
     load_default = server.ModelProvider.load_default
+    loaded: list[server.ModelProvider] = []
 
     def load_and_report(self: server.ModelProvider) -> None:
         try:
             load_default(self)
+            loaded.append(self)
         except Exception as error:
             common.send(messages, event="error", message=str(error))
             # This runs in a thread, whose failure would not end the process.
@@ -121,7 +144,19 @@ def main() -> None:
 
     server.ModelProvider.load_default = load_and_report
     server._run_http_server = serve
+    server._make_logits_processors = keep_to_schema(
+        server._make_logits_processors, lambda: loaded[0].tokenizer._tokenizer
+    )
     server.ResponseGenerator.generate = report_tool_calls(server.ResponseGenerator.generate)
+
+    run_generate = server.ResponseGenerator._run_generate
+
+    def run_or_exit(self: server.ResponseGenerator) -> None:
+        run_generate(self)
+        # It never ends by itself, and has written down why it did.
+        os._exit(1)
+
+    server.ResponseGenerator._run_generate = run_or_exit
 
     try:
         path = common.model_path("chat")

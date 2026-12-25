@@ -59,7 +59,8 @@ def build_chat(folder: Path) -> None:
             "linear_key_head_dim": 16,
             "linear_value_head_dim": 16,
             "head_dim": 16,
-            "vocab_size": len(fast),
+            # One more, because mlx-lm adds a word for the end of a text.
+            "vocab_size": len(fast) + 1,
         },
     }
     save(qwen3_5.Model(qwen3_5.ModelArgs.from_dict(config)), config, folder)

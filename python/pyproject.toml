@@ -5,6 +5,7 @@ description = "Runs the chat, speech, and meaning models for Brain Dump"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "huggingface-hub>=1.0",
+    "llguidance==1.11.0",
     "mlx-lm==0.32.2",
     "numpy>=2.2.5",
     "parakeet-mlx==0.8.2",

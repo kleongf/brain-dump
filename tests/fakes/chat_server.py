@@ -2,7 +2,8 @@
 
 It gets the same prompts as the real one, and answers in the same form. Every
 sentence of a dump becomes an idea, "Also" adds a sentence to the idea before
-it, and ideas that share a telling word are related. Some words in a dump or a
+it, and ideas that share a telling word are related. A sentence that is "easy to
+miss" is only sorted when the app asks again. Some words in a dump or a
 question make it do something special; see `special`.
 """
 
@@ -23,12 +24,14 @@ SPEED = float(os.environ.get("FAKE_SECONDS_PER_WORD", "0.003"))
 garbled = 0
 
 
-def sort(prompt: str) -> str:
+def sort(prompt: str, again: bool = False) -> str:
     ideas: list[dict] = []
     for number, text in re.findall(r"^(\d+)\. (.+)$", prompt, re.M):
+        if "easy to miss" in text and not again:
+            continue
         words = text.rstrip(".!?").split()
         if words[0].lower() == "also" and ideas:
-            ideas[-1]["from"].append(number)
+            ideas[-1]["sentences"].append(int(number))
             ideas[-1]["notes"].append(" ".join(words[1:]))
             continue
         kind = "todo" if re.match(r"I (need|have) to", text) else "idea"
@@ -36,31 +39,28 @@ def sort(prompt: str) -> str:
             kind = "question"
         when = re.search(r"\b(on \w+day|tomorrow|next week)\b", text)
         ideas.append({
-            "title": " ".join(words[:6]), "kind": kind, "from": [number],
-            "notes": [text] if len(words) > 6 else [],
+            "sentences": [int(number)], "title": " ".join(words[:6]), "kind": kind,
             "when": when[0] if when and kind == "todo" else None,
+            "notes": [text] if len(words) > 6 else [],
         })  # fmt: skip
-    blocks = []
-    for idea in ideas:
-        lines = [f"IDEA: {idea['title']}", f"KIND: {idea['kind']}"]
-        lines.append(f"FROM: {', '.join(idea['from'])}")
-        if idea["when"]:
-            lines.append(f"WHEN: {idea['when']}")
-        blocks.append("\n".join([*lines, *(f"- {note}" for note in idea["notes"])]))
-    return "\n\n".join(blocks)
+    return json.dumps({"things": [idea["title"] for idea in ideas], "ideas": ideas})
 
 
-def link(prompt: str) -> str:
-    new, *others = prompt.removeprefix("New idea: ").split("\n")
-    title, words = new.split(" · ")[0], set(telling(new))
-    lines = []
-    for line in others:
-        number, text = line.split(". ", 1)
-        if text.split(" · ")[0].lower() == title.lower():
-            lines.insert(0, f"{number} same")
-        elif shared := sorted(words & set(telling(text))):
-            lines.append(f"{number} related: both about {shared[0]}")
-    return "\n".join(lines[:3]) or "none"
+def judge(system: str, prompt: str) -> str:
+    """Whether two ideas belong together, or are the same, or how."""
+    one, other = re.findall(r"^Idea [AB]: (.+)$", prompt, re.M)
+    shared = sorted(set(telling(one)) & set(telling(other)))
+    if "one and the same" in system:
+        # The app has already put together those with the same title.
+        return "no"
+    if "one digit" in system:
+        return "3" if shared else "0"
+    return shared[0]
+
+
+def is_todo(prompt: str) -> str:
+    """Asked about each todo alone. It finds a "dream" no task after all."""
+    return "no" if "dream" in prompt else "yes"
 
 
 def answer(prompt: str) -> str:
@@ -97,14 +97,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(401)
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        system, prompt = (message["content"] for message in body["messages"])
+        messages = [message["content"] for message in body["messages"]]
+        system, prompt = messages[0], messages[-1]
         text = special(system, prompt)
         if text is None:
             text = (
                 sort(prompt) if prompt.startswith("The dump:")
-                else link(prompt) if prompt.startswith("New idea:")
+                else sort(prompt, again=True) if prompt.startswith("Some of what")
+                else is_todo(prompt) if prompt.startswith("They said:")
+                else judge(system, prompt) if prompt.startswith("Idea A:")
                 else answer(prompt)
             )  # fmt: skip
+        if not body.get("stream"):
+            self.weigh(text)
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -117,11 +123,23 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             common.send(event="log", message="The app hung up.")
 
+    def weigh(self, word: str) -> None:
+        """The app wants to know how likely each answer is. This one is certain."""
+        likely = {"top_logprobs": [{"token": word, "logprob": 0.0}]}
+        answer = json.dumps({"choices": [{"logprobs": {"content": [likely]}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
     def say(self, **choice: object) -> None:
         self.write(f"data: {json.dumps({'choices': [{'index': 0, **choice}]})}")
 
 
 class Server(ThreadingHTTPServer):
+    request_queue_size = 64
+
     def server_bind(self) -> None:
         # As in the real one, so that no network is needed to start.
         TCPServer.server_bind(self)

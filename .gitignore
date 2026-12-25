@@ -12,3 +12,4 @@ test-results/
 trial-report*.md
 .sample/
 lab-*.json
+lab-*.md
