@@ -58,7 +58,7 @@ export async function hearFast(
           const connect = source.connect.bind(source) as (to: AudioNode) => AudioNode;
           source.connect = ((to: AudioNode) => {
             connect(to);
-            void this.startRendering().then(() => document.body.setAttribute("data-heard", ""));
+            void this.startRendering();
             return to;
           }) as typeof source.connect;
           return source;
@@ -67,7 +67,20 @@ export async function hearFast(
           return Promise.resolve();
         }
       }
+      // Sound is still on its way to the app when the context says that it is done.
+      class CountingNode extends AudioWorkletNode {
+        constructor(...args: ConstructorParameters<typeof AudioWorkletNode>) {
+          super(...args);
+          let left = length;
+          this.port.addEventListener("message", ({ data }: MessageEvent<Float32Array>) => {
+            left -= data.length;
+            // The rest would not fill another chunk, so it never comes.
+            if (left < data.length) document.body.setAttribute("data-heard", "");
+          });
+        }
+      }
       document.body.removeAttribute("data-heard");
+      window.AudioWorkletNode = CountingNode;
       window.AudioContext = FastContext as unknown as typeof AudioContext;
     },
     {
