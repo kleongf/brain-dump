@@ -8,11 +8,13 @@ const ARTICLE = `<!doctype html><html><head><title>Old harbours</title>
 <nav><a href="/">Home</a> <a href="/shop">Buy our calendar</a></nav>
 <article><h1>Old harbours</h1>
 <p>Every harbour needs a lighthouse, and most
-of the old ones burned wood. Caf\xe9s came much later, when the fishing boats had left.</p>
+of the old ones burned wood.<sup><a href="#1">[1]</a></sup> Caf\xe9s came much later, when the fishing boats had left.</p>
 <p>Lighthouse keepers wrote down the weather four times a day. Their logbooks are
 still used to study storms, because nobody else measured so patiently.</p>
-<p>A harbour wall is built from the sea side first.<br>Divers set the lowest stones by hand.</p>
-</article><footer>Cookies and imprint</footer></body></html>`;
+<div><h2>See also</h2></div><ul><li>List of piers</li></ul>
+<h2>References</h2><h3>Sources</h3><ol><li>Retrieved in May 2023 from a library.</li></ol>
+<h2>Walls</h2><p>A harbour wall is built from the sea side first.<br>Divers set the lowest stones by hand.</p>
+<h2>External links</h2><p>Official website of the pier</p></article><footer>Cookies and imprint</footer></body></html>`;
 
 const website = createServer((request, response) => {
   const page = (type: string, content: string | Buffer) =>
@@ -57,7 +59,9 @@ test("the link to a web page brings in its ideas, and leads back to it", async (
     { useInnerText: true },
   );
   await expect(entry).toContainText("the sea side first.\nDivers set", { useInnerText: true });
-  await expect(entry).not.toContainText(/calendar|Cookies|script/);
+  await expect(entry).not.toContainText(
+    /calendar|Cookies|script|\[1\]|piers|Retrieved|Sources|Official/,
+  );
 
   // All of its ideas are linked to the page.
   const { nodes, edges } = await app.graph();
