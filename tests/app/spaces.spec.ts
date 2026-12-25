@@ -1,6 +1,14 @@
-import { expect, test } from "./app";
+import { type App, expect, test } from "./app";
 
 const nameField = { name: "Name of the space" };
+
+/** The one that is offered after a move, and not the one that every dump has. */
+const undoMove = (app: App) =>
+  app.page
+    .getByRole("listitem")
+    .filter({ hasText: /^Moved \d+ ideas? to/ })
+    .getByRole("button", { name: "Undo" })
+    .click();
 
 test("a new space is named right away, and can be renamed", async ({ app }) => {
   await app.open();
@@ -90,7 +98,7 @@ test("ideas move to another space together, and back again", async ({ app }) => 
   expect(await app.links()).toEqual([]);
   expect(await app.links(garden)).toHaveLength(1);
 
-  await app.page.getByRole("button", { name: "Undo" }).last().click();
+  await undoMove(app);
   await expect(list.getByRole("button", { name: /^Grow tomatoes/ })).toBeVisible();
   expect(await app.links()).toEqual(before);
   expect((await app.graph(garden)).nodes).toEqual([]);
@@ -113,7 +121,7 @@ test("an idea that moves is linked in its new space, and not after an undo", asy
     .poll(() => app.links(kitchen))
     .toEqual(["Learn to bake sourdough bread - Sharpen the bread knife"]);
 
-  await app.page.getByRole("button", { name: "Undo" }).last().click();
+  await undoMove(app);
   await expect(list.getByRole("button", { name: /^Learn to bake/ })).toBeVisible();
   expect(await app.links(kitchen)).toEqual([]);
 });
