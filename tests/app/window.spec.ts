@@ -110,8 +110,6 @@ test("spoken words land in the text box", async ({ app }) => {
   await expect(app.page.getByRole("button", { name: "Stop recording" })).toContainText("0:01");
   await app.microphone.click();
   await expect(app.textBox).toHaveValue("words from the microphone");
-  // The cursor follows a moment later.
-  await expect(app.textBox).toBeFocused();
   await app.page.keyboard.press("Enter");
   await expect(app.nodes).toHaveText(["words from the microphone"]);
 });

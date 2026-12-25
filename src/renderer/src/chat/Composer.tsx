@@ -44,11 +44,11 @@ export default function Composer() {
           const before = value.slice(0, selectionStart);
           const after = value.slice(selectionEnd);
           const start = before && !/\s$/.test(before) ? `${before} ${words}` : before + words;
+          // First, so that whoever sees the words can already press Enter.
+          box.focus();
           saveDraft(spaceId, after && !/^\s/.test(after) ? `${start} ${after}` : start + after);
-          requestAnimationFrame(() => {
-            box.focus();
-            box.setSelectionRange(start.length, start.length);
-          });
+          // Once the words have been drawn.
+          requestAnimationFrame(() => box.setSelectionRange(start.length, start.length));
         },
       }),
     [spaceId],

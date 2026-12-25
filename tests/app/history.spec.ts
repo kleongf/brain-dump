@@ -43,7 +43,10 @@ test("a long history opens at its end, and goes back in steps", async ({ app }) 
   await expect(app.entries).toHaveCount(60);
   expect(Math.abs((await seen.boundingBox())!.y - before - 30)).toBeLessThan(3);
 
-  await app.page.getByRole("button", { name: "Show earlier" }).focus();
+  // Without scrolling up to it, which would show earlier ones as well.
+  await app.page
+    .getByRole("button", { name: "Show earlier" })
+    .evaluate((button: HTMLElement) => button.focus({ preventScroll: true }));
   await app.page.keyboard.press("Enter");
   await expect(app.entries).toHaveCount(90);
 
