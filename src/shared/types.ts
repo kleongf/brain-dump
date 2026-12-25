@@ -131,6 +131,14 @@ export interface NodeChanges {
   due?: string | null;
 }
 
+export interface Moved {
+  /** For `undoMove`. */
+  id: string;
+  ideas: number;
+  /** Links to ideas that stayed behind, which are gone. */
+  links: number;
+}
+
 export interface SearchResult {
   node: GraphNode;
   /** Null for the overall graph. */
@@ -180,7 +188,11 @@ export interface BrainApi {
   /** The model will not draw it again. */
   deleteEdge(id: string): Promise<void>;
   /** Links to ideas that stay behind are dropped. */
-  moveNodes(ids: string[], spaceId: SpaceId): Promise<void>;
+  moveNodes(ids: string[], spaceId: SpaceId): Promise<Moved>;
+  /** Brings back the links, too. Only the last move can be undone. */
+  undoMove(id: string): Promise<void>;
+  /** How many open todos are due by a day, for each space that has any. */
+  countDue(day: string): Promise<{ spaceId: SpaceId; count: number }[]>;
   /** Where ideas came to rest in the 3D view, by ID. */
   savePlaces(places: Record<string, [number, number, number]>): Promise<void>;
   getPassages(nodeId: string): Promise<Passage[]>;

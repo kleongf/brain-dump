@@ -120,12 +120,54 @@ describe("spaces", () => {
     const space = store.createSpace("Garden");
     const link = (to: string) => [{ to, reason: "alike" }];
     dump([plan("a"), plan("b", { links: link("a") }), plan("c", { links: link("b") })]);
-    const left = store.moveNodes([idOf("a"), idOf("b")], space.id);
-    expect(left).toEqual(new Set([null]));
+    const moved = store.moveNodes([idOf("a"), idOf("b")], space.id);
+    expect(moved).toMatchObject({ ideas: 2, links: 1, left: new Set([null]) });
     expect(titles(space.id)).toEqual(["a", "b"]);
     expect(store.getGraph(space.id).edges).toHaveLength(1);
     expect(store.getGraph(null)).toMatchObject({ nodes: [{ title: "c" }], edges: [] });
     expect(store.addEdge(idOf("a", space.id), idOf("c"), "")).toBe(false);
+  });
+
+  test("undoing a move brings back links and places, but not what was deleted since", () => {
+    const space = store.createSpace("Garden");
+    const link = (to: string) => [{ to, reason: `like ${to}` }];
+    dump([plan("a"), plan("b", { links: link("a") }), plan("c", { links: link("b") })]);
+    const before = store.getGraph(null);
+    store.savePlaces({ [idOf("b")]: [1, 2, 3] });
+    const first = store.moveNodes([idOf("b")], space.id);
+    expect(first).toMatchObject({ ideas: 1, links: 2 });
+    dump([plan("d", { links: [{ to: idOf("b", space.id), reason: "new there" }] })], space.id);
+    expect(store.undoMove(first.id)).toEqual(new Set([null, space.id]));
+    const reasons = ({ edges }: { edges: { reason: string }[] }) => edges.map((e) => e.reason);
+    expect(reasons(store.getGraph(null)).sort()).toEqual(reasons(before).sort());
+    expect(store.getNode(idOf("b"))!.place).toEqual([1, 2, 3]);
+    expect(store.getGraph(space.id)).toMatchObject({ nodes: [{ title: "d" }], edges: [] });
+    expect(() => store.undoMove(first.id)).toThrow("can’t be undone");
+
+    const second = store.moveNodes([idOf("a"), idOf("b")], space.id);
+    store.deleteNode(idOf("a", space.id));
+    store.undoMove(second.id);
+    expect(titles()).toEqual(["b", "c"]);
+    expect(reasons(store.getGraph(null))).toEqual(["like b"]);
+  });
+
+  test("an idea whose space is gone comes back to the overall graph", () => {
+    const [from, to] = [store.createSpace("From"), store.createSpace("To")];
+    dump([plan("a")], from.id);
+    const { id } = store.moveNodes([idOf("a", from.id)], to.id);
+    store.deleteSpace(from.id);
+    store.undoMove(id);
+    expect(titles()).toEqual(["a"]);
+  });
+
+  test("todos that are due are counted for each space", () => {
+    const space = store.createSpace("Garden");
+    const todo = (title: string, due: string | null) => plan(title, { kind: "todo", due });
+    dump([todo("late", "2026-12-01"), todo("today", "2026-12-25"), todo("done", "2026-12-01")]);
+    dump([todo("soon", "2026-12-26"), todo("some day", null)], space.id);
+    store.updateNode(idOf("done"), { done: true });
+    expect(store.countDue("2026-12-25")).toEqual([{ spaceId: null, count: 2 }]);
+    expect(store.countDue("2026-12-26")).toContainEqual({ spaceId: space.id, count: 1 });
   });
 });
 

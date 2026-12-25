@@ -1,3 +1,4 @@
+import { dayOf } from "@shared/days";
 import {
   type AppStatus,
   type BrainApi,
@@ -46,6 +47,12 @@ interface State {
   sidebarOpen: boolean;
   searchOpen: boolean;
   exportOpen: boolean;
+  /** Only these ideas are exported, or null for all of them. */
+  exportIds: string[] | null;
+  /** The space whose name is being typed in the sidebar. */
+  renaming: string | null;
+  /** How many todos are due by today, by space. Under "" for the overall graph. */
+  due: Record<string, number>;
   /** Settings cover everything beside the sidebar, which comes back afterwards. */
   settingsOpen: boolean;
 }
@@ -70,6 +77,9 @@ export const useStore = create<State>(() => ({
   sidebarOpen: localStorage.getItem(SIDEBAR) !== "closed",
   searchOpen: false,
   exportOpen: false,
+  exportIds: null,
+  renaming: null,
+  due: {},
   settingsOpen: false,
 }));
 
@@ -80,18 +90,22 @@ export async function connect(): Promise<void> {
   api.onStatus((status) => set({ status }));
   api.onSpaces((spaces) => {
     set({ spaces });
+    loadDue().catch(showError);
     const { spaceId } = get();
     if (spaceId && !spaces.some(({ id }) => id === spaceId)) openSpace(null).catch(showError);
   });
   api.onGraph((spaceId) => {
+    loadDue().catch(showError);
     if (spaceId === get().spaceId) loadGraph(spaceId).catch(showError);
   });
   api.onEntry(entryChanged);
+  // It may be another day by now.
+  window.addEventListener("focus", () => void loadDue().catch(showError));
   api.onOpenSettings(() => setSettingsOpen(true));
   const [status, spaces] = await Promise.all([api.getStatus(), api.listSpaces()]);
   set({ status, spaces });
   const last = localStorage.getItem(LAST_SPACE);
-  await openSpace(spaces.some(({ id }) => id === last) ? last : null);
+  await Promise.all([openSpace(spaces.some(({ id }) => id === last) ? last : null), loadDue()]);
 }
 
 // ── spaces ────────────────────────────────────────────
@@ -106,7 +120,23 @@ export async function openSpace(spaceId: SpaceId): Promise<void> {
 export async function createSpace(name = "New space"): Promise<Space> {
   const space = await api.createSpace(name);
   await openSpace(space.id);
+  // Its name is typed in the sidebar.
+  setSidebarOpen(true);
+  setRenaming(space.id);
   return space;
+}
+
+export const setRenaming = (renaming: string | null): void => set({ renaming });
+
+/** Its ideas and dumps go to the overall graph. */
+export async function deleteSpace(id: string): Promise<void> {
+  await api.deleteSpace(id);
+  if (get().spaceId === null) set({ entries: await api.listEntries(null) });
+}
+
+async function loadDue(): Promise<void> {
+  const counts = await api.countDue(dayOf(new Date()));
+  set({ due: Object.fromEntries(counts.map(({ spaceId, count }) => [spaceId ?? "", count])) });
 }
 
 export const useSpace = (): Space | null =>
@@ -198,5 +228,6 @@ export function setSidebarOpen(sidebarOpen: boolean): void {
 }
 
 export const setSearchOpen = (searchOpen: boolean): void => set({ searchOpen });
-export const setExportOpen = (exportOpen: boolean): void => set({ exportOpen });
+export const setExportOpen = (exportOpen: boolean): void => set({ exportOpen, exportIds: null });
+export const exportIdeas = (exportIds: string[]): void => set({ exportOpen: true, exportIds });
 export const setSettingsOpen = (settingsOpen: boolean): void => set({ settingsOpen });

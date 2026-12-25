@@ -7,3 +7,6 @@ export const menuItem =
 
 export const textButton =
   "h-7 shrink-0 rounded-control px-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent-tint";
+
+export const menuPopup =
+  "max-h-(--available-height) min-w-44 max-w-64 overflow-y-auto rounded-card bg-surface p-1 text-ink shadow-overlay outline-none";

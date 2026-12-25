@@ -395,12 +395,17 @@ function main(): void {
     },
     moveNodes: (ids, spaceId) => {
       const to = space(spaceId);
-      const left = store.moveNodes(
+      const { left, ...moved } = store.moveNodes(
         list(ids).map((id) => text(id)),
         to,
       );
       for (const changed of new Set([...left, to])) graphChanged(changed);
+      return moved;
     },
+    undoMove: (id) => {
+      for (const changed of store.undoMove(text(id))) graphChanged(changed);
+    },
+    countDue: (day) => store.countDue(text(day)),
     savePlaces: (found) => store.savePlaces(places(found)),
     getPassages: (nodeId) => store.getPassages(text(nodeId)),
 

@@ -1,7 +1,7 @@
+import type { SpaceId } from "@shared/types";
 import clsx from "clsx";
 import { Orbit, PanelLeft, Plus, Search, Settings } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
-import { spaceTone } from "../colors";
+import { type ReactNode, useState } from "react";
 import { iconButton } from "../components/buttons";
 import { showError } from "../errors";
 import { useKeys } from "../shortcuts";
@@ -13,6 +13,9 @@ import {
   setSidebarOpen,
   useStore,
 } from "../store";
+import { droppedIdeas, hasIdeas, moveIdeas } from "./move";
+import { Due, Row } from "./SidebarRow";
+import SpaceRow from "./SpaceRow";
 
 /*
  * Adapted from Beautiful UI's SidebarNav (https://beautifului.dev, MIT License).
@@ -59,13 +62,16 @@ export default function Sidebar() {
       <Row icon={<Search size={15} />} title={searchKeys} onClick={() => setSearchOpen(true)}>
         Find ideas
       </Row>
-      <Row
-        icon={<Orbit size={15} />}
-        active={spaceId === null && !settingsOpen}
-        onClick={() => void openSpace(null).catch(showError)}
-      >
-        Overall
-      </Row>
+      <DropTarget spaceId={null}>
+        <Row
+          icon={<Orbit size={15} />}
+          active={spaceId === null && !settingsOpen}
+          onClick={() => void openSpace(null).catch(showError)}
+        >
+          Overall
+          <Due spaceId={null} />
+        </Row>
+      </DropTarget>
       <div className="mt-3 flex items-center justify-between pr-3 pb-0.5 pl-4">
         <h2 className="text-[12px] font-medium text-ink-3">Spaces</h2>
         <button
@@ -80,15 +86,9 @@ export default function Sidebar() {
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
         {spaces.map((space) => (
-          <Row
-            key={space.id}
-            icon={<span className="size-2.5 rounded-full bg-current" />}
-            tone={spaceTone(spaces, space)}
-            active={spaceId === space.id && !settingsOpen}
-            onClick={() => void openSpace(space.id).catch(showError)}
-          >
-            {space.name}
-          </Row>
+          <DropTarget key={space.id} spaceId={space.id}>
+            <SpaceRow space={space} />
+          </DropTarget>
         ))}
       </div>
       <Row
@@ -103,42 +103,30 @@ export default function Sidebar() {
   );
 }
 
-function Row({
-  icon,
-  tone,
-  title,
-  active = false,
-  onClick,
-  children,
-}: {
-  icon: ReactNode;
-  tone?: CSSProperties;
-  title?: string;
-  active?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
+/** Ideas can be dragged here from the list, to move them into the space. */
+function DropTarget({ spaceId, children }: { spaceId: SpaceId; children: ReactNode }) {
+  const open = useStore((state) => state.spaceId === spaceId);
+  const [over, setOver] = useState(false);
   return (
-    <button
-      type="button"
-      title={title}
-      aria-current={active ? "page" : undefined}
-      onClick={onClick}
+    <div
+      onDragOver={(event) => {
+        if (open || !hasIdeas(event)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        if (open || !hasIdeas(event)) return;
+        event.preventDefault();
+        void moveIdeas(droppedIdeas(event), spaceId).catch(showError);
+      }}
       className={clsx(
-        "mx-2 flex min-h-8 items-center gap-2 rounded-[8px] px-2 text-left text-[13.5px] font-medium",
-        active ? "bg-accent-tint text-accent-ink" : "text-ink-2 hover:bg-hover-2",
+        "flex shrink-0 flex-col",
+        over && "[&_button]:bg-accent-tint [&_button]:text-accent-ink",
       )}
     >
-      <span
-        style={tone}
-        className={clsx(
-          "flex size-4 items-center justify-center",
-          tone ? "tone-ink" : "text-ink-3",
-        )}
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-    </button>
+      {children}
+    </div>
   );
 }

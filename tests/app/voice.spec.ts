@@ -71,15 +71,14 @@ test("a long recording that was thrown away can be kept after all", async ({ app
 
 test("words go to the space where they were spoken", async ({ app }) => {
   await open(app, speech(16, 0.9));
-  await app.page.getByRole("button", { name: "New space" }).click();
-  await expect(app.space("New space")).toHaveAttribute("aria-current", "page");
+  await app.newSpace("Garden");
   await record(app);
   await app.space("Overall").click();
   await expect(app.space("Overall")).toHaveAttribute("aria-current", "page");
   await app.microphone.click();
   await expect(app.page.getByText("Your words are waiting in the space")).toBeVisible();
   await expect(app.textBox).toHaveValue("");
-  await app.space("New space").click();
+  await app.space("Garden").click();
   await expect(app.textBox).toHaveValue(`${count(16).join(" ")}.`);
 });
 
