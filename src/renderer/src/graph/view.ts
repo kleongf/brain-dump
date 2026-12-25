@@ -124,10 +124,13 @@ const AROUND = 24;
 const CLEAR = 0.5;
 /** In the middle, it is enough that most of what is around belongs to it. */
 const CLEAR_IN_MIDDLE = 0.1;
+/** How many ideas of a topic are tried, so that this stays quick with many. */
+const MOST_TRIED = 12;
 
 /**
  * Puts the name of a topic where it is plain that it belongs to its own ideas:
- * the first place that is clear, or else the best one.
+ * the first place that is clear, or else the best one. There is none if it
+ * would always be closer to an idea of another topic, because that misleads.
  */
 export function placeName(
   { width, height }: { width: number; height: number },
@@ -142,9 +145,11 @@ export function placeName(
     taken: Box[];
     /** It stays with this idea while that is clear, so that it does not jump while turning. */
     before: NamePlace | null;
+    /** The person points at it, so it is shown in any case. */
+    isWanted?: boolean;
   },
-): { place: NamePlace; left: number; top: number } {
-  const { inMiddle, room, taken, before } = options;
+): { place: NamePlace; left: number; top: number } | null {
+  const { inMiddle, room, taken, before, isWanted = false } = options;
   const most = (value: (spot: Spot) => number) =>
     own.reduce((best, spot) => (value(spot) > value(best) ? spot : best)).id;
   const middle = {
@@ -158,6 +163,11 @@ export function placeName(
     { side: "below", id: most(({ y, radius }) => y + radius) },
     { side: "left", id: most(({ x, radius }) => radius - x) },
     { side: "right", id: most(({ x, radius }) => x + radius) },
+    // In a crowded view, some other idea may have room.
+    ...own.slice(0, MOST_TRIED).flatMap(({ id }): NamePlace[] => [
+      { side: "above", id },
+      { side: "below", id },
+    ]),
   ];
   const isStill =
     before && (before.id ? !inMiddle && own.some(({ id }) => id === before.id) : inMiddle);
@@ -178,23 +188,27 @@ export function placeName(
     const { x, y } = centerOf(place);
     const left = Math.max(room.left, Math.min(room.right - width, x - width / 2));
     const top = Math.max(room.top, Math.min(room.bottom - height, y - height / 2));
-    const nearness = (spot: Spot) => {
+    const distance = (spot: Spot) => {
       const across = Math.max(left - spot.x, 0, spot.x - left - width);
       const down = Math.max(top - spot.y, 0, spot.y - top - height);
-      return Math.exp(-Math.max(0, Math.hypot(across, down) - spot.radius) / AROUND);
+      return Math.hypot(across, down);
     };
+    const nearness = (spot: Spot) => Math.exp(-Math.max(0, distance(spot) - spot.radius) / AROUND);
+    const closest = (spots: Spot[]) =>
+      spots.reduce((least, spot) => Math.min(least, distance(spot)), Infinity);
     const sum = (spots: Spot[]) => spots.reduce((total, spot) => total + nearness(spot), 0);
     const [mine, theirs] = [sum(own), sum(others)];
     const covered = own.filter((spot) => spot.radius > SMALL && nearness(spot) === 1).length;
     const isTaken = taken.some((box) => touches({ left, top, width, height }, box));
     const clear = (mine - theirs) / (mine + theirs) - covered * 0.3 - (isTaken ? 2 : 0);
-    return { place, left, top, clear };
+    const isAllowed = isWanted || (!isTaken && closest(own) <= closest(others));
+    return { place, left, top, clear, isAllowed };
   };
-  let best = rate(places[0]!);
-  for (const place of places.slice(1)) {
-    if (best.clear >= (best.place.id ? CLEAR : CLEAR_IN_MIDDLE)) break;
+  let best: ReturnType<typeof rate> | null = null;
+  for (const place of places) {
     const next = rate(place);
-    if (next.clear > best.clear) best = next;
+    if (next.isAllowed && (!best || next.clear > best.clear)) best = next;
+    if (best && best.clear >= (best.place.id ? CLEAR : CLEAR_IN_MIDDLE)) break;
   }
-  return { place: best.place, left: best.left, top: best.top };
+  return best && { place: best.place, left: best.left, top: best.top };
 }

@@ -266,11 +266,11 @@ test("topics have names in the sky, which lead to their ideas", async ({ app }, 
   }).toPass({ timeout: 15_000 });
   await still(app);
   const { nodes, topics: all } = await app.graph();
-  // Where topics end up depends on when their names came, and one may cover another.
+  // Where topics end up depends on when their names came. A name without a good place is left out.
   const readable = await topics.evaluateAll((names) =>
     names.filter((name) => getComputedStyle(name).opacity === "1").map((name) => name.textContent),
   );
-  expect(readable.length).toBeGreaterThan(2);
+  expect(readable.length).toBeGreaterThan(1);
   const [chosen, other] = readable.map((name) => topics.filter({ hasText: name }));
   const { nodeIds } = all.find(({ name }) => name === readable[0])!;
   const title = nodes.find(({ id }) => id === nodeIds[0])!.title;
@@ -283,31 +283,35 @@ test("topics have names in the sky, which lead to their ideas", async ({ app }, 
       ...(await topics.filter({ hasText: name }).boundingBox())!,
     })),
   );
-  const spots: { id: string; x: number; y: number }[] = [];
-  // Most ideas are above their own name. Only the others have to be pointed at, which takes longer.
-  const named = await view(app)
-    .locator("[data-label]")
-    .evaluateAll((names) =>
-      names
-        .filter((name) => getComputedStyle(name).opacity === "1")
-        .map((name) => {
-          const { x, y, width } = name.getBoundingClientRect();
-          return { id: name.dataset.label, x: x + width / 2, y: y - 10 };
-        }),
-    );
+  const sky = (await view(app).boundingBox())!;
+  const spots: { id: string; from: number; to: number; y: number }[] = [];
   for (const { id, title } of nodes) {
-    const { x, y } = named.find((name) => name.id === id) ?? (await ball(app, title));
-    spots.push({ id, x, y });
+    // Most ideas are above their name. The others have to be pointed at.
+    const name = await label(app, title);
+    if ((await name.evaluate((element) => getComputedStyle(element).opacity)) !== "1") {
+      await app.node(title).hover();
+      await expect(name).toHaveCSS("opacity", "1");
+    }
+    const { x, y, width } = (await name.boundingBox())!;
+    const middle = x + width / 2;
+    // At the edge, a name is moved into view, and its idea may be further out.
+    const from = x < sky.x + 46 ? sky.x : middle;
+    const to = x + width > sky.x + sky.width - 6 ? sky.x + sky.width : middle;
+    spots.push({ id, from, to, y: y - 10 });
   }
   for (const { name, x, y, width, height } of boxes) {
     const ids = all.find((topic) => topic.name === name)!.nodeIds;
-    const away = (spot: { x: number; y: number }) =>
+    const away = (spot: (typeof spots)[number]) =>
       Math.hypot(
-        Math.max(x - spot.x, 0, spot.x - x - width),
+        Math.max(x - spot.to, 0, spot.from - x - width),
         Math.max(y - spot.y, 0, spot.y - y - height),
       );
-    const closest = spots.reduce((best, spot) => (away(spot) < away(best) ? spot : best));
-    expect(ids, `next to “${name}”`).toContain(closest.id);
+    const own = spots.filter(({ id }) => ids.includes(id));
+    const others = spots.filter(({ id, from, to }) => !ids.includes(id) && from === to);
+    // How far a ball is above its name depends on its size, so this is not exact.
+    expect(Math.min(...own.map(away)), `next to “${name}”`).toBeLessThan(
+      Math.min(...others.map(away)) + 10,
+    );
   }
 
   // Pointing at a name shows what belongs to it.

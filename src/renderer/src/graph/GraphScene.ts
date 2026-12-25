@@ -844,14 +844,16 @@ export class GraphScene {
       const own = spots.filter((spot) => this.groupOf.get(spot.id) === id);
       if (!own.length || x < 0 || x > right || y < 0 || y > height) continue;
       const others = spots.filter((spot) => this.groupOf.get(spot.id) !== id);
-      const { place, left, top } = placeName(labelSize, own, others, {
+      const found = placeName(labelSize, own, others, {
         inMiddle: (SMALLEST_BALL * scale) / depth < SMALLEST_NAMED,
         room: { left: 44, right: right - 4, top: 52, bottom: height - 4 },
         taken: placed,
         before: group.place,
+        isWanted: isHovered,
       });
-      group.place = place;
-      placed.push({ id, rank, left, top, ...labelSize });
+      if (!found) continue;
+      group.place = found.place;
+      placed.push({ id, rank, left: found.left, top: found.top, ...labelSize });
     }
     return placed;
   }
