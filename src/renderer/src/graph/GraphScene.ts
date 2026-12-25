@@ -28,6 +28,7 @@ import {
   framing,
   type Insets,
   type NamePlace,
+  Neighbourhood,
   pick,
   placeName,
   type Spot,
@@ -61,7 +62,8 @@ interface Ball {
   /** 1 is normal, less is dim, more glows. It moves towards `goal`. */
   light: number;
   goal: number;
-  label: HTMLElement;
+  /** Made when its name could be shown for the first time, because thousands of them are slow. */
+  label: HTMLElement | null;
   labelSize: { width: number; height: number };
   labelShown: boolean;
 }
@@ -79,6 +81,8 @@ interface Group {
   labelSize: { width: number; height: number };
   /** Where its name was last. */
   place: NamePlace | null;
+  /** Whether the last drawing had a place for its name. */
+  isPlaced: boolean;
 }
 
 interface Flight {
@@ -95,6 +99,10 @@ const SMALLEST_NAMED = 4.5;
 const FLIGHT = 1100;
 /** Room around a ball for its glow and name, in pixels. */
 const MARGIN = { x: 80, y: 30 };
+/** How long each drawing may look for new places for the names of topics while the view moves. */
+const NAMING_MS = 2;
+/** Of this many ideas, the largest in view, names are considered. Each new one takes time to make. */
+const MOST_CONSIDERED = 5 * MOST_LABELS;
 /** Smaller topics have no cloud and no name. */
 const SMALLEST_TOPIC = 3;
 /** How much of the view a topic may fill, from its middle, before its name makes room for those of its ideas. */
@@ -160,6 +168,8 @@ export class GraphScene {
   private size = { width: 1, height: 1 };
   private frame = 0;
   private lastDrawn = 0;
+  /** How far the camera was from what it looks at. */
+  private drawnFrom = 0;
   /** The last drawing was one of a row. */
   private wasMoving = false;
   private flight: Flight | null = null;
@@ -313,21 +323,19 @@ export class GraphScene {
             grown: reducedMotion.matches ? 1 : 0,
             light: 1,
             goal: 1,
-            label: this.makeLabel(node.id),
+            label: null,
             labelSize: { width: 0, height: 0 },
             labelShown: false,
           };
       this.shown.set(node.id, ball);
-      if (ball.label.textContent !== node.title) {
-        ball.label.textContent = node.title;
-        renamed.push(ball);
-      }
-      ball.label.style.textDecoration = node.done ? "line-through" : "";
+      if (!ball.label) continue;
+      if (ball.label.textContent !== node.title) renamed.push(ball);
+      this.write(ball.label, node);
     }
     // After all of them have changed, or the browser would arrange the names again for each.
     for (const ball of renamed) this.measure(ball);
     for (const id of left) {
-      this.shown.get(id)!.label.remove();
+      this.shown.get(id)!.label?.remove();
       this.shown.delete(id);
     }
     this.balls.reserve(this.shown.size);
@@ -396,6 +404,7 @@ export class GraphScene {
       label,
       labelSize,
       place: null,
+      isPlaced: false,
     };
   }
 
@@ -626,7 +635,12 @@ export class GraphScene {
     }
     this.advance(now);
     if (this.flight) more = true;
-    this.controls.update();
+    // The controls zoom before the drawing, and do not mention it here.
+    const away = this.camera.position.distanceTo(this.controls.target);
+    const isZooming = Math.abs(away - this.drawnFrom) > away / 1000;
+    this.drawnFrom = away;
+    // Turning asks for the next drawing by itself. It goes on for a little after the person lets go.
+    const isMoving = this.controls.update() || isZooming;
     const { width, height } = this.size;
     this.camera.setViewOffset(width, height, ...this.shift, width, height);
     this.camera.updateMatrixWorld();
@@ -634,9 +648,10 @@ export class GraphScene {
     this.placeClouds();
     this.placeBalls();
     this.renderer.render(this.scene, this.camera);
-    this.placeLabels();
+    this.placeLabels(more || isMoving);
     this.wasMoving = more;
-    if (more) this.wake();
+    // Names find their final places in the first drawing in which nothing moves.
+    if (more || isZooming) this.wake();
   }
 
   /** Move the ideas towards their places, for so many milliseconds or steps. Returns whether they rest. */
@@ -653,9 +668,11 @@ export class GraphScene {
     const places: Record<string, Place> = {};
     const round = (number: number) => Math.round(number * 10) / 10;
     for (const { id, x, y, z } of this.layout.bodies.values()) {
-      places[id] = [round(x), round(y), round(z)];
+      const place: Place = [round(x), round(y), round(z)];
+      const old = this.shown.get(id)?.node.place;
+      if (place.some((number, axis) => number !== old?.[axis])) places[id] = place;
     }
-    this.listeners.onRest(places);
+    if (Object.keys(places).length) this.listeners.onRest(places);
     const { nodeId, lit } = this.focus;
     if (!this.steered && !nodeId && !lit.length && this.lastDrawn) this.showAll();
   }
@@ -715,86 +732,112 @@ export class GraphScene {
 
   private placeLinks(): void {
     this.linksMoved = false;
-    const groups = { normal: [] as number[], bright: [] as number[] };
-    const colors = { normal: [] as number[], bright: [] as number[] };
     const color = new Color();
     // Many links on top of each other would hide the ideas and their topics.
     this.links.material.opacity = 0.5 * Math.min(1, Math.sqrt(200 / this.edges.length));
+    const room = this.edges.length * 6;
+    const makeGroup = () => ({
+      places: new Float32Array(room),
+      colors: new Float32Array(room),
+      used: 0,
+    });
+    const groups = { normal: makeGroup(), bright: makeGroup() };
     for (const edge of this.edges) {
-      const ends = [this.shown.get(edge.a), this.shown.get(edge.b)];
-      const [one, other] = ends;
+      const one = this.shown.get(edge.a);
+      const other = this.shown.get(edge.b);
       if (!one || !other) continue;
-      const group = this.isBright(edge) ? "bright" : "normal";
+      const isBright = this.isBright(edge);
       const topic = this.groupOf.get(edge.a);
-      const across = topic !== this.groupOf.get(edge.b) && group === "normal";
-      const inside =
-        across || group === "bright" ? undefined : this.groups.get(topic ?? "")?.linkColor;
+      const across = topic !== this.groupOf.get(edge.b) && !isBright;
+      const inside = across || isBright ? undefined : this.groups.get(topic ?? "")?.linkColor;
       const strength =
         Math.min(one.light, other.light, 1) * Math.min(one.grown, other.grown) * (across ? 0.6 : 1);
+      const group = groups[isBright ? "bright" : "normal"];
       for (const { body, color: tone } of [one, other]) {
-        groups[group].push(body.x, body.y, body.z);
         color.setRGB(...(inside ?? tone), SRGBColorSpace).multiplyScalar(strength ** 1.5);
-        colors[group].push(color.r, color.g, color.b);
+        group.places.set([body.x, body.y, body.z], group.used);
+        group.colors.set([color.r, color.g, color.b], group.used);
+        group.used += 3;
       }
     }
-    for (const [links, group] of [
-      [this.links, "normal"],
-      [this.brightLinks, "bright"],
+    for (const [links, { places, colors, used }] of [
+      [this.links, groups.normal],
+      [this.brightLinks, groups.bright],
     ] as const) {
-      links.visible = groups[group].length > 0;
+      links.visible = used > 0;
       if (!links.visible) continue;
-      links.geometry.dispose();
-      links.geometry = new LineSegmentsGeometry()
-        .setPositions(groups[group])
-        .setColors(colors[group]);
+      // The graphics card can keep its memory while there are as many as before.
+      if (links.geometry.instanceCount !== used / 6) {
+        links.geometry.dispose();
+        links.geometry = new LineSegmentsGeometry();
+      }
+      links.geometry.setPositions(places.subarray(0, used)).setColors(colors.subarray(0, used));
     }
   }
 
   // ── names ───────────────────────────────────────────
 
-  private makeLabel(id: string): HTMLElement {
-    const label = document.createElement("span");
-    label.className = "graph-label";
-    label.dataset.label = id;
-    this.labels.append(label);
-    return label;
+  /** For those that have none yet. */
+  private makeLabels(balls: Ball[]): void {
+    const made = balls.filter((ball) => !ball.label);
+    for (const ball of made) {
+      const label = document.createElement("span");
+      label.className = "graph-label";
+      label.dataset.label = ball.node.id;
+      this.write(label, ball.node);
+      ball.label = label;
+    }
+    this.labels.append(...made.map(({ label }) => label!));
+    for (const ball of made) this.measure(ball);
   }
 
-  private measure({ label, labelSize }: Pick<Ball, "label" | "labelSize">): void {
+  private write(label: HTMLElement, { title, done }: GraphNode): void {
+    label.textContent = title;
+    label.style.textDecoration = done ? "line-through" : "";
+  }
+
+  private measure({ label, labelSize }: Pick<Ball | Group, "label" | "labelSize">): void {
+    if (!label) return;
     labelSize.width = label.offsetWidth;
     labelSize.height = label.offsetHeight;
   }
 
-  private placeLabels(): void {
+  private placeLabels(isMoving: boolean): void {
     const { nodeId, lit, covered } = this.focus;
     const near = this.neighbours.get(nodeId ?? "");
     const { height } = this.size;
     const width = this.size.width - covered;
-    const ranked = this.spots
-      .filter(({ x, y, depth }) => depth > 0 && x > 0 && x < width && y > 0 && y < height)
-      .map((spot) => {
-        const ball = this.shown.get(spot.id)!;
-        const { id } = spot;
-        // Big and close ideas first. Names that are there already stay if they can.
-        const rank =
-          (id === this.hovered || id === nodeId ? 1000 : 0) +
-          (lit.includes(id) ? 500 : 0) +
-          (near?.has(id) ? 250 : 0) +
-          spot.radius * (ball.labelShown ? 1.3 : 1);
-        return { spot, ball, rank };
-      })
-      .filter(({ spot, rank }) => rank >= 250 || spot.radius > SMALLEST_NAMED)
-      .map(({ spot, ball, rank }): Box & { rank: number } => {
-        const size = ball.labelSize;
-        return {
-          rank,
-          id: spot.id,
-          left: Math.max(44, Math.min(width - size.width - 4, spot.x - size.width / 2)),
-          top: spot.y + spot.radius + 4,
-          ...size,
-        };
-      });
-    const all = [...ranked, ...this.topicLabels(width)].sort((one, other) => other.rank - one.rank);
+    const seen = this.spots.filter(
+      ({ x, y, depth }) => depth > 0 && x > 0 && x < width && y > 0 && y < height,
+    );
+    const nameable = seen.flatMap((spot) => {
+      const { id, radius } = spot;
+      const ball = this.shown.get(id)!;
+      // Big and close ideas first. Names that are there already stay if they can.
+      const rank =
+        (id === this.hovered || id === nodeId ? 1000 : 0) +
+        (lit.includes(id) ? 500 : 0) +
+        (near?.has(id) ? 250 : 0) +
+        radius * (ball.labelShown ? 1.3 : 1);
+      return rank >= 250 || radius > SMALLEST_NAMED ? [{ spot, ball, rank }] : [];
+    });
+    const candidates = nameable
+      .sort((one, other) => other.rank - one.rank)
+      .slice(0, MOST_CONSIDERED);
+    this.makeLabels(candidates.map(({ ball }) => ball));
+    const ranked = candidates.map(({ spot, ball, rank }): Box & { rank: number } => {
+      const size = ball.labelSize;
+      return {
+        rank,
+        id: spot.id,
+        left: Math.max(44, Math.min(width - size.width - 4, spot.x - size.width / 2)),
+        top: spot.y + spot.radius + 4,
+        ...size,
+      };
+    });
+    const all = [...ranked, ...this.topicLabels(width, seen, isMoving)].sort(
+      (one, other) => other.rank - one.rank,
+    );
     const chosen = chooseLabels(all, this.spots, MOST_LABELS);
     this.labelBoxes = chosen.filter(({ id }) => this.shown.has(id));
     this.topicBoxes = chosen.filter(({ id }) => this.groups.has(id));
@@ -808,6 +851,7 @@ export class GraphScene {
     }
     for (const [id, ball] of this.shown) {
       const box = boxes.get(id);
+      if (!ball.label || (!box && !ball.labelShown)) continue;
       ball.labelShown = Boolean(box);
       const { style } = ball.label;
       style.opacity = box ? (ball.goal < 0.5 ? "0.4" : "1") : "0";
@@ -816,15 +860,21 @@ export class GraphScene {
   }
 
   /** Where the names of topics would be: next to their ideas, as long as most can be seen. */
-  private topicLabels(right: number): (Box & { rank: number })[] {
+  private topicLabels(right: number, seen: Spot[], isMoving: boolean): (Box & { rank: number })[] {
     // Next to an open idea, or those that were found, they would only be in the way.
     if (this.focus.nodeId || this.focus.lit.length) return [];
     const { width, height } = this.size;
     const scale = height / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     const point = new Vector3();
-    const spots = this.spots.filter(
-      ({ x, y, depth }) => depth > 0 && x > 0 && x < right && y > 0 && y < height,
-    );
+    const all = new Neighbourhood(seen);
+    const spotsOf = new Map<string, Spot[]>();
+    for (const spot of seen) {
+      const group = this.groupOf.get(spot.id);
+      if (group === undefined) continue;
+      const spots = spotsOf.get(group);
+      if (spots) spots.push(spot);
+      else spotsOf.set(group, [spot]);
+    }
     const ranked = [...this.groups]
       .map(([id, group]) => {
         const isHovered = id === this.hoveredGroup;
@@ -832,7 +882,9 @@ export class GraphScene {
       })
       .sort((one, other) => other.rank - one.rank);
     const placed: (Box & { rank: number })[] = [];
+    const start = performance.now();
     for (const { id, group, isHovered, rank } of ranked) {
+      if (placed.length >= MOST_LABELS) break;
       const { middle, radius, labelSize } = group;
       point.copy(middle).applyMatrix4(this.camera.matrixWorldInverse);
       const depth = -point.z;
@@ -841,16 +893,25 @@ export class GraphScene {
       point.applyMatrix4(this.camera.projectionMatrix);
       const x = ((point.x + 1) / 2) * width;
       const y = ((1 - point.y) / 2) * height;
-      const own = spots.filter((spot) => this.groupOf.get(spot.id) === id);
-      if (!own.length || x < 0 || x > right || y < 0 || y > height) continue;
-      const others = spots.filter((spot) => this.groupOf.get(spot.id) !== id);
-      const found = placeName(labelSize, own, others, {
+      const own = spotsOf.get(id);
+      if (!own || x < 0 || x > right || y < 0 || y > height) continue;
+      const options = {
         inMiddle: (SMALLEST_BALL * scale) / depth < SMALLEST_NAMED,
         room: { left: 44, right: right - 4, top: 52, bottom: height - 4 },
         taken: placed,
         before: group.place,
         isWanted: isHovered,
-      });
+      };
+      // While the view moves, names mostly stay with their idea. To find new places
+      // for all of them each time would make it stutter. The one that somebody points
+      // at stays as well, or a click would miss it.
+      const canStay =
+        (isMoving || isHovered) && group.isPlaced
+          ? placeName(labelSize, own, all, { ...options, onlyBefore: true })
+          : null;
+      const isLate = isMoving && !isHovered && performance.now() - start > NAMING_MS;
+      const found = canStay ?? (isLate ? null : placeName(labelSize, own, all, options));
+      group.isPlaced = Boolean(found);
       if (!found) continue;
       group.place = found.place;
       placed.push({ id, rank, left: found.left, top: found.top, ...labelSize });

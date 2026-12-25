@@ -87,18 +87,63 @@ const touches = (one: Omit<Box, "id">, other: Omit<Box, "id">) =>
   one.top < other.top + other.height + 2 &&
   other.top < one.top + one.height + 2;
 
+/**
+ * Finds the ideas around a place without going through all of them, because
+ * with thousands of ideas, every drawing would take too long.
+ */
+export class Neighbourhood {
+  static readonly CELL = 64;
+  private readonly cells = new Map<number, Spot[]>();
+  /** They reach over many cells, so they are always looked at. */
+  private readonly large: Spot[] = [];
+
+  constructor(spots: Iterable<Spot>) {
+    const { CELL } = Neighbourhood;
+    for (const spot of spots) {
+      if (spot.radius > CELL) {
+        this.large.push(spot);
+        continue;
+      }
+      const key = this.key(Math.floor(spot.x / CELL), Math.floor(spot.y / CELL));
+      const cell = this.cells.get(key);
+      if (cell) cell.push(spot);
+      else this.cells.set(key, [spot]);
+    }
+  }
+
+  private key(column: number, row: number): number {
+    return row * 100_000 + column;
+  }
+
+  /** All that are no further away from the box than this, in pixels, and some more. */
+  around({ left, top, width, height }: Omit<Box, "id">, distance: number): Spot[] {
+    const { CELL } = Neighbourhood;
+    const found = [...this.large];
+    const [first, last] = [left - distance, left + width + distance].map((x) =>
+      Math.floor(x / CELL),
+    );
+    const end = Math.floor((top + height + distance) / CELL);
+    for (let row = Math.floor((top - distance) / CELL); row <= end; row++) {
+      for (let column = first!; column <= last!; column++) {
+        for (const spot of this.cells.get(this.key(column, row)) ?? []) found.push(spot);
+      }
+    }
+    return found;
+  }
+}
+
 /** Picks the names to show, most important first, so that none covers another or a closer ball. */
 export function chooseLabels(boxes: Box[], spots: Spot[], most: number): Box[] {
   const depths = new Map(spots.map(({ id, depth }) => [id, depth]));
+  const large = new Neighbourhood(spots.filter(({ radius, depth }) => radius > SMALL && depth > 0));
   const shown: Box[] = [];
   for (const box of boxes) {
     if (shown.length >= most) break;
     const { left, top, width, height } = box;
     const free = !shown.some((other) => touches(box, other));
+    if (!free) continue;
     const covers = ({ id, x, y, depth, radius }: Spot) =>
       id !== box.id &&
-      radius > SMALL &&
-      depth > 0 &&
       // Those of topics are in front of everything.
       depth < (depths.get(box.id) ?? 0) &&
       x + radius > left &&
@@ -106,7 +151,7 @@ export function chooseLabels(boxes: Box[], spots: Spot[], most: number): Box[] {
       y + radius > top &&
       y - radius < top + height;
     // The first few are what the person asked for.
-    if (free && (!shown.length || !spots.some(covers))) shown.push(box);
+    if (!shown.length || !large.around(box, Neighbourhood.CELL).some(covers)) shown.push(box);
   }
   return shown;
 }
@@ -120,6 +165,8 @@ export interface NamePlace {
 
 /** How far around a name others count, in pixels. */
 const AROUND = 24;
+/** Further away than this, they count so little that they are left out. */
+const FAR = 3 * AROUND;
 /** From -1, where everything around is from other topics, to 1. This is clear enough. */
 const CLEAR = 0.5;
 /** In the middle, it is enough that most of what is around belongs to it. */
@@ -135,7 +182,8 @@ const MOST_TRIED = 12;
 export function placeName(
   { width, height }: { width: number; height: number },
   own: Spot[],
-  others: Spot[],
+  /** All ideas in view, its own and those of other topics. */
+  all: Neighbourhood,
   options: {
     /** From far away, a name in the middle says best what it belongs to. */
     inMiddle: boolean;
@@ -147,9 +195,12 @@ export function placeName(
     before: NamePlace | null;
     /** The person points at it, so it is shown in any case. */
     isWanted?: boolean;
+    /** Only look whether it can stay where it was, which is quick. */
+    onlyBefore?: boolean;
   },
 ): { place: NamePlace; left: number; top: number } | null {
-  const { inMiddle, room, taken, before, isWanted = false } = options;
+  const { inMiddle, room, taken, before, isWanted = false, onlyBefore = false } = options;
+  const ids = new Set(own.map(({ id }) => id));
   const most = (value: (spot: Spot) => number) =>
     own.reduce((best, spot) => (value(spot) > value(best) ? spot : best)).id;
   const middle = {
@@ -173,6 +224,7 @@ export function placeName(
     before && (before.id ? !inMiddle && own.some(({ id }) => id === before.id) : inMiddle);
   if (inMiddle) places.unshift({ side: "middle", id: null });
   if (isStill) places.unshift(before);
+  if (onlyBefore) places.splice(isStill ? 1 : 0);
 
   const centerOf = ({ side, id }: NamePlace): { x: number; y: number } => {
     const spot = own.find((one) => one.id === id);
@@ -184,6 +236,7 @@ export function placeName(
     const beside = radius + 8 + width / 2;
     return { x: side === "left" ? x - beside : x + beside, y };
   };
+  /** Null if the name may not be there. */
   const rate = (place: NamePlace) => {
     const { x, y } = centerOf(place);
     const left = Math.max(room.left, Math.min(room.right - width, x - width / 2));
@@ -193,21 +246,31 @@ export function placeName(
       const down = Math.max(top - spot.y, 0, spot.y - top - height);
       return Math.hypot(across, down);
     };
-    const nearness = (spot: Spot) => Math.exp(-Math.max(0, distance(spot) - spot.radius) / AROUND);
-    const closest = (spots: Spot[]) =>
-      spots.reduce((least, spot) => Math.min(least, distance(spot)), Infinity);
-    const sum = (spots: Spot[]) => spots.reduce((total, spot) => total + nearness(spot), 0);
-    const [mine, theirs] = [sum(own), sum(others)];
-    const covered = own.filter((spot) => spot.radius > SMALL && nearness(spot) === 1).length;
-    const isTaken = taken.some((box) => touches({ left, top, width, height }, box));
-    const clear = (mine - theirs) / (mine + theirs) - covered * 0.3 - (isTaken ? 2 : 0);
-    const isAllowed = isWanted || (!isTaken && closest(own) <= closest(others));
-    return { place, left, top, clear, isAllowed };
+    const box = { left, top, width, height };
+    const isTaken = taken.some((other) => touches(box, other));
+    if (isTaken && !isWanted) return null;
+    const closest = own.reduce((least, spot) => Math.min(least, distance(spot)), Infinity);
+    let [mine, theirs, covered] = [0, 0, 0];
+    // Whether it may stay depends only on what is closer than its own ideas.
+    for (const spot of all.around(box, onlyBefore ? closest : Math.max(FAR, closest))) {
+      const away = distance(spot);
+      const isOwn = ids.has(spot.id);
+      if (!isOwn && away < closest && !isWanted) return null;
+      const nearness = Math.exp(-Math.max(0, away - spot.radius) / AROUND);
+      if (isOwn) {
+        mine += nearness;
+        if (spot.radius > SMALL && nearness === 1) covered++;
+      } else {
+        theirs += nearness;
+      }
+    }
+    const clear = (mine - theirs) / (mine + theirs || 1) - covered * 0.3 - (isTaken ? 2 : 0);
+    return { place, left, top, clear };
   };
   let best: ReturnType<typeof rate> | null = null;
   for (const place of places) {
     const next = rate(place);
-    if (next.isAllowed && (!best || next.clear > best.clear)) best = next;
+    if (next && (!best || next.clear > best.clear)) best = next;
     if (best && best.clear >= (best.place.id ? CLEAR : CLEAR_IN_MIDDLE)) break;
   }
   return best && { place: best.place, left: best.left, top: best.top };

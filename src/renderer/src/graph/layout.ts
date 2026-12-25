@@ -14,9 +14,15 @@ export interface Body {
   vz: number;
   /** Where it was last at rest. It is drawn back there, so the graph stays familiar. */
   home: Place | null;
+  /** Where it came in. */
+  start: Place;
 }
 
 const TICKS = 160;
+/** In a larger graph than this, only those around the new ideas make room for them. */
+const FEWEST_MOVING = 400;
+/** So many of them for each new idea, if that is more. */
+const MOVING_PER_NEW = 4;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 /** The point with this number on a ball, so that no two are close. Not random, so a test can rely on it. */
@@ -31,6 +37,8 @@ function onBall(index: number, radius: number): Place {
 export class Layout {
   readonly bodies = new Map<string, Body>();
   private topics: Body[][] = [];
+  /** Those that the simulation moves. The others stay where they are. */
+  private active = new Set<Body>();
   private readonly simulation = forceSimulation<Body>([], 3)
     .stop()
     .alpha(0)
@@ -72,9 +80,11 @@ export class Layout {
     const links = edges
       .map(({ a, b }) => (older(a, b) < 0 ? { source: a, target: b } : { source: b, target: a }))
       .sort((one, other) => older(one.source, other.source) || older(one.target, other.target));
-    this.simulation.nodes([...this.bodies.values()]).force(
+    this.active = this.chooseActive(added);
+    const moves = (id: string) => this.active.has(this.bodies.get(id)!);
+    this.simulation.nodes([...this.active]).force(
       "link",
-      forceLink<Body>(links)
+      forceLink<Body>(links.filter(({ source, target }) => moves(source) && moves(target)))
         .id(({ id }) => id)
         .distance(46)
         // Links between topics must not pull them into each other.
@@ -86,6 +96,33 @@ export class Layout {
     if (added.length) this.simulation.alpha(1);
   }
 
+  /**
+   * All of them, unless a few new ones came into a large graph. To arrange
+   * thousands again would take seconds, and nobody would find anything where it was.
+   */
+  private chooseActive(added: string[]): Set<Body> {
+    const all = [...this.bodies.values()];
+    const going = this.moving ? all.filter((body) => this.active.has(body)) : [];
+    if (!added.length) return new Set(going);
+    const most = Math.max(FEWEST_MOVING, added.length * MOVING_PER_NEW);
+    if (all.length <= most) return new Set(all);
+    const fresh = added.map((id) => this.bodies.get(id)!);
+    const away = ({ x, y, z }: Body) =>
+      fresh.reduce(
+        (least, to) => Math.min(least, (x - to.x) ** 2 + (y - to.y) ** 2 + (z - to.z) ** 2),
+        Infinity,
+      );
+    const nearest = all
+      .map((body) => ({ body, distance: away(body) }))
+      .sort((one, other) => one.distance - other.distance)
+      .slice(0, most);
+    return new Set([...nearest.map(({ body }) => body), ...going]);
+  }
+
+  private get areAllMoving(): boolean {
+    return this.active.size === this.bodies.size;
+  }
+
   get moving(): boolean {
     return this.simulation.alpha() > this.simulation.alphaMin();
   }
@@ -95,12 +132,12 @@ export class Layout {
     if (!this.moving) return false;
     this.simulation.tick();
     if (this.moving) return false;
-    for (const body of this.bodies.values()) body.home = [body.x, body.y, body.z];
+    for (const body of this.active) body.home = [body.x, body.y, body.z];
     return true;
   }
 
   private add(id: string, [x, y, z]: Place, home: Place | null): void {
-    this.bodies.set(id, { id, x, y, z, vx: 0, vy: 0, vz: 0, home });
+    this.bodies.set(id, { id, x, y, z, vx: 0, vy: 0, vz: 0, home, start: [x, y, z] });
   }
 
   /** Draw each topic together, and topics that overlap apart. */
@@ -114,7 +151,8 @@ export class Layout {
       }
       return { bodies, middle, radius: 26 * Math.cbrt(bodies.length), push: { x: 0, y: 0, z: 0 } };
     });
-    for (const [index, one] of groups.entries()) {
+    // Where only a few ideas move, whole topics stay where they are.
+    for (const [index, one] of this.areAllMoving ? groups.entries() : []) {
       for (const other of groups.slice(index + 1)) {
         const x = other.middle.x - one.middle.x;
         const y = other.middle.y - one.middle.y;
@@ -122,11 +160,11 @@ export class Layout {
         const distance = Math.hypot(x, y, z) || 1;
         const overlap = one.radius + other.radius + 30 - distance;
         if (overlap <= 0) continue;
-        const all = one.bodies.length + other.bodies.length;
+        const both = one.bodies.length + other.bodies.length;
         // The smaller one gives way.
         for (const [group, share] of [
-          [one, -other.bodies.length / all],
-          [other, one.bodies.length / all],
+          [one, -other.bodies.length / both],
+          [other, one.bodies.length / both],
         ] as const) {
           const push = (0.25 * overlap * share) / distance;
           group.push.x += x * push;
@@ -137,6 +175,7 @@ export class Layout {
     }
     for (const { bodies, middle, push } of groups) {
       for (const body of bodies) {
+        if (!this.active.has(body)) continue;
         // Topics change as ideas come in. Those that have a place only follow slowly.
         const strength = alpha * (body.home ? 0.4 : 1);
         body.vx += (push.x + (middle.x - body.x) * 0.2) * strength;
@@ -147,10 +186,12 @@ export class Layout {
   }
 
   private pullHome(alpha: number): void {
-    for (const body of this.bodies.values()) {
+    const all = this.areAllMoving;
+    for (const body of this.active) {
       // Ideas without links would drift away for ever, so all are drawn to the middle a little.
-      const [x, y, z] = body.home ?? [0, 0, 0];
-      const strength = alpha * (body.home ? 0.4 : 0.06);
+      // Among a few, nothing further out holds them in, so they stay close to where they were.
+      const [x, y, z] = body.home ?? (all ? [0, 0, 0] : body.start);
+      const strength = alpha * (all ? (body.home ? 0.4 : 0.06) : body.home ? 1 : 0.3);
       body.vx += (x - body.x) * strength;
       body.vy += (y - body.y) * strength;
       body.vz += (z - body.z) * strength;

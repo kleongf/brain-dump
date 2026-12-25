@@ -6,8 +6,9 @@ import {
   type Box,
   chooseLabels,
   framing,
+  Neighbourhood,
   pick,
-  placeName,
+  placeName as placeAmong,
   type Spot,
 } from "../../src/renderer/src/graph/view";
 
@@ -24,6 +25,13 @@ const apart = (layout: Layout, a: string, b: string) => {
 function settle(layout: Layout): void {
   if (layout.moving) while (!layout.step());
 }
+
+const placeName = (
+  size: { width: number; height: number },
+  own: Spot[],
+  others: Spot[],
+  options: Parameters<typeof placeAmong>[3],
+) => placeAmong(size, own, new Neighbourhood([...own, ...others]), options);
 
 describe("where ideas go", () => {
   test("ideas of one topic are together, even without links, and topics are apart", () => {
@@ -102,6 +110,65 @@ describe("where ideas go", () => {
   });
 });
 
+describe("a new idea in a large graph", () => {
+  const large = (): Layout => {
+    const layout = new Layout();
+    // Ten by ten by ten, with room between them.
+    const places = Array.from({ length: 1000 }, (_, index) =>
+      node(`${index}`, [
+        (index % 10) * 60,
+        (Math.floor(index / 10) % 10) * 60,
+        Math.floor(index / 100) * 60,
+      ]),
+    );
+    layout.update(graph(places));
+    expect(layout.moving).toBe(false);
+    return layout;
+  };
+  const withNew = (layout: Layout, link: string) => {
+    const old = [...layout.bodies.values()].map(({ id, home }) => node(id, home));
+    layout.update({
+      nodes: [...old, node("new")],
+      edges: [{ id: "link", a: link, b: "new", reason: "", by: "model" }],
+      topics: [],
+    });
+    expect(layout.moving).toBe(true);
+  };
+  const placesOf = (layout: Layout) =>
+    new Map([...layout.bodies.values()].map(({ id, x, y, z }) => [id, [x, y, z]]));
+
+  test("only moves those around it, and stays close to what it is linked to", () => {
+    const layout = large();
+    const before = placesOf(layout);
+    withNew(layout, "0");
+    settle(layout);
+    const after = placesOf(layout);
+    const moved = [...before].filter(([id, place]) =>
+      place.some((from, axis) => after.get(id)![axis] !== from),
+    );
+    expect(moved.length).toBeGreaterThan(0);
+    expect(moved.length).toBeLessThan(400);
+    // At the other end.
+    expect(after.get("999")).toEqual(before.get("999"));
+    expect(apart(layout, "new", "0")).toBeLessThan(120);
+  });
+
+  test("goes on moving when the graph changes again meanwhile", () => {
+    const layout = large();
+    withNew(layout, "0");
+    layout.step();
+    const nodes = [...layout.bodies.values()].map(({ id, home }) => node(id, home));
+    layout.update(graph(nodes));
+    const before = placesOf(layout).get("new");
+    expect(layout.moving).toBe(true);
+    layout.step();
+    expect(placesOf(layout).get("new")).not.toEqual(before);
+    settle(layout);
+    expect(layout.bodies.get("new")!.home).not.toBeNull();
+    expect(placesOf(layout).get("999")).toEqual([540, 540, 540]);
+  });
+});
+
 describe("where the camera goes", () => {
   const size = { width: 800, height: 600 };
   const insets = { left: 40, right: 300, top: 50, bottom: 50 };
@@ -171,6 +238,22 @@ describe("names and clicks", () => {
     expect(chooseLabels(boxes, [...spots, inFront], 10).map(({ id }) => id)).toEqual(["a"]);
   });
 
+  test("the ideas around a place are found without the others", () => {
+    const spots = Array.from({ length: 900 }, (_, index) => ({
+      ...spot(`${index}`, (index % 30) * 40, 100),
+      y: Math.floor(index / 30) * 40,
+    }));
+    const huge = { ...spot("huge", -500, 50), radius: 700 };
+    const all = new Neighbourhood([...spots, huge]);
+    const found = all.around({ left: 400, top: 400, width: 80, height: 16 }, 50);
+    const ids = new Set(found.map(({ id }) => id));
+    expect(ids.has("huge")).toBe(true);
+    expect(found.length).toBeLessThan(60);
+    for (const { id, x, y } of spots) {
+      if (x >= 350 && x <= 530 && y >= 350 && y <= 466) expect(ids.has(id), id).toBe(true);
+    }
+  });
+
   describe("the name of a topic", () => {
     const at = (id: string, x: number, y: number, radius = 10): Spot => ({
       id,
@@ -211,6 +294,17 @@ describe("names and clicks", () => {
       expect(placeName(size, own, others, { ...options, before })!.place).not.toEqual(before);
       const gone = { side: "above", id: "gone" } as const;
       expect(placeName(size, own, [], { ...options, before: gone })!.place.id).toBe("a");
+    });
+
+    test("stays where it is while somebody points at it, even if that is not clear", () => {
+      const before = { side: "above", id: "a" } as const;
+      const others = [at("x", 480, 372), at("y", 520, 372)];
+      expect(placeName(size, own, others, { ...options, before })?.place).not.toEqual(before);
+      const pointedAt = { ...options, before, isWanted: true, onlyBefore: true };
+      expect(placeName(size, own, others, pointedAt)!.place).toEqual(before);
+      // Its idea is no longer in view.
+      const gone = { side: "above", id: "gone" } as const;
+      expect(placeName(size, own, others, { ...pointedAt, before: gone })).toBeNull();
     });
 
     test("is never closer to an idea of another topic, and else is not shown", () => {

@@ -142,12 +142,23 @@ test("a click on a ball flies to the idea, and a click on the sky closes it", as
 test("dragging turns the view, scrolling zooms, and a button shows everything again", async ({
   app,
 }) => {
+  test.slow();
   seed(app.dataFolder);
   await app.open();
   await still(app);
-  // One of them alone may be where turning moves it only towards the back.
-  const titles = ["Grow tomatoes on the balcony", "Each episode opens one machine"];
-  const start = [await ball(app, titles[0]!), await ball(app, titles[1]!)];
+  // Some of them may be where turning moves them only towards the back.
+  const titles = [
+    "Grow tomatoes on the balcony",
+    "Each episode opens one machine",
+    "One new recipe every Sunday",
+    "Never the same way twice in a week",
+  ];
+  const places = async () => {
+    const found = [];
+    for (const title of titles) found.push(await ball(app, title));
+    return found;
+  };
+  const start = await places();
   const area = (await view(app).boundingBox())!;
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   await app.page.mouse.move(middle.x, middle.y);
@@ -157,7 +168,7 @@ test("dragging turns the view, scrolling zooms, and a button shows everything ag
   await still(app);
   // Turning is not a click.
   await expect(app.panel).toHaveCount(0);
-  const turned = [await ball(app, titles[0]!), await ball(app, titles[1]!)];
+  const turned = await places();
   const moved = turned.map(({ x }, index) => Math.abs(x - start[index]!.x));
   expect(Math.max(...moved)).toBeGreaterThan(15);
 
@@ -321,6 +332,9 @@ test("topics have names in the sky, which lead to their ideas", async ({ app }, 
   const box = (await chosen!.boundingBox())!;
   await app.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect(other!).toHaveCSS("opacity", "0.4");
+  await still(app);
+  // It does not move away from the pointer.
+  expect(await chosen!.boundingBox()).toEqual(box);
   await expect(view(app).locator(`[data-label="${outside.id}"]`)).not.toHaveCSS("opacity", "1");
   await still(app);
   await app.page.screenshot({ path: info.outputPath("one-topic.png") });

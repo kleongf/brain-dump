@@ -248,7 +248,7 @@ body,
   opacity: 0.35;
 }
 .graph-mark[data-lit="true"]::before,
-.graph-mark.is-hovered::before,
+.graph-mark[data-hovered]::before,
 .graph-mark[aria-pressed="true"]::before {
   width: 20px;
   opacity: 1;

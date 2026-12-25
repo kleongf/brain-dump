@@ -101,7 +101,7 @@ export async function connect(): Promise<void> {
   });
   api.onGraph((spaceId) => {
     loadDue().catch(showError);
-    if (spaceId === get().spaceId) loadGraph(spaceId).catch(showError);
+    if (spaceId === get().spaceId) refreshGraph().catch(showError);
   });
   api.onEntry(entryChanged);
   // It may be another day by now.
@@ -154,10 +154,32 @@ export const useSpace = (): Space | null =>
 
 // ── the graph ─────────────────────────────────────────
 
+let refreshing = false;
+let refreshAgain = false;
+
+/**
+ * Many changes can come at once, such as when topics get their names. A large
+ * graph takes a while to load, so all that come meanwhile are loaded together.
+ */
+async function refreshGraph(): Promise<void> {
+  refreshAgain = true;
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    while (refreshAgain) {
+      refreshAgain = false;
+      await loadGraph(get().spaceId);
+    }
+  } finally {
+    refreshing = false;
+  }
+}
+
 async function loadGraph(spaceId: SpaceId): Promise<void> {
   const graph = await api.getGraph(spaceId);
   if (get().spaceId !== spaceId) return;
-  const has = (id: string) => graph.nodes.some((node) => node.id === id);
+  const ids = new Set(graph.nodes.map(({ id }) => id));
+  const has = (id: string) => ids.has(id);
   set(({ nodeId, lit }) => ({
     graph,
     nodeId: nodeId && has(nodeId) ? nodeId : null,
@@ -181,7 +203,8 @@ export function lightUp(lit: string[]): void {
 
 /** Remember where ideas came to rest in the 3D view. */
 export async function savePlaces(places: Record<string, [number, number, number]>): Promise<void> {
-  const withPlace = (node: GraphNode) => ({ ...node, place: places[node.id] ?? node.place });
+  const withPlace = (node: GraphNode) =>
+    places[node.id] ? { ...node, place: places[node.id]! } : node;
   // The main process sends no event for this, because nothing else shows it.
   set(({ graph }) => ({ graph: { ...graph, nodes: graph.nodes.map(withPlace) } }));
   await api.savePlaces(places);
