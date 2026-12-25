@@ -191,30 +191,68 @@ describe("names and clicks", () => {
     test("is above its ideas, or in the middle of them from far away", () => {
       const above = placeName(size, own, [], options);
       expect(above).toEqual({ place: { side: "above", id: "a" }, left: 450, top: 365 });
-      const middle = placeName(size, own, [], { ...options, inMiddle: true });
+      const middle = placeName(size, own, [], { ...options, inMiddle: true })!;
       expect(middle.place).toEqual({ side: "middle", id: null });
     });
 
     test("is not next to an idea of another topic, or on another name", () => {
       const others = [at("x", 500, 360), at("y", 520, 340)];
-      const { place, top } = placeName(size, own, others, options);
+      const { place, top } = placeName(size, own, others, options)!;
       expect(place.id).not.toBe("a");
       expect(top).toBeGreaterThan(400);
       const taken = [{ id: "x", left: 420, top: 360, width: 160, height: 20 }];
-      expect(placeName(size, own, [], { ...options, taken }).place.id).not.toBe("a");
+      expect(placeName(size, own, [], { ...options, taken })!.place.id).not.toBe("a");
     });
 
     test("stays with its idea while that is clear, and moves away when it is not", () => {
       const before = { side: "below", id: "c" } as const;
-      expect(placeName(size, own, [], { ...options, before }).place).toEqual(before);
+      expect(placeName(size, own, [], { ...options, before })!.place).toEqual(before);
       const others = [at("x", 540, 530), at("y", 560, 520)];
-      expect(placeName(size, own, others, { ...options, before }).place).not.toEqual(before);
+      expect(placeName(size, own, others, { ...options, before })!.place).not.toEqual(before);
       const gone = { side: "above", id: "gone" } as const;
-      expect(placeName(size, own, [], { ...options, before: gone }).place.id).toBe("a");
+      expect(placeName(size, own, [], { ...options, before: gone })!.place.id).toBe("a");
+    });
+
+    test("is never closer to an idea of another topic, and else is not shown", () => {
+      // The same numbers each time.
+      let last = 7;
+      const random = (most: number) => (last = (last * 48271) % 2147483647) % most;
+      const crowd = (name: string, count: number, middle: [number, number], wide: number) =>
+        Array.from({ length: count }, (_, at) => ({
+          ...spot(`${name}${at}`, middle[0] + random(wide), 100),
+          y: middle[1] + random(wide),
+          radius: 5 + random(9),
+        }));
+      for (let round = 0; round < 500; round++) {
+        const wide = 40 + random(300);
+        const own = crowd("own", 3 + random(8), [300 + random(200), 300], wide);
+        const others = crowd("other", 5 + random(40), [250, 200], 400);
+        const inMiddle = round % 3 === 0;
+        const found = placeName(size, own, others, { ...options, inMiddle });
+        const away = ({ x, y }: Spot, { left, top } = found!) =>
+          Math.hypot(
+            Math.max(left - x, 0, x - left - size.width),
+            Math.max(top - y, 0, y - top - size.height),
+          );
+        if (found) {
+          const least = (spots: Spot[]) => Math.min(...spots.map((spot) => away(spot)));
+          expect(least(own)).toBeLessThanOrEqual(least(others));
+        }
+        // Whoever points at it still gets to see it.
+        const wanted = { ...options, inMiddle, isWanted: true };
+        expect(placeName(size, own, others, wanted)).not.toBeNull();
+      }
+
+      const alone = [at("a", 500, 400)];
+      const around = [-1, 0, 1].flatMap((across) =>
+        [-1, 0, 1].map((down) => at(`${across}${down}`, 500 + across * 60, 400 + down * 25)),
+      );
+      const others = around.filter(({ id }) => id !== "00");
+      expect(placeName(size, alone, others, options)).toBeNull();
     });
 
     test("stays inside the view", () => {
-      const { left, top } = placeName(size, [at("a", 5, 5)], [], options);
+      const { left, top } = placeName(size, [at("a", 5, 5)], [], options)!;
       expect(left).toBeGreaterThanOrEqual(0);
       expect(top).toBeGreaterThanOrEqual(0);
     });
