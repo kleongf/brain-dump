@@ -233,16 +233,18 @@ function Idea({
           {node.notes[0]?.text}
         </span>
       </button>
-      {links > 0 && (
+      {todo && <DueMenu node={node} today={today} />}
+      {links > 0 ? (
         <span
           title={links === 1 ? "1 link" : `${links} links`}
-          className="flex shrink-0 items-center gap-1 text-[12px] text-ink-3 tabular-nums"
+          className="flex min-w-8 shrink-0 items-center gap-1 text-[12px] text-ink-3 tabular-nums"
         >
           <Link2 size={12} aria-hidden />
           {links}
         </span>
+      ) : (
+        <span className="w-8 shrink-0" />
       )}
-      {todo && <DueMenu node={node} today={today} />}
     </li>
   );
 }
