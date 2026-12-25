@@ -1,6 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
+import { fill } from "./old";
 
 async function problems(page: Page): Promise<string[]> {
   // Text that is fading in has too little contrast for a moment.
@@ -45,6 +46,25 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.page.keyboard.press("Meta+,");
     await expect(app.page.getByRole("heading", { name: "Shortcuts" })).toBeVisible();
     await check("settings");
+  });
+
+  test(`a long history is readable in the ${colorScheme} theme`, async ({ app }, info) => {
+    fill(app.dataFolder, 60);
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const check = async (name: string) => {
+      expect.soft(await problems(app.page), name).toEqual([]);
+      await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
+    };
+    await check("answer");
+    await expect(app.microphone).toBeEnabled();
+    await app.microphone.click();
+    await expect(app.page.getByRole("button", { name: "Stop recording" })).toContainText("0:0");
+    await check("recording");
+    await app.page.keyboard.press("Escape");
+    await app.entries.first().scrollIntoViewIfNeeded();
+    await expect(app.page.getByRole("button", { name: "Newest" })).toBeVisible();
+    await check("earlier");
   });
 }
 

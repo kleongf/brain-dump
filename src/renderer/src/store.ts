@@ -1,12 +1,13 @@
-import type {
-  AppStatus,
-  BrainApi,
-  Entry,
-  EntryKind,
-  Graph,
-  GraphNode,
-  Space,
-  SpaceId,
+import {
+  type AppStatus,
+  type BrainApi,
+  type Entry,
+  type EntryKind,
+  type Graph,
+  type GraphNode,
+  MAX_FILE_BYTES,
+  type Space,
+  type SpaceId,
 } from "@shared/types";
 import { create } from "zustand";
 import { showError } from "./errors";
@@ -35,6 +36,8 @@ interface State {
   mode: EntryKind;
   /** What was typed but not sent, by space. Under "" for the overall graph. */
   drafts: Record<string, string>;
+  /** Files that were added, and are not in the history yet. */
+  reading: { name: string; spaceId: SpaceId }[];
   view: View;
   /** The idea whose panel is open. */
   nodeId: string | null;
@@ -60,6 +63,7 @@ export const useStore = create<State>(() => ({
   entries: [],
   mode: "dump",
   drafts: {},
+  reading: [],
   view: "graph",
   nodeId: null,
   lit: [],
@@ -165,11 +169,17 @@ export async function send(text: string): Promise<void> {
 
 export async function addFiles(files: File[]): Promise<void> {
   const { spaceId } = get();
-  for (const file of files) {
+  const added = files.map((file) => ({ file, waiting: { name: file.name, spaceId } }));
+  set(({ reading }) => ({ reading: [...reading, ...added.map(({ waiting }) => waiting)] }));
+  for (const { file, waiting } of added) {
     try {
+      // Asked before reading it, because a film would fill the memory.
+      if (file.size > MAX_FILE_BYTES) throw new Error(`“${file.name}” is larger than 20 MB.`);
       await api.addFile(spaceId, file.name, new Uint8Array(await file.arrayBuffer()));
     } catch (error) {
       showError(error);
+    } finally {
+      set(({ reading }) => ({ reading: reading.filter((one) => one !== waiting) }));
     }
   }
 }

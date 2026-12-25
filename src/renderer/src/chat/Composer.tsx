@@ -7,7 +7,7 @@ import { showError } from "../errors";
 import { useSettings } from "../settings";
 import { useKeys } from "../shortcuts";
 import { addFiles, getDraft, saveDraft, send, setMode, useStore } from "../store";
-import { DropArea, FilePicker } from "./FileInput";
+import { FilePicker, pastedFiles } from "./FileInput";
 import MicButton from "./MicButton";
 import { press, registerTextBox, useVoice } from "./voice";
 
@@ -82,7 +82,7 @@ export default function Composer() {
   };
 
   return (
-    <DropArea onFiles={(files) => void addFiles(files)} className="px-4 pb-4">
+    <div className="px-4 pb-4">
       <div className="flex flex-col gap-1.5 rounded-[14px] border border-line bg-surface p-1.5 shadow-card transition-[border-color] duration-150 focus-within:border-accent">
         <textarea
           ref={input}
@@ -91,6 +91,12 @@ export default function Composer() {
           value={text}
           onChange={(event) => saveDraft(spaceId, event.target.value)}
           onKeyDown={onKeyDown}
+          onPaste={(event) => {
+            const files = pastedFiles(event.clipboardData);
+            if (!files.length) return;
+            event.preventDefault();
+            void addFiles(files);
+          }}
           aria-label={mode === "dump" ? "Brain dump" : "Question"}
           placeholder={
             phase === "recording"
@@ -136,6 +142,6 @@ export default function Composer() {
           </button>
         </div>
       </div>
-    </DropArea>
+    </div>
   );
 }
