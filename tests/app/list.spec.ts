@@ -8,8 +8,17 @@ test("the list has todos first, then topics, and can be narrowed down", async ({
   const list = await app.openList();
   await expect(list.getByRole("region").first()).toHaveAccessibleName("To do");
   await expect(list.getByRole("region", { name: "To do" }).getByRole("listitem")).toHaveCount(6);
-  const cooking = list.getByRole("region", { name: "One new recipe every Sunday" });
-  await expect(cooking.getByRole("button", { name: /^Why does my bread/ })).toBeVisible();
+  // Topics change until the meaning of all ideas is known and every topic has a name.
+  await expect(async () => {
+    const { nodes, topics } = await app.graph();
+    const bread = nodes.find(({ title }) => title.startsWith("Why does my bread"))!;
+    const { name } = topics.find(({ nodeIds }) => nodeIds.includes(bread.id))!;
+    expect(name).toMatch(/^All about/);
+    const topic = list.getByRole("region", { name, exact: true });
+    await expect(topic.getByRole("button", { name: /^Why does my bread/ })).toBeVisible({
+      timeout: 500,
+    });
+  }).toPass({ timeout: 15_000 });
   await expect(list.getByRole("listitem")).toHaveCount(36);
 
   await app.page.getByRole("radio", { name: "Questions" }).click();

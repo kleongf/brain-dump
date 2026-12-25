@@ -200,7 +200,8 @@ export const test = base.extend<{ app: App }>({
     await provide(app);
     if (info.status !== info.expectedStatus) await app.explain(info);
     await app.close().catch(() => {});
-    await rm(folder, { recursive: true, force: true });
+    // More than once, because a program that was just stopped may still have written something.
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     expect(app.problems, "errors inside the window").toEqual([]);
   },
 });

@@ -238,10 +238,7 @@ test("the keyboard reaches every idea, and shows its name in the sky", async ({ 
 test("topics have names in the sky, which lead to their ideas", async ({ app }, info) => {
   seed(app.dataFolder);
   await app.open();
-  await still(app);
   const topics = view(app).getByRole("list", { name: "Topics" }).getByRole("button");
-  const sound = topics.filter({ hasText: "All about sound" });
-  await expect(sound).toHaveCSS("opacity", "1");
   // They change until the meaning of all ideas is known and every topic has a name.
   await expect(async () => {
     const shown = (await app.graph()).topics.filter(({ nodeIds }) => nodeIds.length > 2);
@@ -250,15 +247,21 @@ test("topics have names in the sky, which lead to their ideas", async ({ app }, 
   }).toPass({ timeout: 15_000 });
   await still(app);
   const { nodes, topics: all } = await app.graph();
-  const { nodeIds } = all.find(({ name }) => name === "All about sound")!;
+  // Where topics end up depends on when their names came, and one may cover another.
+  const readable = await topics.evaluateAll((names) =>
+    names.filter((name) => getComputedStyle(name).opacity === "1").map((name) => name.textContent),
+  );
+  expect(readable.length).toBeGreaterThan(2);
+  const [chosen, other] = readable.map((name) => topics.filter({ hasText: name }));
+  const { nodeIds } = all.find(({ name }) => name === readable[0])!;
   const title = nodes.find(({ id }) => id === nodeIds[0])!.title;
   const far = await ball(app, title);
 
   // Pointing at a name shows what belongs to it.
-  const outside = nodes.find(({ title }) => title === "Sharpen the kitchen knives")!;
-  const box = (await sound.boundingBox())!;
+  const outside = nodes.find(({ id }) => !nodeIds.includes(id))!;
+  const box = (await chosen!.boundingBox())!;
   await app.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(topics.filter({ hasText: "All about episode" })).toHaveCSS("opacity", "0.4");
+  await expect(other!).toHaveCSS("opacity", "0.4");
   await expect(view(app).locator(`[data-label="${outside.id}"]`)).not.toHaveCSS("opacity", "1");
   await still(app);
   await app.page.screenshot({ path: info.outputPath("one-topic.png") });
