@@ -143,8 +143,9 @@ test("dragging turns the view, scrolling zooms, and a button shows everything ag
   seed(app.dataFolder);
   await app.open();
   await still(app);
-  const title = "Grow tomatoes on the balcony";
-  const start = await ball(app, title);
+  // One of them alone may be where turning moves it only towards the back.
+  const titles = ["Grow tomatoes on the balcony", "Each episode opens one machine"];
+  const start = [await ball(app, titles[0]!), await ball(app, titles[1]!)];
   const area = (await view(app).boundingBox())!;
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   await app.page.mouse.move(middle.x, middle.y);
@@ -154,8 +155,9 @@ test("dragging turns the view, scrolling zooms, and a button shows everything ag
   await still(app);
   // Turning is not a click.
   await expect(app.panel).toHaveCount(0);
-  const turned = await ball(app, title);
-  expect(Math.abs(turned.x - start.x)).toBeGreaterThan(15);
+  const turned = [await ball(app, titles[0]!), await ball(app, titles[1]!)];
+  const moved = turned.map(({ x }, index) => Math.abs(x - start[index]!.x));
+  expect(Math.max(...moved)).toBeGreaterThan(15);
 
   const across = async () => {
     const boxes = await view(app)

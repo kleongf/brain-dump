@@ -26,8 +26,8 @@ def embed(text: str, kind: str) -> str:
     if kind == "idea":
         vector[SIZE] = math.sqrt(sum(vector) / 2)
     if kind == "topic":
-        # Then they are much more alike, also with the real one.
-        vector[SIZE - 1] = math.sqrt(sum(vector[:SIZE - 1]) * 7 / 3)
+        # Then any two are about 0.67 alike, as with the real one.
+        vector[SIZE - 1] = math.sqrt(sum(vector[:SIZE - 1]) * 2)
     length = math.hypot(*vector) or 1.0
     return base64.b64encode(array.array("f", [x / length for x in vector])).decode()
 

@@ -137,9 +137,11 @@ export class Layout {
     }
     for (const { bodies, middle, push } of groups) {
       for (const body of bodies) {
-        body.vx += (push.x + (middle.x - body.x) * 0.2) * alpha;
-        body.vy += (push.y + (middle.y - body.y) * 0.2) * alpha;
-        body.vz += (push.z + (middle.z - body.z) * 0.2) * alpha;
+        // Topics change as ideas come in. Those that have a place only follow slowly.
+        const strength = alpha * (body.home ? 0.4 : 1);
+        body.vx += (push.x + (middle.x - body.x) * 0.2) * strength;
+        body.vy += (push.y + (middle.y - body.y) * 0.2) * strength;
+        body.vz += (push.z + (middle.z - body.z) * 0.2) * strength;
       }
     }
   }

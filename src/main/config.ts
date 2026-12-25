@@ -83,10 +83,17 @@ export const MAX_ANSWER_TOKENS = 700;
  * down to nothing at ALIKE_FROM. Any two topics are about 0.67 alike. These
  * numbers are from tests/lab, where the subject of each idea is known.
  */
-export const ALIKE_FROM = 0.75;
-export const ALIKE_SURE = 0.9;
+export const ALIKE_FROM = 0.7;
+export const ALIKE_SURE = 0.85;
 /** Only so many of the ideas that are most alike to one pull it. */
-export const MOST_ALIKE = 4;
+export const MOST_ALIKE = 8;
+/**
+ * How much more than by chance ideas have to pull each other to be one topic.
+ * With 1, subjects that have a few links between them become one topic.
+ */
+export const TOPICS_APART = 2;
+/** What chance gives is worked out as if there were at least so many pulls, counted from both ends. */
+export const FEW_PULLS = 150;
 export const FILE_LINK_COUNTS = 0.3;
 /** The model puts what matters most into the first numbers of a vector. The rest of them change nothing here. */
 export const TOPIC_NUMBERS = 256;

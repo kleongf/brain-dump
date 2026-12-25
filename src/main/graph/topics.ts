@@ -2,10 +2,12 @@ import type { GraphNode, SpaceId } from "@shared/types";
 import {
   ALIKE_FROM,
   ALIKE_SURE,
+  FEW_PULLS,
   FILE_LINK_COUNTS,
   LONGEST_TOPIC_NAME,
   MOST_ALIKE,
   TOPIC_NUMBERS,
+  TOPICS_APART,
 } from "../config";
 import type { BrainStore, SavedTopic } from "../db";
 import { harmless, type PromptMessage } from "../llm";
@@ -81,10 +83,11 @@ const sum = (numbers: Iterable<number>) => {
 /** Which group each one ends up in, numbered from 0. */
 function joinNeighbours(links: Links): number[] {
   const degrees = links.map((to) => sum(to.values()));
-  const all = sum(degrees);
+  // With only a few ideas, chance would seem to give so much that topics fall apart.
+  const all = Math.max(sum(degrees), FEW_PULLS);
   const groupOf = links.map((_, index) => index);
   const groupDegrees = [...degrees];
-  let moved = all > 0;
+  let moved = true;
   while (moved) {
     moved = false;
     for (const [index, to] of links.entries()) {
@@ -95,7 +98,7 @@ function joinNeighbours(links: Links): number[] {
         if (other !== index) addTo(strengths, groupOf[other]!, strength);
       }
       const gain = (group: number) =>
-        strengths.get(group)! - (groupDegrees[group]! * degrees[index]!) / all;
+        strengths.get(group)! - (TOPICS_APART * groupDegrees[group]! * degrees[index]!) / all;
       let best = own;
       for (const group of strengths.keys()) {
         // Clearly better, so that rounding cannot make it go back and forth.
