@@ -73,7 +73,7 @@ export default function Sidebar() {
           <Due spaceId={null} />
         </Row>
       </DropTarget>
-      <div className="mt-3 flex items-center justify-between pr-3 pb-0.5 pl-4">
+      <div className="mt-3 flex items-center justify-between pr-3 pl-4">
         <h2 className="text-[12px] font-medium text-ink-3">Spaces</h2>
         <button
           type="button"
@@ -85,7 +85,8 @@ export default function Sidebar() {
           <Plus size={14} />
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
+      {/* The room around it is for the focus ring, which would be cut off. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto py-1">
         {spaces.map((space) => (
           <DropTarget key={space.id} spaceId={space.id}>
             <SpaceRow space={space} />
