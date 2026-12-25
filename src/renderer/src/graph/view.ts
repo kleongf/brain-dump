@@ -81,6 +81,12 @@ export function pick(x: number, y: number, spots: Spot[], labels: Box[]): string
 /** Names may cover balls up to this size, in pixels. In a big graph, there would be no room otherwise. */
 const SMALL = 6;
 
+const touches = (one: Omit<Box, "id">, other: Omit<Box, "id">) =>
+  one.left < other.left + other.width + 6 &&
+  other.left < one.left + one.width + 6 &&
+  one.top < other.top + other.height + 2 &&
+  other.top < one.top + one.height + 2;
+
 /** Picks the names to show, most important first, so that none covers another or a closer ball. */
 export function chooseLabels(boxes: Box[], spots: Spot[], most: number): Box[] {
   const depths = new Map(spots.map(({ id, depth }) => [id, depth]));
@@ -88,13 +94,7 @@ export function chooseLabels(boxes: Box[], spots: Spot[], most: number): Box[] {
   for (const box of boxes) {
     if (shown.length >= most) break;
     const { left, top, width, height } = box;
-    const free = shown.every(
-      (other) =>
-        left >= other.left + other.width + 6 ||
-        other.left >= left + width + 6 ||
-        top >= other.top + other.height + 2 ||
-        other.top >= top + height + 2,
-    );
+    const free = !shown.some((other) => touches(box, other));
     const covers = ({ id, x, y, depth, radius }: Spot) =>
       id !== box.id &&
       radius > SMALL &&
@@ -109,4 +109,92 @@ export function chooseLabels(boxes: Box[], spots: Spot[], most: number): Box[] {
     if (free && (!shown.length || !spots.some(covers))) shown.push(box);
   }
   return shown;
+}
+
+/** Where the name of a topic is: at one of its ideas, or in the middle of them. */
+export interface NamePlace {
+  side: "above" | "below" | "left" | "right" | "middle";
+  /** The idea. None for the middle. */
+  id: string | null;
+}
+
+/** How far around a name others count, in pixels. */
+const AROUND = 24;
+/** From -1, where everything around is from other topics, to 1. This is clear enough. */
+const CLEAR = 0.5;
+/** In the middle, it is enough that most of what is around belongs to it. */
+const CLEAR_IN_MIDDLE = 0.1;
+
+/**
+ * Puts the name of a topic where it is plain that it belongs to its own ideas:
+ * the first place that is clear, or else the best one.
+ */
+export function placeName(
+  { width, height }: { width: number; height: number },
+  own: Spot[],
+  others: Spot[],
+  options: {
+    /** From far away, a name in the middle says best what it belongs to. */
+    inMiddle: boolean;
+    /** The part of the view that names may be in. */
+    room: { left: number; right: number; top: number; bottom: number };
+    /** Names that are there already. */
+    taken: Box[];
+    /** It stays with this idea while that is clear, so that it does not jump while turning. */
+    before: NamePlace | null;
+  },
+): { place: NamePlace; left: number; top: number } {
+  const { inMiddle, room, taken, before } = options;
+  const most = (value: (spot: Spot) => number) =>
+    own.reduce((best, spot) => (value(spot) > value(best) ? spot : best)).id;
+  const middle = {
+    x: own.reduce((sum, { x }) => sum + x, 0) / own.length,
+    y: own.reduce((sum, { y }) => sum + y, 0) / own.length,
+  };
+  const central = most(({ x, y }) => -Math.hypot(x - middle.x, y - middle.y));
+  const places: NamePlace[] = [
+    { side: "above", id: most(({ y, radius }) => radius - y) },
+    { side: "above", id: central },
+    { side: "below", id: most(({ y, radius }) => y + radius) },
+    { side: "left", id: most(({ x, radius }) => radius - x) },
+    { side: "right", id: most(({ x, radius }) => x + radius) },
+  ];
+  const isStill =
+    before && (before.id ? !inMiddle && own.some(({ id }) => id === before.id) : inMiddle);
+  if (inMiddle) places.unshift({ side: "middle", id: null });
+  if (isStill) places.unshift(before);
+
+  const centerOf = ({ side, id }: NamePlace): { x: number; y: number } => {
+    const spot = own.find((one) => one.id === id);
+    if (!spot) return middle;
+    const { x, y, radius } = spot;
+    if (side === "above") return { x, y: y - radius - 5 - height / 2 };
+    // The name of the idea itself is between them.
+    if (side === "below") return { x, y: y + radius + 22 + height / 2 };
+    const beside = radius + 8 + width / 2;
+    return { x: side === "left" ? x - beside : x + beside, y };
+  };
+  const rate = (place: NamePlace) => {
+    const { x, y } = centerOf(place);
+    const left = Math.max(room.left, Math.min(room.right - width, x - width / 2));
+    const top = Math.max(room.top, Math.min(room.bottom - height, y - height / 2));
+    const nearness = (spot: Spot) => {
+      const across = Math.max(left - spot.x, 0, spot.x - left - width);
+      const down = Math.max(top - spot.y, 0, spot.y - top - height);
+      return Math.exp(-Math.max(0, Math.hypot(across, down) - spot.radius) / AROUND);
+    };
+    const sum = (spots: Spot[]) => spots.reduce((total, spot) => total + nearness(spot), 0);
+    const [mine, theirs] = [sum(own), sum(others)];
+    const covered = own.filter((spot) => spot.radius > SMALL && nearness(spot) === 1).length;
+    const isTaken = taken.some((box) => touches({ left, top, width, height }, box));
+    const clear = (mine - theirs) / (mine + theirs) - covered * 0.3 - (isTaken ? 2 : 0);
+    return { place, left, top, clear };
+  };
+  let best = rate(places[0]!);
+  for (const place of places.slice(1)) {
+    if (best.clear >= (best.place.id ? CLEAR : CLEAR_IN_MIDDLE)) break;
+    const next = rate(place);
+    if (next.clear > best.clear) best = next;
+  }
+  return { place: best.place, left: best.left, top: best.top };
 }

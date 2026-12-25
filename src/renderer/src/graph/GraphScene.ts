@@ -22,7 +22,16 @@ import {
   readColors,
   type Rgb,
 } from "./look";
-import { type Box, chooseLabels, framing, type Insets, pick, type Spot } from "./view";
+import {
+  type Box,
+  chooseLabels,
+  framing,
+  type Insets,
+  type NamePlace,
+  pick,
+  placeName,
+  type Spot,
+} from "./view";
 
 export interface Focus {
   /** The open idea. */
@@ -68,6 +77,8 @@ interface Group {
   radius: number;
   label: HTMLButtonElement;
   labelSize: { width: number; height: number };
+  /** Where its name was last. */
+  place: NamePlace | null;
 }
 
 interface Flight {
@@ -384,6 +395,7 @@ export class GraphScene {
       radius: 0,
       label,
       labelSize,
+      place: null,
     };
   }
 
@@ -803,34 +815,45 @@ export class GraphScene {
     }
   }
 
-  /** Where the names of topics would be: above each, as long as it can be seen as a whole. */
+  /** Where the names of topics would be: next to their ideas, as long as most can be seen. */
   private topicLabels(right: number): (Box & { rank: number })[] {
     // Next to an open idea, or those that were found, they would only be in the way.
     if (this.focus.nodeId || this.focus.lit.length) return [];
     const { width, height } = this.size;
     const scale = height / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     const point = new Vector3();
-    return [...this.groups].flatMap(([id, { topic, middle, radius, labelSize }]) => {
+    const spots = this.spots.filter(
+      ({ x, y, depth }) => depth > 0 && x > 0 && x < right && y > 0 && y < height,
+    );
+    const ranked = [...this.groups]
+      .map(([id, group]) => {
+        const isHovered = id === this.hoveredGroup;
+        return { id, group, isHovered, rank: isHovered ? 2000 : 100 + group.topic.nodeIds.length };
+      })
+      .sort((one, other) => other.rank - one.rank);
+    const placed: (Box & { rank: number })[] = [];
+    for (const { id, group, isHovered, rank } of ranked) {
+      const { middle, radius, labelSize } = group;
       point.copy(middle).applyMatrix4(this.camera.matrixWorldInverse);
       const depth = -point.z;
       const wide = (radius * scale) / depth;
-      const isHovered = id === this.hoveredGroup;
-      const ballSize = (SMALLEST_BALL * scale) / depth;
-      const above = Math.min(1, Math.max(0, ballSize - SMALLEST_NAMED + 1));
-      if (depth <= 0 || (wide > TOPIC_FILLS * Math.min(right, height) && !isHovered)) return [];
+      if (depth <= 0 || (wide > TOPIC_FILLS * Math.min(right, height) && !isHovered)) continue;
       point.applyMatrix4(this.camera.projectionMatrix);
       const x = ((point.x + 1) / 2) * width;
       const y = ((1 - point.y) / 2) * height;
-      if (x < 0 || x > right || y < 0 || y > height) return [];
-      return {
-        id,
-        rank: isHovered ? 2000 : 100 + topic.nodeIds.length,
-        left: Math.max(44, Math.min(right - labelSize.width - 4, x - labelSize.width / 2)),
-        // From far away, it is easier to see what a name belongs to if it is in the middle.
-        top: Math.max(52, y - wide * above - labelSize.height * (0.5 + above / 2)),
-        ...labelSize,
-      };
-    });
+      const own = spots.filter((spot) => this.groupOf.get(spot.id) === id);
+      if (!own.length || x < 0 || x > right || y < 0 || y > height) continue;
+      const others = spots.filter((spot) => this.groupOf.get(spot.id) !== id);
+      const { place, left, top } = placeName(labelSize, own, others, {
+        inMiddle: (SMALLEST_BALL * scale) / depth < SMALLEST_NAMED,
+        room: { left: 44, right: right - 4, top: 52, bottom: height - 4 },
+        taken: placed,
+        before: group.place,
+      });
+      group.place = place;
+      placed.push({ id, rank, left, top, ...labelSize });
+    }
+    return placed;
   }
 
   private pointAt({ offsetX: x, offsetY: y, buttons }: PointerEvent): void {
