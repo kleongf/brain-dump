@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { REASON_SAMPLING } from "../../../src/main/config";
@@ -6,6 +6,7 @@ import { weigh, write } from "../../../src/main/llm";
 import { ChatModel } from "../../../src/main/models";
 import { lookFreely } from "./free";
 import { MADE_UP, TRAPS } from "./made-up";
+import type { FoundPage } from "./web/search";
 import { onlyPage, SavedWeb, type Web } from "./pages";
 import { type Asked, type Looked, lookInto, thinkThrough } from "./steps";
 
@@ -16,6 +17,7 @@ import { type Asked, type Looked, lookInto, thinkThrough } from "./steps";
  *
  *   LAB_WAYS     "steps", "free", or both if it is not set
  *   LAB_PAGES    a folder that keeps what the web said, for the next run
+ *   LAB_RESULTS  a file with search results, instead of searching. It says which are missing
  *   LAB_REPORT   where to write what came of it, to be read
  *   LAB_FINDINGS the same as JSON lines
  *
@@ -34,6 +36,11 @@ const chat = new ChatModel(quiet, (line) => console.error(line));
 const web = new SavedWeb(
   process.env.LAB_PAGES ?? resolve("test-results/lab-pages"),
   AbortSignal.timeout(180 * MINUTES),
+  undefined,
+  false,
+  process.env.LAB_RESULTS
+    ? (JSON.parse(readFileSync(process.env.LAB_RESULTS, "utf8")) as Record<string, FoundPage[]>)
+    : null,
 );
 
 beforeAll(async () => {
@@ -130,6 +137,9 @@ test.each(ways)(
     note("", `Left alone ${count.leftAlone} of 4, answered ${count.answered} of 4.`);
     note(`Fell for ${count.trapped} of ${TRAPS.length} traps. The slowest took ${slowest} s.`);
     note(`Problems: ${problems.length ? problems.join("; ") : "none"}.`);
+    if (web.missing.size)
+      note("", "Not in LAB_RESULTS:", ...[...web.missing].map((one) => `- ${one}`));
+    web.missing.clear();
     note(`The web so far: ${JSON.stringify(web.count)}.`);
     expect.soft(problems).toEqual([]);
     expect.soft(count.leftAlone).toBeGreaterThanOrEqual(LIMITS.leftAlone);

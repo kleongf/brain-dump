@@ -31,6 +31,8 @@ const BETWEEN_SEARCHES_MS = 4_000;
  */
 export class SavedWeb implements Web {
   private last = 0;
+  /** Searches that `results` does not have. */
+  readonly missing = new Set<string>();
   /** What was asked of the web, and how often it was not in the folder yet. */
   readonly count = { searches: 0, pages: 0, unreadable: 0, fresh: 0 };
 
@@ -39,12 +41,19 @@ export class SavedWeb implements Web {
     private readonly signal: AbortSignal,
     private readonly searchUrl = SEARCH_URL,
     private readonly allowLocal = false,
+    /** Results from elsewhere, for when the search service refuses. Nothing is then searched for. */
+    private readonly results: Record<string, FoundPage[]> | null = null,
   ) {
     mkdirSync(folder, { recursive: true });
   }
 
   async search(words: string): Promise<FoundPage[]> {
     this.count.searches++;
+    if (this.results) {
+      const found = this.results[words.toLowerCase()];
+      if (!found) this.missing.add(words.toLowerCase());
+      return found ?? [];
+    }
     return this.saved(`search ${words.toLowerCase()}`, async () => {
       if (!this.allowLocal) await after(this.last + BETWEEN_SEARCHES_MS - Date.now());
       this.last = Date.now();

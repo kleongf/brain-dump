@@ -123,6 +123,15 @@ test("searches and pages come from the web once, and then from the folder", asyn
   expect(asked).toBe(2);
 });
 
+test("with results from elsewhere, nothing is searched for", async () => {
+  const found = { title: "Soap", url: "https://pages.example/read", about: "" };
+  const signal = AbortSignal.timeout(10_000);
+  const web = new SavedWeb(folder, signal, "http://127.0.0.1:1/", true, { "coffee soap": [found] });
+  expect(await web.search("Coffee soap")).toEqual([found]);
+  expect(await web.search("Lye")).toEqual([]);
+  expect([...web.missing]).toEqual(["lye"]);
+});
+
 test("a model that chooses for itself opens only what it found", async () => {
   const call = (name: string, given: object) => ({
     tool_calls: [{ id: name, function: { name, arguments: JSON.stringify(given) } }],
