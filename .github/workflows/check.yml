@@ -1,8 +1,8 @@
 name: Check
 
-# Only by hand for now: the account cannot run jobs until its billing is sorted
-# out, and every push would send a failure by mail. Then also on push to main.
-on: workflow_dispatch
+on:
+  push:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,10 +12,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # On Linux, because a private repository pays ten times as much for a Mac.
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The app is made for a Mac. Linux is faster, and shows what only works by luck.
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -28,10 +32,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run test:python
-      - run: xvfb-run -a npm run test:app
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:app
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: pictures
+          name: pictures-${{ matrix.os }}
           path: test-results
           retention-days: 7
