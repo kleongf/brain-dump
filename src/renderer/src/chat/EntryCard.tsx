@@ -1,61 +1,71 @@
 import type { DumpResult, Entry } from "@shared/types";
+import clsx from "clsx";
 import { FileText, LoaderCircle, MessageCircleQuestionMark } from "lucide-react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { textButton } from "../components/buttons";
 import { showError } from "../errors";
-import { openNode, useStore } from "../store";
+import { useStore } from "../store";
+import Answer from "./Answer";
 
 /** One dump or question, and what became of it. */
-export default function EntryCard({ entry }: { entry: Entry }) {
-  const question = entry.kind === "question";
+const EntryCard = memo(function EntryCard({ entry }: { entry: Entry }) {
   return (
     <li
       data-entry={entry.status}
       className="rounded-card border border-line bg-surface p-3 text-(length:--text)"
     >
+      <Text entry={entry} />
+      {entry.answer && <Answer entry={entry} />}
+      <Outcome entry={entry} />
+    </li>
+  );
+});
+export default EntryCard;
+
+/** Word for word. Only the start of a long text is shown at first. */
+function Text({ entry }: { entry: Entry }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const text = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const { current } = text;
+    if (current && !open) setCut(current.scrollHeight > current.clientHeight + 1);
+  }, [open]);
+  return (
+    <>
       {entry.source ? (
         <p className="flex items-center gap-1.5 font-medium">
           <FileText size={14} className="shrink-0 text-ink-3" />
           <span className="truncate">{entry.source}</span>
         </p>
-      ) : (
-        <p className="line-clamp-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {question && (
+      ) : null}
+      {(!entry.source || open) && (
+        <p
+          ref={text}
+          className={clsx(
+            "[overflow-wrap:anywhere] whitespace-pre-wrap",
+            !open && "line-clamp-6",
+            entry.source && "mt-2 text-ink-2",
+          )}
+        >
+          {entry.kind === "question" && (
             <MessageCircleQuestionMark size={14} className="mr-1.5 inline text-accent-ink" />
           )}
           {entry.text}
         </p>
       )}
-      {entry.answer && <Answer entry={entry} />}
-      <Outcome entry={entry} />
-    </li>
-  );
-}
-
-/** The answer names ideas as [1], which become buttons. */
-function Answer({ entry }: { entry: Entry }) {
-  const nodes = useStore((state) => state.graph.nodes);
-  return (
-    <p className="answer mt-2 border-t border-line pt-2 whitespace-pre-wrap">
-      {entry.answer.split(/(\[\d+\])/).map((part, index) => {
-        const number = /^\[(\d+)\]$/.exec(part)?.[1];
-        const node = nodes.find(({ id }) => id === entry.found[Number(number) - 1]);
-        if (!number) return part;
-        if (!node) return null;
-        return (
-          <button
-            key={index}
-            type="button"
-            aria-label={`${number}: ${node.title}`}
-            title={node.title}
-            onClick={() => openNode(node.id)}
-            className="mx-0.5 rounded-chip bg-accent-tint px-1.5 text-[11.5px] font-medium text-accent-ink"
-          >
-            {number}
-          </button>
-        );
-      })}
-    </p>
+      {(cut || entry.source) && (
+        <button
+          type="button"
+          aria-expanded={open}
+          className={clsx(textButton, "-ml-2")}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Show less" : entry.source ? "Show its text" : "Show all of it"}
+        </button>
+      )}
+    </>
   );
 }
 

@@ -1,37 +1,42 @@
-import { useEffect, useRef } from "react";
-import { useSpace, useStore } from "../store";
+import { LoaderCircle } from "lucide-react";
+import { addFiles, useSpace, useStore } from "../store";
 import Composer from "./Composer";
-import EntryCard from "./EntryCard";
+import { DropArea } from "./FileInput";
+import History from "./History";
 
 /** Everything that was put into the open space, and the text box for more. */
 export default function ChatPane() {
   const space = useSpace();
-  const entries = useStore((state) => state.entries);
-  const end = useRef<HTMLDivElement>(null);
-  const last = entries.at(-1);
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [last?.id, last?.status, last?.answer.length]);
+  const empty = useStore((state) => !state.entries.length);
 
   return (
-    <section aria-label="Dumps and questions" className="flex w-95 shrink-0 flex-col">
+    <section aria-label="Dumps and questions" className="relative flex w-95 shrink-0 flex-col">
       <header className="drag flex h-13 shrink-0 items-center px-5">
         <h1 className="truncate text-[14px] font-semibold">{space?.name ?? "Overall"}</h1>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        {entries.length ? (
-          <ol aria-label="History" className="flex flex-col gap-3">
-            {entries.map((entry) => (
-              <EntryCard key={entry.id} entry={entry} />
-            ))}
-          </ol>
-        ) : (
-          <Welcome />
-        )}
-        <div ref={end} />
-      </div>
+      <History>{empty && <Welcome />}</History>
+      <Reading />
       <Composer />
+      <DropArea onFiles={(files) => void addFiles(files)} />
     </section>
+  );
+}
+
+/** Long PDFs take a while before they show up in the history. */
+function Reading() {
+  const reading = useStore((state) => state.reading);
+  const spaceId = useStore((state) => state.spaceId);
+  const [first, ...others] = reading.filter((file) => file.spaceId === spaceId);
+  return (
+    <div role="status" className="px-5 text-[12.5px] text-ink-2">
+      {first && (
+        <p className="flex items-center gap-2 pb-2">
+          <LoaderCircle size={13} className="shrink-0 animate-spin text-accent-ink" />
+          <span className="truncate">Reading {first.name}</span>
+          {others.length > 0 && <span className="shrink-0">and {others.length} more</span>}
+        </p>
+      )}
+    </div>
   );
 }
 
