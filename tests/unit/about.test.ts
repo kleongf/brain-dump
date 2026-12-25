@@ -14,12 +14,18 @@ test("the model gets the whole talk, and has to answer for each idea", () => {
   expect(content).toContain(TEXT);
   expect(content).toContain("1. Hang up blankets\n2. A tune\n3. Fix the tap");
   expect(content).not.toContain("<|");
-  expect(aboutSchema(2)).toMatchObject({ required: ["1", "2"], additionalProperties: false });
+  const quoted = [{ title: 'The "small" café' }];
+  expect(aboutPrompt("", quoted)[1]!.content).toContain("1. The small café");
+  expect(aboutSchema(quoted)).toMatchObject({
+    required: ["1. The small café"],
+    additionalProperties: false,
+  });
 });
 
 test("an answer that makes no sense says nothing about an idea", () => {
-  expect(readAbouts('{"1": " The  podcast ", "2": 3}', 3)).toEqual(["The podcast", null, null]);
-  expect(readAbouts('{"1": "The pod', 2)).toEqual([null, null]);
+  const answer = JSON.stringify({ "1. Hang up blankets": " The  podcast ", "2. A tune": 3 });
+  expect(readAbouts(answer, ideas)).toEqual(["The podcast", null, null]);
+  expect(readAbouts(answer.slice(0, 40), ideas)).toEqual([null, null, null]);
 });
 
 test("a long dump is read in parts, and each idea is in the one that it comes from", async () => {
@@ -35,7 +41,7 @@ test("a long dump is read in parts, and each idea is in the one that it comes fr
     asked.push(content);
     const titles = content.match(/^\d+\. .+$/gm)!;
     return Promise.resolve(
-      JSON.stringify(Object.fromEntries(titles.map((line) => line.split(". ")))),
+      JSON.stringify(Object.fromEntries(titles.map((line) => [line, line.slice(3)]))),
     );
   });
   // In the order of the ideas, whatever part they were in.

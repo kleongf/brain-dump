@@ -50,7 +50,7 @@ def sort(prompt: str, most: int, again: bool = False) -> str:
 
 def judge(system: str, prompt: str) -> str:
     """Whether two ideas belong together, or are the same, or how."""
-    one, other = re.findall(r"^Idea [AB]: (.+)$", prompt, re.M)
+    one, other = re.findall(r"^Idea [AB](?: \(.*?\))?: (.+)$", prompt, re.M)
     shared = sorted(set(telling(one)) & set(telling(other)))
     if "one and the same" in system:
         # The app has already put together those with the same title.
@@ -62,7 +62,7 @@ def judge(system: str, prompt: str) -> str:
 
 def fits(prompt: str) -> str:
     """Whether an idea has to do with a question: they share a telling word."""
-    question, idea = re.findall(r"^(?:They look for|The idea): (.+)$", prompt, re.M)
+    question, idea = re.findall(r"^(?:They look for|The idea)(?: \(.*?\))?: (.+)$", prompt, re.M)
     return "yes" if set(telling(question)) & set(telling(idea)) else "no"
 
 
@@ -73,7 +73,7 @@ def abouts(prompt: str) -> str:
     for number, title in re.findall(r"^(\d+)\. (.+)$", ideas, re.M):
         before = said[: said.find(title) + len(title)].split("Separately")[-1]
         named = re.findall(r"\bFor the (\w+)", before)
-        about[number] = named[-1] if named else title
+        about[f"{number}. {title}"] = named[-1] if named else title
     return json.dumps(about)
 
 

@@ -7,7 +7,11 @@ import { CANDIDATES, GRAPH_SAMPLING, MAX_IDEA_TOKENS, REASON_SAMPLING } from "..
 import { findAbouts } from "../../src/main/graph/about";
 import { meaningOf, nearest } from "../../src/main/graph/find";
 import { findIdeas } from "../../src/main/graph/ideas";
-import { gradeOf, gradePrompt, yesOf } from "../../src/main/graph/link";
+import { gradeOf, gradePrompt, samePrompt, yesOf } from "../../src/main/graph/link";
+import { fitsPrompt } from "../../src/main/graph/ask";
+import { stemOf, tellingWords } from "../../src/main/words";
+import { DUMPS } from "../trial/dumps";
+import { ASKED } from "./questions";
 import { type PromptMessage, weigh, write } from "../../src/main/llm";
 import { ChatModel, MeaningModel } from "../../src/main/models";
 import { TOPICS } from "../app/sample";
@@ -47,31 +51,10 @@ const writer = (run: number, sampling: any, tag?: string) => (messages: PromptMe
     return (await write(await chat.server(signal), messages, { sampling, maxTokens: MAX_IDEA_TOKENS, signal, schema })).text;
   });
 
-const LARGER = [
-  "- Use 1 to 3 words, as you would name a folder for it. If they have a word for it, take theirs.",
-  "- Use 1 to 3 words, as you would name a folder for it. If they have a word for it, take theirs.\n- It is seldom the idea itself, but what the idea belongs to. What they need, buy, ask, pay, or have to do while they talk about a trip belongs to the trip.",
-] as const;
-/** The number and the title of an idea together are the key of its answer. */
-const byTitle = (larger: boolean, run: number, abouts: any) => async (prompt: PromptMessage[], schema: any) => {
-  const titles = [...prompt[1]!.content.split("The ideas:\n")[1]!.matchAll(/^(\d+)\. (.+)$/gm)].map(
-    ([, n, t]) => `${n}. ${t!.replace(/["\\]/g, "'")}`,
-  );
-  const words = Object.values(schema.properties)[0];
-  const example = `Answer: {"1. Find a photographer": "Nora's wedding", "2. Long tables under the trees": "Nora's wedding", "3. Ask Paul for his van": "Nora's wedding", "4. The tap that drips": "Bathroom tap", "5. Read before going to sleep": "Reading"}`;
-  let system = prompt[0]!.content.replace(/Answer: \{.*\}$/, () => example);
-  if (larger) system = system.replace(LARGER[0], () => LARGER[1]);
-  const answer = await writer(run, REASON_SAMPLING, "by title")(
-    [{ role: "system", content: system }, prompt[1]!],
-    { type: "object", properties: Object.fromEntries(titles.map((t) => [t, words])), required: titles, additionalProperties: false },
-  );
-  abouts.push(answer);
-  const values = Object.values(JSON.parse(answer));
-  return JSON.stringify(Object.fromEntries(values.map((v, i) => [i + 1, v])));
-};
-
 type One = { title: string; notes: string[]; about: string | null };
 const show = ({ title, notes }: One) => [title, ...notes.slice(0, 4).map((n) => n.slice(0, 160))].join(" · ");
 const GRADES: Record<string, (a: One, b: One) => PromptMessage[]> = {
+  ruleNone: (a, b) => [GRADES.rule!(a, b)[0]!, { role: "user", content: `Idea A: ${show(a)}\nIdea B: ${show(b)}\nAnswer:` }],
   none: (a, b) => gradePrompt({ title: a.title, notes: a.notes }, { title: b.title, notes: b.notes }),
   prefix: (a, b) => [gradePrompt(a, b)[0]!, { role: "user", content: `Idea A: ${a.about} · ${show(a)}\nIdea B: ${b.about} · ${show(b)}\nAnswer:` }],
   named: (a, b) => [gradePrompt(a, b)[0]!, { role: "user", content: `Idea A (from their notes on “${a.about}”): ${show(a)}\nIdea B (from their notes on “${b.about}”): ${show(b)}\nAnswer:` }],
@@ -120,58 +103,127 @@ const grade = async (ideas: any[], ways: string[], kinds: string[]) => {
   }
   return pairs;
 };
+const inBrackets = (p: PromptMessage[], ...abouts: string[]): PromptMessage[] => {
+  let at = 0;
+  return [p[0]!, { role: "user", content: p[1]!.content.replace(/^(Idea [AB]|The idea):/gm, (all) => `${all.slice(0, -1)} (${abouts[at++]}):`) }];
+};
+/** How likely two ideas are the same, for those that are alike. */
+const same = async (ideas: any[]) => {
+  const pairs = [];
+  for (const [from, one] of ideas.entries())
+    for (const [to, other] of ideas.slice(0, from).entries()) {
+      const dot = (k: string) => one[k].reduce((sum: number, x: number, i: number) => sum + x * other[k][i], 0);
+      const scores = { idea: dot("idea"), ideaFirst: dot("ideaFirst") };
+      if (Math.max(scores.idea, scores.ideaFirst) < 0.62) continue;
+      const p = samePrompt(one, other);
+      pairs.push({ from, to, ...scores, same: yesOf(await weighed(p)), sameAbout: yesOf(await weighed(inBrackets(p, one.about, other.about))) });
+    }
+  return pairs;
+};
+/** Questions, with all ideas that are somewhat alike. */
+const asked = async (ideas: any[], questions: string[]) => {
+  const result = [];
+  for (const question of questions) {
+    const q = await vec(question, "question" as any);
+    const rated: any[] = [];
+    for (const [at, one] of ideas.entries()) {
+      const dot = (k: string) => one[k].reduce((sum: number, x: number, i: number) => sum + x * q[i]!, 0);
+      rated.push({ at, idea: dot("idea"), ideaFirst: dot("ideaFirst") } as Record<string, number>);
+    }
+    const near = new Set(["idea", "ideaFirst"].flatMap((k) => rated.toSorted((a, b) => b[k]! - a[k]!).slice(0, 10)));
+    for (const one of near) {
+      const p = fitsPrompt(question, ideas[one.at!]);
+      one.fits = yesOf(await weighed(p));
+      one.fitsAbout = yesOf(await weighed(inBrackets(p, ideas[one.at!].about)));
+    }
+    result.push({ question, rated });
+  }
+  return result;
+};
 const save = (what: object) => {
   appendFileSync(out, `${JSON.stringify(what)}\n`);
   console.log(Object.entries(what).map(([k, v]) => (typeof v === "string" || typeof v === "number" ? `${k} ${v}` : "")).join(" "));
 };
 
+
+const SMALL_ASKED: [question: string, subject: string][] = [
+  ["podcast", "podcast"],
+  ["What do we still need for the kayak trip?", "kayak"],
+  ["ideas for the café", "café"],
+  ["What do I have to do for the new apartment?", "moving"],
+  ["puppy", "puppy"],
+  ["mom's birthday", "birthday"],
+  ["What did I want to do for my talk?", "talk"],
+  ["street party", "party"],
+  ["How can the newsletter get better?", "newsletter"],
+  ["repair evening", "repair"],
+  ["Christmas", "christmas"],
+  ["half marathon", "running"],
+  ["What is missing in my thesis?", "thesis"],
+  ["rules of the game", "game"],
+  ["the new kitchen", "kitchen"],
+  ["learning Portuguese", "portuguese"],
+  ["my taxes", ""],
+  ["trip to Norway", ""],
+  ["What did the doctor say about my back?", ""],
+];
 test("collect", { timeout: 60 * 60_000 }, async () => {
   writeFileSync(out, "");
   const runs = Number(process.env.LAB_RUNS ?? 3);
-  const NAMES: Record<string, string> = { clay: "Pottery studio", app: "Reading app", home: "The new house", life: "Life" };
+  const ways = ["none", "ruleNone", "rule"];
+  const kinds = ["idea", "ideaFirst"];
   for (const [space, { ideas, strong, fine }] of Object.entries(SPACES)) {
-    const list = ideas.map((i) => ({ ...i, about: NAMES[space] }));
-    await vectorsOf(list);
-    save({ set: "lab", space, strong, fine, ideas: list, pairs: await grade(list, ["none", "prefix", "named", "rule"], ["idea", "ideaFirst"]) });
-  }
-  const sample = Object.entries(TOPICS).flatMap(([subject, list]) => list.map(([, title, notes]) => ({ subject, title, notes, about: null })));
-  const dumps = DUMPS_BY_SUBJECT.flatMap((dump, at) => dump.map(([subject, title, ...notes]) => ({ dump: at, subject, title, notes, about: null })));
-  for (const [set, list] of [["sample", sample], ["subjects", dumps]] as const) {
-    await vectorsOf(list as any[]);
-    save({ set, ideas: list, pairs: await grade(list as any[], ["none"], ["idea"]) });
-  }
-  for (const way of ["numbers", "titles", "larger"]) {
-    for (let run = 0; run < runs; run++) {
-      const all: any[] = [];
-      const raw: string[] = [];
-      let ms = 0;
-      for (const [dump, sentences] of SMALL_DUMPS.entries()) {
-        const text = sentences.map(([, s]) => s).join(" ");
-        const model = { write: writer(run, GRAPH_SAMPLING), howLikely: async (p: PromptMessage[]) => yesOf(await weighed(p)) };
-        const ideas = await findIdeas(text, new Date("2026-12-25T10:00:00"), model, quiet);
-        const started = Date.now();
-        const abouts = await findAbouts(text, ideas, way === "numbers" ? writer(run, REASON_SAMPLING) : byTitle(way === "larger", run, raw));
-        ms += Date.now() - started;
-        let from = 0;
-        const places = sentences.map(([subject, s]) => {
-          const start = from;
-          from += s.length + 1;
-          return { subject, start, end: start + s.length };
-        });
-        for (const [i, idea] of ideas.entries()) {
-          const at = places.filter(({ start, end }) => idea.passages.some((o) => o.start < end && o.end > start));
-          const subjects = new Set(at.flatMap(({ subject }) => subject ?? []));
-          all.push({ dump, title: idea.title, notes: idea.notes, kind: idea.kind, subject: subjects.size === 1 ? [...subjects][0] : null, about: abouts[i] ?? idea.title });
-        }
-      }
-      await vectorsOf(all);
-      const linked = way === "larger" && run === 0;
-      const pairs = linked ? await grade(all, ["none", "prefix", "named", "rule"], ["idea", "ideaFirst"]) : [];
-      const alone = [];
-      if (linked)
-        for (const dump of SMALL_DUMPS.keys())
-          alone.push(await grade(all.filter((o) => o.dump === dump), ["none", "prefix", "named", "rule"], ["ideaFirst"]));
-      save({ set: "small", way, run, ms, ideas: all, raw, pairs, alone });
+    const list: any[] = ideas.map((i) => {
+      const words = new Set(tellingWords([i.title, ...i.notes].join(" ")).map(stemOf));
+      const share = DUMPS.map(({ text }) => new Set(tellingWords(text).map(stemOf).filter((w) => words.has(w))).size);
+      return { ...i, kind: "idea", passages: [{ start: 0, end: 1 }], dump: share.indexOf(Math.max(...share)) };
+    });
+    for (const dump of new Set(list.map((o) => o.dump))) {
+      const those = list.filter((o) => o.dump === dump);
+      const abouts = await findAbouts(DUMPS[dump]!.text, those, writer(0, REASON_SAMPLING));
+      those.forEach((o, i) => (o.about = abouts[i] ?? o.title));
     }
+    await vectorsOf(list);
+    const questions = ASKED[space as keyof typeof ASKED]!;
+    save({ set: "lab", space, strong, fine, ideas: list, pairs: await grade(list, ways, kinds), same: await same(list), questions, asked: await asked(list, questions.map(([q]) => q)) });
+  }
+  const sample = Object.entries(TOPICS).flatMap(([subject, list], at) => list.map(([, title, notes]) => ({ dump: at, subject, title, notes })));
+  const dumps = DUMPS_BY_SUBJECT.flatMap((dump, at) => dump.map(([subject, title, ...notes]) => ({ dump: at, subject, title, notes })));
+  for (const [set, list] of [["sample", sample], ["subjects", dumps]] as [string, any[]][]) {
+    for (const dump of new Set(list.map((o) => o.dump))) {
+      const those = list.filter((o) => o.dump === dump);
+      const text = those.map((o) => [o.title, ...o.notes].join(". ")).join(". ");
+      const abouts = await findAbouts(text, those.map((o) => ({ ...o, passages: [{ start: 0, end: 1 }] })), writer(0, REASON_SAMPLING));
+      those.forEach((o, i) => (o.about = abouts[i] ?? o.title));
+    }
+    await vectorsOf(list);
+    save({ set, ideas: list, pairs: await grade(list, ways, kinds) });
+  }
+  for (let run = 0; run < runs; run++) {
+    const all: any[] = [];
+    for (const [dump, sentences] of SMALL_DUMPS.entries()) {
+      const text = sentences.map(([, s]) => s).join(" ");
+      const model = { write: writer(run, GRAPH_SAMPLING), howLikely: async (p: PromptMessage[]) => yesOf(await weighed(p)) };
+      const ideas = await findIdeas(text, new Date("2026-12-25T10:00:00"), model, quiet);
+      const abouts = await findAbouts(text, ideas, writer(run, REASON_SAMPLING));
+      let from = 0;
+      const places = sentences.map(([subject, s]) => {
+        const start = from;
+        from += s.length + 1;
+        return { subject, start, end: start + s.length };
+      });
+      for (const [i, idea] of ideas.entries()) {
+        const at = places.filter(({ start, end }) => idea.passages.some((o) => o.start < end && o.end > start));
+        const subjects = new Set(at.flatMap(({ subject }) => subject ?? []));
+        all.push({ dump, title: idea.title, notes: idea.notes, kind: idea.kind, subject: subjects.size === 1 ? [...subjects][0] : null, about: abouts[i] ?? idea.title });
+      }
+    }
+    await vectorsOf(all);
+    const alone = [];
+    for (const dump of SMALL_DUMPS.keys()) alone.push(await grade(all.filter((o) => o.dump === dump), ["rule"], ["ideaFirst"]));
+    save({
+      set: "small", run, ideas: all, pairs: await grade(all, run ? ["rule"] : ways, run ? ["ideaFirst"] : kinds), alone, same: await same(all),
+      ...(run ? {} : { questions: SMALL_ASKED.map(([q, subject]) => [q, all.flatMap((o, at) => (o.subject === subject ? [at] : []))]), asked: await asked(all, SMALL_ASKED.map(([q]) => q)) }),
+    });
   }
 });
