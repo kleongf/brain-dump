@@ -57,23 +57,6 @@ const say = async (messages: PromptMessage[]) => {
 };
 const part = (count: number, of: number) => Math.round((count / of) * 100);
 
-/** Other ways to ask for a reason, to compare them by reading. */
-const REASONS: Record<string, string> = {
-  because: `You get two ideas from one person's notes. Finish this sentence for them: "These belong together because ...". Use 3 to 9 words. Say only what is in the notes. Answer with the end of the sentence only.
-
-Example:
-Idea A: Buy pots of 20 liters · Clay ones dry out
-Idea B: Grow tomatoes on the balcony · They need room for roots
-Answer: tomatoes need room for their roots`,
-  about: `You get two ideas from one person's notes. Name what both of them are about, in 1 to 4 words, so that it fits behind "Both are about". Be as exact as you can. Answer with those words only.
-
-Example:
-Idea A: Buy pots of 20 liters · Clay ones dry out
-Idea B: Grow tomatoes on the balcony · They need room for roots
-Answer: pots for the tomatoes`,
-};
-const TRUE = `You get two ideas from one person's notes, and a sentence about how they belong together. Is the sentence true, and does it make sense, going by the notes alone? Answer only yes or no.`;
-
 test("links are those that a person would draw", { timeout: 60 * 60_000 }, async () => {
   const lines: string[] = [];
   const drawn = { strong: 0, fine: 0, no: 0 };
@@ -102,27 +85,7 @@ test("links are those that a person would draw", { timeout: 60 * 60_000 }, async
         const result: Record<string, unknown> = { space, titles, label, likeness, grade };
         if (chosen.includes(one)) {
           drawn[label]++;
-          const prompt = reasonPrompt(idea, other);
-          const user = prompt[1]!.content;
-          const reasons: Record<string, unknown> = {};
-          const check = async (reason: string) => {
-            const content = user.replace("Answer:", `Sentence: ${reason}\nAnswer:`);
-            const messages: PromptMessage[] = [
-              { role: "system", content: TRUE },
-              { role: "user", content },
-            ];
-            return yesOf(await ask(messages));
-          };
-          const short = await say(prompt);
-          reasons.short = [short, await check(short), readReason(short, idea, other)];
-          for (const [name, system] of Object.entries(REASONS)) {
-            const text = await say([
-              { role: "system", content: system },
-              { role: "user", content: user },
-            ]);
-            reasons[name] = [text, await check(text)];
-          }
-          result.reasons = reasons;
+          result.reason = readReason(await say(reasonPrompt(idea, other)), idea, other);
         }
         lines.push(JSON.stringify(result));
       }

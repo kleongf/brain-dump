@@ -55,7 +55,7 @@ def judge(system: str, prompt: str) -> str:
         return "no"
     if "one digit" in system:
         return "3" if shared else "0"
-    return f"both about {shared[0]}"
+    return shared[0]
 
 
 def answer(prompt: str) -> str:

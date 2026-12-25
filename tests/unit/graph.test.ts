@@ -253,12 +253,20 @@ describe("linking", () => {
     expect(chooseLinks(rated(closeness(0.6, 0.5), closeness(0.2, 2.5)))).toEqual([]);
   });
 
-  test("a reason that was made up or says nothing is not shown", () => {
+  test("a link says what both ideas are about", () => {
     const read = (answer: string) => readReason(answer, tomatoes, pots);
-    expect(read("The tomatoes need big pots.\nBecause")).toBe("The tomatoes need big pots");
-    expect(read("both are for the greenhouse")).toBe("both about pots");
+    expect(read("Pots for the tomatoes.\nBecause")).toBe("both about pots for the tomatoes");
+    expect(read("Both are about pot sizes")).toBe("both about pot sizes");
+    // Only the name of one of them, or a whole story. So a word that they share has to do.
     expect(read("“Buy pots”")).toBe("both about pots");
+    expect(read("the tomatoes that you grow in the big pots that you buy in the shop")).toBe(
+      "both about pots",
+    );
     expect(readReason("", tomatoes, { title: "Call Ben", notes: [] })).toBe("");
+    const spanish = { title: "Learn Spanish", notes: [] };
+    expect(readReason("Spanish at the library", spanish, pots)).toBe(
+      "both about Spanish at the library",
+    );
     expect(sameTitle({ title: "Buy pots!" }, pots)).toBe(true);
   });
 });

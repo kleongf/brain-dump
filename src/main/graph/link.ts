@@ -25,15 +25,12 @@ Most pairs are 0 or 1.`;
 
 const SAME = `${TWO} Are they one and the same idea, written down twice, so that they should be put together? Two steps, two parts, or two examples of one plan are different ideas. Answer only yes or no.`;
 
-const REASON = `${TWO.replace(".", "")} that belong together. Say how, in 2 to 7 words, with words from the ideas. Do not repeat a name of an idea, and do not make anything up. Answer with those words only.
+const REASON = `${TWO} Name what both of them are about, in 1 to 4 words, so that it fits behind "Both are about". Be as exact as you can. Answer with those words only.
 
-Examples:
-Idea A: Grow tomatoes on the balcony · Six hours of sun
-Idea B: Learn to make pasta sauce
-Answer: the tomatoes could go into it
-Idea A: Buy pots of 20 liters
+Example:
+Idea A: Buy pots of 20 liters · Clay ones dry out
 Idea B: Grow tomatoes on the balcony · They need room for roots
-Answer: the tomatoes need big pots`;
+Answer: pots for the tomatoes`;
 
 const show = ({ title, notes }: Omit<Seen, "id">) =>
   harmless([title, ...notes.slice(0, 4).map((note) => note.slice(0, 160))].join(" · "));
@@ -80,29 +77,36 @@ const plain = (text: string) =>
 export const sameTitle = (one: { title: string }, other: { title: string }) =>
   plain(one.title) === plain(other.title);
 
+/** Longer than this, it is no name for what two ideas share, but a whole story. */
+const LONGEST_REASON = 60;
+
 /**
- * The reason for a link, if it can be trusted. One with words from neither idea
- * is made up, and one that is only the name of an idea says nothing. Then the
- * words that they share have to do.
+ * What both ideas are about. If the answer only repeats the name of one, a word
+ * that they share says more.
  */
 export function readReason(
   answer: string,
   idea: Omit<Seen, "id">,
   other: Omit<Seen, "id">,
 ): string {
-  const text = answer
+  const about = answer
     .split("\n")[0]!
-    .replace(/^\W+|[\s.]+$/g, "")
-    .replace(/\s+/g, " ")
-    .slice(0, 80);
-  const wordsOf = ({ title, notes }: Omit<Seen, "id">) => tellingWords([title, ...notes].join(" "));
-  const [here, there] = [wordsOf(idea), wordsOf(other)];
-  const known = new Set([...here, ...there].map(stemOf));
-  const isName = [idea, other].some((one) => sameTitle(one, { title: text }));
-  if (text && !isName && tellingWords(text).every((word) => known.has(stemOf(word)))) return text;
-  const both = new Set(there.map(stemOf));
+    .replace(/^\W*(?:both (?:are )?about\s+)?|[\s.]+$/gi, "")
+    .replace(/\s+/g, " ");
+  const all = ({ title, notes }: Omit<Seen, "id">) => [title, ...notes].join(" ");
+  const isName = [idea, other].some((one) => sameTitle(one, { title: about }));
+  if (about && !isName && about.length <= LONGEST_REASON) {
+    // It starts with a small letter, unless they write that word with a large one.
+    const [first] = about.split(/[^\p{L}\p{N}]/u);
+    const small = first!.toLowerCase();
+    const words = `${all(idea)} ${all(other)}`.split(/[^\p{L}\p{N}]+/u);
+    const isPlain = words.includes(small) || !words.includes(first!);
+    return `both about ${isPlain ? small + about.slice(small.length) : about}`;
+  }
+  const [here, there] = [idea, other].map((one) => tellingWords(all(one)));
+  const both = new Set(there!.map(stemOf));
   // A word in a name says what an idea is about. One in the notes may be anything.
   const names = new Set(tellingWords(`${idea.title} ${other.title}`));
-  const shared = here.find((word) => word.length > 3 && names.has(word) && both.has(stemOf(word)));
+  const shared = here!.find((word) => word.length > 3 && names.has(word) && both.has(stemOf(word)));
   return shared ? `both about ${shared}` : "";
 }
