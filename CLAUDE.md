@@ -34,7 +34,7 @@ Checking is the most important part of this project. A change is not done until 
 - `npm test`: unit tests.
 - `npm run test:app`: Playwright drives the real app with pretend models (`tests/fakes`). They get the real prompts and answer by simple rules: every sentence becomes an idea, "Also" adds a note to the one before, and ideas that share a longer word are linked. So a test can say exactly what the graph has to look like. Without a screen, use `xvfb-run -a npm run test:app`.
 - `npm run test:python`: the real Python scripts with tiny random models.
-- `npm run test:trial`, `npm run test:lab`, and `npm run test:real` need an Apple Silicon Mac with the models. Only one of them may run at a time, because the models fill 16 GB. The trial turns 30 dumps into graphs and writes a report to read. The lab checks the links between ideas against pairs that a person judged: run it after a change to a prompt in `graph/link.ts` or a number in `config.ts`.
+- `npm run test:trial`, `npm run test:lab`, and `npm run test:real` need an Apple Silicon Mac with the models. Only one of them may run at a time, because the models fill 16 GB. The trial turns 30 dumps into graphs and writes a report to read. The lab checks the links between ideas against pairs that a person judged: run it after a change to a prompt in `graph/link.ts` or a number in `config.ts`. The last one drives the whole app, and has the Mac read a long text out loud to it.
 
 For Playwright tests:
 
