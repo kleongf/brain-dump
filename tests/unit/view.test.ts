@@ -7,6 +7,7 @@ import {
   chooseLabels,
   framing,
   pick,
+  placeName,
   type Spot,
 } from "../../src/renderer/src/graph/view";
 
@@ -168,5 +169,54 @@ describe("names and clicks", () => {
     expect(chooseLabels(boxes, spots, 1).map(({ id }) => id)).toEqual(["a"]);
     const inFront = { ...spot("d", 400, 100), y: 120 };
     expect(chooseLabels(boxes, [...spots, inFront], 10).map(({ id }) => id)).toEqual(["a"]);
+  });
+
+  describe("the name of a topic", () => {
+    const at = (id: string, x: number, y: number, radius = 10): Spot => ({
+      id,
+      x,
+      y,
+      depth: 100,
+      radius,
+    });
+    const size = { width: 100, height: 20 };
+    const options = {
+      inMiddle: false,
+      room: { left: 0, right: 1000, top: 0, bottom: 800 },
+      taken: [],
+      before: null,
+    };
+    const own = [at("a", 500, 400), at("b", 460, 480), at("c", 540, 480)];
+
+    test("is above its ideas, or in the middle of them from far away", () => {
+      const above = placeName(size, own, [], options);
+      expect(above).toEqual({ place: { side: "above", id: "a" }, left: 450, top: 365 });
+      const middle = placeName(size, own, [], { ...options, inMiddle: true });
+      expect(middle.place).toEqual({ side: "middle", id: null });
+    });
+
+    test("is not next to an idea of another topic, or on another name", () => {
+      const others = [at("x", 500, 360), at("y", 520, 340)];
+      const { place, top } = placeName(size, own, others, options);
+      expect(place.id).not.toBe("a");
+      expect(top).toBeGreaterThan(400);
+      const taken = [{ id: "x", left: 420, top: 360, width: 160, height: 20 }];
+      expect(placeName(size, own, [], { ...options, taken }).place.id).not.toBe("a");
+    });
+
+    test("stays with its idea while that is clear, and moves away when it is not", () => {
+      const before = { side: "below", id: "c" } as const;
+      expect(placeName(size, own, [], { ...options, before }).place).toEqual(before);
+      const others = [at("x", 540, 530), at("y", 560, 520)];
+      expect(placeName(size, own, others, { ...options, before }).place).not.toEqual(before);
+      const gone = { side: "above", id: "gone" } as const;
+      expect(placeName(size, own, [], { ...options, before: gone }).place.id).toBe("a");
+    });
+
+    test("stays inside the view", () => {
+      const { left, top } = placeName(size, [at("a", 5, 5)], [], options);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(top).toBeGreaterThanOrEqual(0);
+    });
   });
 });

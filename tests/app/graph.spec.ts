@@ -253,6 +253,8 @@ test("the keyboard reaches every idea, and shows its name in the sky", async ({ 
 });
 
 test("topics have names in the sky, which lead to their ideas", async ({ app }, info) => {
+  // It points at many ideas, one after the other.
+  test.slow();
   seed(app.dataFolder);
   await app.open();
   const topics = view(app).getByRole("list", { name: "Topics" }).getByRole("button");
@@ -273,6 +275,40 @@ test("topics have names in the sky, which lead to their ideas", async ({ app }, 
   const { nodeIds } = all.find(({ name }) => name === readable[0])!;
   const title = nodes.find(({ id }) => id === nodeIds[0])!.title;
   const far = await ball(app, title);
+
+  // Each name is closest to an idea of its own.
+  const boxes = await Promise.all(
+    readable.map(async (name) => ({
+      name,
+      ...(await topics.filter({ hasText: name }).boundingBox())!,
+    })),
+  );
+  const spots: { id: string; x: number; y: number }[] = [];
+  // Most ideas are above their own name. Only the others have to be pointed at, which takes longer.
+  const named = await view(app)
+    .locator("[data-label]")
+    .evaluateAll((names) =>
+      names
+        .filter((name) => getComputedStyle(name).opacity === "1")
+        .map((name) => {
+          const { x, y, width } = name.getBoundingClientRect();
+          return { id: name.dataset.label, x: x + width / 2, y: y - 10 };
+        }),
+    );
+  for (const { id, title } of nodes) {
+    const { x, y } = named.find((name) => name.id === id) ?? (await ball(app, title));
+    spots.push({ id, x, y });
+  }
+  for (const { name, x, y, width, height } of boxes) {
+    const ids = all.find((topic) => topic.name === name)!.nodeIds;
+    const away = (spot: { x: number; y: number }) =>
+      Math.hypot(
+        Math.max(x - spot.x, 0, spot.x - x - width),
+        Math.max(y - spot.y, 0, spot.y - y - height),
+      );
+    const closest = spots.reduce((best, spot) => (away(spot) < away(best) ? spot : best));
+    expect(ids, `next to “${name}”`).toContain(closest.id);
+  }
 
   // Pointing at a name shows what belongs to it.
   const outside = nodes.find(({ id }) => !nodeIds.includes(id))!;
