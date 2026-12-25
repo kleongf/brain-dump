@@ -1,0 +1,515 @@
+import { appendFileSync, mkdirSync, statSync, truncateSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { extname, join } from "node:path";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  protocol,
+  session,
+  shell,
+  systemPreferences,
+} from "electron";
+import { EVENTS, type Request } from "@shared/channels";
+import {
+  type AppStatus,
+  type BrainApi,
+  type ExportOptions,
+  MAX_DUMP_LENGTH,
+  MAX_FILE_BYTES,
+  MAX_RECORDING_SECONDS,
+  type NodeChanges,
+  type NodeKind,
+  SAMPLE_RATE,
+  type SetupState,
+  type SpaceId,
+} from "@shared/types";
+import { Brain } from "./brain";
+import { BrainStore } from "./db";
+import { exportGraph } from "./export";
+import { ChatModel, MeaningModel, SpeechModel } from "./models";
+import { readFileInBackground } from "./read-file";
+import { SettingsFile } from "./settings";
+import { prepare, type SetupPaths } from "./setup";
+
+const APP_ORIGIN = "app://brain";
+
+// Tests use their own data folder, so they never touch real ideas.
+if (process.env.BRAIN_DATA_DIR) app.setPath("userData", process.env.BRAIN_DATA_DIR);
+
+// Tests run without a window on screen, a Dock icon, or taking the keyboard, so
+// that the Mac can be used meanwhile.
+const HIDDEN = process.env.BRAIN_HIDDEN === "1";
+if (HIDDEN) app.setActivationPolicy?.("prohibited");
+
+if (!app.requestSingleInstanceLock()) app.exit();
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
+let window: BrowserWindow | null = null;
+let setup: SetupState = { state: "checking" };
+
+function createLog(): (line: string) => void {
+  const folder = app.getPath("logs");
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, "brain-dump.log");
+  try {
+    if (statSync(file).size > 2_000_000) truncateSync(file);
+  } catch {
+    // There is no log yet.
+  }
+  return (line) => {
+    appendFileSync(file, `${new Date().toISOString()} ${line}\n`);
+    if (!app.isPackaged) console.log(line);
+  };
+}
+
+function setupPaths(): SetupPaths {
+  const packaged = app.isPackaged;
+  const scripts =
+    process.env.BRAIN_SCRIPTS ??
+    join(packaged ? process.resourcesPath : app.getAppPath(), "python");
+  return {
+    scripts,
+    environment: packaged ? join(app.getPath("userData"), "python") : join(scripts, ".venv"),
+    uv: packaged ? join(process.resourcesPath, "uv") : "uv",
+    python: process.env.BRAIN_PYTHON,
+    managed: packaged,
+  };
+}
+
+/** Where the window's page comes from. During development, that is Vite. */
+function pageUrl(): string {
+  const devServer = process.env.ELECTRON_RENDERER_URL;
+  return !app.isPackaged && devServer ? devServer : `${APP_ORIGIN}/index.html`;
+}
+
+function isOurPage(address: string): boolean {
+  if (!URL.canParse(address)) return false;
+  const url = new URL(address);
+  const ours = new URL(pageUrl());
+  return url.protocol === ours.protocol && url.host === ours.host;
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+};
+
+function servePage(): void {
+  const root = join(import.meta.dirname, "../renderer");
+  protocol.handle("app", async (request) => {
+    const { host, pathname } = new URL(request.url);
+    const file = join(root, decodeURIComponent(pathname));
+    if (host !== "brain" || !file.startsWith(join(root, "/"))) {
+      return new Response("Not found", { status: 404 });
+    }
+    return new Response(await readFile(file), {
+      headers: { "Content-Type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream" },
+    });
+  });
+}
+
+/** Rarely, the first try fails for no clear reason, which leaves the window blank. */
+async function loadPage(window: BrowserWindow, log: (line: string) => void): Promise<void> {
+  for (let attempt = 1; attempt <= 3 && !window.isDestroyed(); attempt++) {
+    try {
+      await window.loadURL(pageUrl());
+      return;
+    } catch (error) {
+      log(`[window] attempt ${attempt}: ${String(error)}`);
+    }
+  }
+}
+
+/** The page may use the microphone, and nothing else. */
+function limitPermissions(): void {
+  session.defaultSession.setPermissionRequestHandler((contents, permission, allow, details) => {
+    const audioOnly =
+      permission === "media" &&
+      "mediaTypes" in details &&
+      details.mediaTypes?.every((type) => type === "audio") === true;
+    allow(
+      isOurPage(contents.getURL()) && (audioOnly || permission === "clipboard-sanitized-write"),
+    );
+  });
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) => {
+    if (!isOurPage(origin)) return false;
+    if (permission === "media") return details.mediaType === "audio";
+    return permission === "clipboard-sanitized-write";
+  });
+}
+
+function openInBrowser(url: string): void {
+  if (URL.canParse(url) && ["https:", "http:", "mailto:"].includes(new URL(url).protocol)) {
+    void shell.openExternal(url);
+  }
+}
+
+function createWindow(log: (line: string) => void): void {
+  window = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 720,
+    minHeight: 480,
+    show: !HIDDEN,
+    title: app.getName(),
+    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+    trafficLightPosition: { x: 16, y: 17 },
+    // Shown at once, in the page's color. Waiting for "ready-to-show" would hide
+    // the window for good if the first drawing never finished.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#17181a" : "#fbfbfc",
+    webPreferences: {
+      preload: join(import.meta.dirname, "../preload/index.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      // macOS brings its own. Elsewhere, Chromium would download word lists.
+      spellcheck: process.platform === "darwin",
+      // Keep recording and streaming at full speed behind other windows.
+      backgroundThrottling: false,
+      // Without this, a hidden window sometimes stops drawing.
+      offscreen: HIDDEN,
+    },
+  });
+  window.on("closed", () => {
+    window = null;
+  });
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openInBrowser(url);
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event) => {
+    if (isOurPage(event.url)) return;
+    event.preventDefault();
+    openInBrowser(event.url);
+  });
+  void loadPage(window, log);
+}
+
+function send(channel: string, value: unknown): void {
+  if (window && !window.isDestroyed()) window.webContents.send(channel, value);
+}
+
+function text(value: unknown, limit = 200): string {
+  if (typeof value !== "string" || value.length > limit) throw new Error("Invalid text.");
+  return value;
+}
+
+function list(value: unknown, limit = 10_000): unknown[] {
+  if (!Array.isArray(value) || value.length > limit) throw new Error("Invalid list.");
+  return value;
+}
+
+const KINDS: NodeKind[] = ["idea", "question", "todo", "source"];
+
+function nodeChanges(value: unknown): NodeChanges {
+  const { kind, title, notes, done, due } = (value ?? {}) as Unvalidated<NodeChanges>;
+  const changes: NodeChanges = {};
+  if (kind !== undefined) {
+    if (!KINDS.includes(kind as NodeKind)) throw new Error("Invalid kind.");
+    changes.kind = kind as NodeKind;
+  }
+  if (title !== undefined) {
+    changes.title = text(title).trim();
+    if (!changes.title) throw new Error("An idea needs a name.");
+  }
+  if (notes !== undefined) {
+    changes.notes = list(notes, 500).flatMap((note) => {
+      const { id, text: words } = (note ?? {}) as Record<string, unknown>;
+      const written = text(words, 5000).trim();
+      return written ? [{ ...(id !== undefined && { id: text(id) }), text: written }] : [];
+    });
+  }
+  if (done !== undefined) changes.done = done === true;
+  if (due !== undefined) {
+    if (due !== null && !/^\d{4}-\d\d-\d\d$/.test(text(due))) throw new Error("Invalid date.");
+    changes.due = due as string | null;
+  }
+  return changes;
+}
+
+function places(value: unknown): Record<string, [number, number, number]> {
+  const found = Object.entries((value ?? {}) as Record<string, unknown>);
+  for (const [, place] of found) {
+    if (list(place, 3).length !== 3 || !list(place).every(Number.isFinite)) {
+      throw new Error("Invalid place.");
+    }
+  }
+  return Object.fromEntries(found) as Record<string, [number, number, number]>;
+}
+
+function exportOptions(value: unknown): ExportOptions {
+  const { format, originals, nodeIds } = (value ?? {}) as Unvalidated<ExportOptions>;
+  return {
+    format: format === "json" ? "json" : "markdown",
+    originals: originals === true,
+    nodeIds: nodeIds === null ? null : list(nodeIds).map((id) => text(id)),
+  };
+}
+
+/** What the window sends is checked here, so its types are not assumed. */
+type Unchecked<Args extends unknown[]> = { [Index in keyof Args]: unknown };
+
+type Unvalidated<T> = { [Key in keyof T]: unknown };
+
+type Handlers = {
+  [Name in Request]: (
+    ...args: Unchecked<Parameters<BrainApi[Name]>>
+  ) => Awaited<ReturnType<BrainApi[Name]>> | ReturnType<BrainApi[Name]>;
+};
+
+function main(): void {
+  const log = createLog();
+  const dataFolder = app.getPath("userData");
+  mkdirSync(dataFolder, { recursive: true });
+  const store = new BrainStore(join(dataFolder, "ideas.db"));
+
+  const settings = new SettingsFile(join(dataFolder, "settings.json"), log);
+  // Also decides the look of menus.
+  nativeTheme.themeSource = settings.current.mode;
+
+  const status = (): AppStatus => ({
+    setup,
+    chat: chat.state,
+    speech: speech.state,
+    meaning: meaning.state,
+  });
+  const statusChanged = () => send(EVENTS.status, status());
+  const chat = new ChatModel(statusChanged, log);
+  const speech = new SpeechModel(statusChanged, log);
+  const meaning = new MeaningModel(() => {
+    statusChanged();
+    if (meaning.state.state === "ready") void brain.catchUp();
+  }, log);
+  const graphChanged = (spaceId: SpaceId) => send(EVENTS.graph, spaceId);
+  const spacesChanged = () => send(EVENTS.spaces, store.listSpaces());
+  const brain = new Brain(
+    store,
+    {
+      chat: (signal) => chat.server(signal),
+      meaning: (texts, as) => meaning.read(texts, as),
+      meaningReady: () => meaning.state.state === "ready",
+    },
+    { onEntry: (entry) => send(EVENTS.entry, entry), onGraph: graphChanged, log },
+  );
+
+  let preparing = false;
+  const startModels = async () => {
+    if (preparing) return;
+    preparing = true;
+    const setSetup = (state: SetupState) => {
+      setup = state;
+      statusChanged();
+    };
+    try {
+      setSetup({ state: "checking" });
+      const python = await prepare(setupPaths(), setSetup, log);
+      setSetup({ state: "done" });
+      // One after the other, so that their loading peaks do not add up.
+      speech.start(python);
+      await speech.ready().catch(() => {});
+      meaning.start(python);
+      await meaning.ready().catch(() => {});
+      chat.start(python);
+    } catch (error) {
+      log(`[setup] ${String(error)}`);
+      setSetup({ state: "error", message: (error as Error).message });
+    } finally {
+      preparing = false;
+    }
+  };
+
+  /** Null stands for the overall graph. */
+  const space = (id: unknown): SpaceId => {
+    if (id === null) return null;
+    if (!store.getSpace(text(id))) throw new Error("That space no longer exists.");
+    return id as string;
+  };
+  const spaceName = (id: SpaceId) => (id === null ? "Overall" : store.getSpace(id)!.name);
+  const preview = (spaceId: unknown, options: unknown) => {
+    const id = space(spaceId);
+    return exportGraph(
+      spaceName(id),
+      store.getGraph(id),
+      (nodeId) => store.getPassages(nodeId),
+      exportOptions(options),
+    );
+  };
+  const handlers: Handlers = {
+    getSettings: () => settings.current,
+    changeSettings: (changes) => {
+      nativeTheme.themeSource = settings.change(changes).mode;
+    },
+    getStatus: status,
+    retrySetup: startModels,
+
+    listSpaces: () => store.listSpaces(),
+    createSpace: (name) => {
+      const created = store.createSpace(text(name, 100).trim() || "New space");
+      spacesChanged();
+      return created;
+    },
+    renameSpace: (id, name) => {
+      const wanted = text(name, 100).trim();
+      if (!wanted) return;
+      store.renameSpace(text(id), wanted);
+      spacesChanged();
+    },
+    deleteSpace: (id) => {
+      store.deleteSpace(text(id));
+      spacesChanged();
+      graphChanged(null);
+    },
+
+    getGraph: (spaceId) => store.getGraph(space(spaceId)),
+    updateNode: (id, changes) => brain.updateNode(text(id), nodeChanges(changes)),
+    deleteNode: (id) => {
+      const node = store.getNode(text(id));
+      if (!node) return;
+      store.deleteNode(node.id);
+      graphChanged(node.spaceId);
+    },
+    addEdge: (a, b, reason) => {
+      const node = store.getNode(text(a));
+      if (!node || !store.addEdge(node.id, text(b), text(reason).trim())) {
+        throw new Error("These two can’t be linked.");
+      }
+      graphChanged(node.spaceId);
+    },
+    deleteEdge: (id) => {
+      const spaceId = store.deleteEdge(text(id));
+      if (spaceId !== undefined) graphChanged(spaceId);
+    },
+    moveNodes: (ids, spaceId) => {
+      const to = space(spaceId);
+      const left = store.moveNodes(
+        list(ids).map((id) => text(id)),
+        to,
+      );
+      for (const changed of new Set([...left, to])) graphChanged(changed);
+    },
+    savePlaces: (found) => store.savePlaces(places(found)),
+    getPassages: (nodeId) => store.getPassages(text(nodeId)),
+
+    listEntries: (spaceId) => store.listEntries(space(spaceId)),
+    addDump: (spaceId, words) =>
+      // The limit itself is explained by the brain, in words.
+      brain.addDump(space(spaceId), text(words, MAX_DUMP_LENGTH * 100)),
+    addFile: async (spaceId, name, bytes) => {
+      const fileName = text(name, 300);
+      if (!(bytes instanceof Uint8Array)) throw new Error("Invalid file.");
+      if (bytes.length > MAX_FILE_BYTES) throw new Error(`“${fileName}” is larger than 20 MB.`);
+      const content = await readFileInBackground(fileName, bytes);
+      // Checked after reading, because the space may be gone by then.
+      return brain.addDump(space(spaceId), content, fileName);
+    },
+    ask: (spaceId, question) => brain.ask(space(spaceId), text(question, 5000)),
+    stopEntry: (id) => brain.stop(text(id)),
+    retryEntry: (id) => brain.retry(text(id)),
+    undoDump: (id) => brain.undo(text(id)),
+
+    search: (words, where) => {
+      const { spaceId } = (where ?? {}) as Record<string, unknown>;
+      return brain.search(text(words, 500), where === null ? null : { spaceId: space(spaceId) });
+    },
+
+    previewExport: preview,
+    saveExport: async (spaceId, options) => {
+      const { text: content, fileName } = preview(spaceId, options);
+      const { filePath } = await dialog.showSaveDialog(window!, {
+        defaultPath: join(app.getPath("documents"), fileName.replaceAll(/[/:]/g, "-")),
+      });
+      if (!filePath) return false;
+      await writeFile(filePath, content);
+      return true;
+    },
+
+    askForMicrophone: () =>
+      process.platform === "darwin" ? systemPreferences.askForMediaAccess("microphone") : true,
+    openMicrophoneSettings: () =>
+      shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+      ),
+    transcribe: (samples) => {
+      const limit = (MAX_RECORDING_SECONDS + 5) * SAMPLE_RATE;
+      if (!(samples instanceof Float32Array) || samples.length > limit) {
+        throw new Error("Invalid recording.");
+      }
+      return speech.transcribe(samples);
+    },
+  };
+  for (const [name, handler] of Object.entries(handlers)) {
+    ipcMain.handle(name, (event, ...args: unknown[]) => {
+      if (!isOurPage(event.senderFrame?.url ?? "")) throw new Error("Not allowed.");
+      return (handler as (...values: unknown[]) => unknown)(...args);
+    });
+  }
+
+  servePage();
+  limitPermissions();
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        role: "appMenu",
+        submenu: [
+          { role: "about" },
+          { type: "separator" },
+          { label: "Settings…", click: () => send(EVENTS.openSettings, null) },
+          { type: "separator" },
+          { role: "services" },
+          { type: "separator" },
+          { role: "hide" },
+          { role: "hideOthers" },
+          { role: "unhide" },
+          { type: "separator" },
+          { role: "quit" },
+        ],
+      },
+      { role: "editMenu" },
+      {
+        label: "View",
+        submenu: [
+          ...(app.isPackaged ? [] : ([{ role: "reload" }, { role: "toggleDevTools" }] as const)),
+          { role: "resetZoom" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { role: "togglefullscreen" },
+        ],
+      },
+      { role: "windowMenu" },
+    ]),
+  );
+  createWindow(log);
+  brain.start();
+  void startModels();
+
+  app.on("activate", () => {
+    if (!window) createWindow(log);
+  });
+  app.on("second-instance", () => {
+    window?.restore();
+    window?.focus();
+  });
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+  app.on("will-quit", () => {
+    brain.close();
+    chat.stop();
+    speech.stop();
+    meaning.stop();
+    store.close();
+  });
+}
+
+void app.whenReady().then(main);

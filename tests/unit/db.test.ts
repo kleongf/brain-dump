@@ -1,0 +1,180 @@
+import { mkdtempSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, test } from "vitest";
+import { BrainStore, type PlannedIdea } from "../../src/main/db";
+import type { SpaceId } from "../../src/shared/types";
+
+let store: BrainStore;
+beforeEach(() => {
+  store = new BrainStore(":memory:");
+});
+
+const plan = (title: string, more: Partial<PlannedIdea> = {}): PlannedIdea => ({
+  key: title,
+  kind: "idea",
+  title,
+  notes: [],
+  due: null,
+  passages: [{ start: 0, end: 4 }],
+  vector: null,
+  sameAs: null,
+  links: [],
+  ...more,
+});
+
+function dump(ideas: PlannedIdea[], spaceId: SpaceId = null, text = "Some words.") {
+  const entry = store.addEntry("dump", spaceId, text);
+  const result = store.applyDump(entry.id, ideas);
+  store.saveEntry({ ...entry, status: "done", result });
+  return { id: entry.id, result };
+}
+
+const titles = (spaceId: SpaceId = null) => store.getGraph(spaceId).nodes.map((n) => n.title);
+const idOf = (title: string, spaceId: SpaceId = null) =>
+  store.getGraph(spaceId).nodes.find((node) => node.title === title)!.id;
+
+describe("dumps", () => {
+  test("ideas of one dump can link to each other", () => {
+    const { result } = dump([
+      plan("tomatoes", { notes: ["six hours of sun"] }),
+      plan("soup", { links: [{ to: "tomatoes", reason: "goes into it" }] }),
+    ]);
+    expect(result).toEqual({ added: 2, grown: 0, links: 1 });
+    const { nodes, edges } = store.getGraph(null);
+    expect(nodes[0]).toMatchObject({ mentions: 1, edited: false, place: null });
+    expect(edges).toMatchObject([{ reason: "goes into it", by: "model" }]);
+    expect(store.getPassages(nodes[0]!.id)).toMatchObject([{ start: 0, end: 4, text: "Some" }]);
+  });
+
+  test("the same idea grows, and undo takes back only what that dump brought", () => {
+    dump([plan("tomatoes", { notes: ["small ones"] })]);
+    const id = idOf("tomatoes");
+    const again = dump([
+      plan("tomatoes again", { sameAs: id, notes: ["Small ones", "a big pot"] }),
+      plan("soup", { links: [{ to: "tomatoes again", reason: "goes into it" }] }),
+    ]);
+    expect(again.result).toEqual({ added: 1, grown: 1, links: 1 });
+    expect(store.getNode(id)).toMatchObject({
+      title: "tomatoes",
+      mentions: 2,
+      notes: [{ text: "small ones" }, { text: "a big pot" }],
+    });
+
+    expect(store.undoDump(again.id)).toBe(0);
+    expect(titles()).toEqual(["tomatoes"]);
+    expect(store.getNode(id)).toMatchObject({ mentions: 1, notes: [{ text: "small ones" }] });
+    expect(store.getGraph(null).edges).toEqual([]);
+    expect(store.searchWords(["pot"])).toEqual([]);
+    expect(store.getEntry(again.id)).toMatchObject({ status: "undone", result: null });
+  });
+
+  test("undo leaves ideas that the user edited, or that came up again", () => {
+    const first = dump([plan("edited"), plan("repeated"), plan("neither")]);
+    store.updateNode(idOf("edited"), { title: "my own words" });
+    dump([plan("again", { sameAs: idOf("repeated") })]);
+    expect(store.undoDump(first.id)).toBe(2);
+    expect(titles()).toEqual(["my own words", "repeated"]);
+  });
+
+  test("the model neither changes an edited idea nor redraws a deleted link", () => {
+    dump([plan("one"), plan("two", { links: [{ to: "one", reason: "alike" }] })]);
+    const [one, two] = [idOf("one"), idOf("two")];
+    store.updateNode(one, { notes: [{ text: "mine" }] });
+    store.deleteEdge(store.getGraph(null).edges[0]!.id);
+    const { result } = dump([
+      plan("one more", { sameAs: one }),
+      plan("bridge", { sameAs: two, links: [{ to: one, reason: "alike" }] }),
+    ]);
+    expect(result).toEqual({ added: 1, grown: 1, links: 0 });
+    expect(store.getNode(one)!.notes).toMatchObject([{ text: "mine" }]);
+    // The user can still draw it.
+    expect(store.addEdge(one, two, "I say so")).toBe(true);
+  });
+
+  test("a plan that no longer fits leaves out what is gone", () => {
+    dump([plan("old")]);
+    const old = idOf("old");
+    store.deleteNode(old);
+    const links = [{ to: old, reason: "alike" }];
+    expect(dump([plan("new", { sameAs: old, links })]).result).toEqual({
+      added: 1,
+      grown: 0,
+      links: 0,
+    });
+  });
+});
+
+describe("spaces", () => {
+  test("deleting one moves what is in it to the overall graph", () => {
+    const space = store.createSpace("Garden");
+    dump([plan("tomatoes")], space.id);
+    expect(titles()).toEqual([]);
+    store.deleteSpace(space.id);
+    expect(titles()).toEqual(["tomatoes"]);
+    expect(store.listEntries(null)).toHaveLength(1);
+  });
+
+  test("ideas that move together keep their links, and lose the others", () => {
+    const space = store.createSpace("Garden");
+    const link = (to: string) => [{ to, reason: "alike" }];
+    dump([plan("a"), plan("b", { links: link("a") }), plan("c", { links: link("b") })]);
+    const left = store.moveNodes([idOf("a"), idOf("b")], space.id);
+    expect(left).toEqual(new Set([null]));
+    expect(titles(space.id)).toEqual(["a", "b"]);
+    expect(store.getGraph(space.id).edges).toHaveLength(1);
+    expect(store.getGraph(null)).toMatchObject({ nodes: [{ title: "c" }], edges: [] });
+    expect(store.addEdge(idOf("a", space.id), idOf("c"), "")).toBe(false);
+  });
+});
+
+describe("finding", () => {
+  test("words are found by their stem and their start, in one space or in all", () => {
+    const space = store.createSpace("Garden");
+    dump([plan("Grow tomatoes", { notes: ["on the balcony"] })], space.id);
+    dump([plan("Tomato soup")]);
+    expect(store.searchWords(["tomato"])).toHaveLength(2);
+    expect(store.searchWords(["tomato"], null)).toEqual([idOf("Tomato soup")]);
+    expect(store.searchWords(["balc"], space.id)).toHaveLength(1);
+    expect(store.searchWords(['"', "NEAR("])).toEqual([]);
+  });
+
+  test("vectors survive being saved, and go when an idea is rewritten", () => {
+    dump([plan("one", { vector: Float32Array.of(0.6, 0.8) }), plan("two")]);
+    const vector = store.getVectors(null)[0]!.vector;
+    expect([...vector]).toEqual([...Float32Array.of(0.6, 0.8)]);
+    expect(store.withoutVector(9).map(({ title }) => title)).toEqual(["two"]);
+    store.updateNode(idOf("one"), { title: "other" });
+    expect(store.withoutVector(9)).toHaveLength(2);
+  });
+
+  test("where ideas lie is remembered", () => {
+    dump([plan("one")]);
+    store.savePlaces({ [idOf("one")]: [1, -2.5, 3], gone: [0, 0, 0] });
+    expect(store.getNode(idOf("one"))!.place).toEqual([1, -2.5, 3]);
+  });
+});
+
+test("after a crash, dumps wait again and questions do not", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "ideas-")), "ideas.db");
+  const before = new BrainStore(path);
+  const working = before.addEntry("dump", null, "one");
+  before.saveEntry({ ...working, status: "working" });
+  const question = before.addEntry("question", null, "two?");
+  before.close();
+  const after = new BrainStore(path);
+  expect(after.nextEntry("dump")?.id).toBe(working.id);
+  expect(after.getEntry(question.id)?.status).toBe("stopped");
+  after.close();
+});
+
+test("ideas from a newer version of the app are left alone", () => {
+  const folder = mkdtempSync(join(tmpdir(), "ideas-"));
+  const path = join(folder, "ideas.db");
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA user_version = 99");
+  db.close();
+  expect(() => new BrainStore(path)).toThrow("newer version");
+  expect(readdirSync(folder)).toContain("ideas.db");
+});

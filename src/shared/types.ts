@@ -1,0 +1,211 @@
+import type { Settings } from "./settings";
+
+export type NodeKind = "idea" | "question" | "todo" | "source";
+
+/** Where an idea lives. Null stands for the overall graph. */
+export type SpaceId = string | null;
+
+export interface Space {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+export type EntryKind = "dump" | "question";
+
+/** Undone only applies to a dump whose ideas were taken out again. */
+export type EntryStatus = "waiting" | "working" | "done" | "stopped" | "error" | "undone";
+
+/** Something put into a space: a brain dump, or a question about its ideas. */
+export interface Entry {
+  id: string;
+  spaceId: SpaceId;
+  kind: EntryKind;
+  /** Word for word. It is never changed. */
+  text: string;
+  /** Of the file or page it came from, or null if it was typed or spoken. */
+  source: string | null;
+  status: EntryStatus;
+  /** For a dump that is done. */
+  result: DumpResult | null;
+  /** For a question. It can name ideas as [1], by their place in `found`. */
+  answer: string;
+  /** For a question, the ideas that were found, best first. */
+  found: string[];
+  error: string | null;
+  createdAt: number;
+}
+
+/** A bullet point inside a node. */
+export interface Note {
+  id: string;
+  text: string;
+}
+
+/** The part of a dump that an idea came from. */
+export interface Passage {
+  entryId: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** One idea in a graph. */
+export interface GraphNode {
+  id: string;
+  spaceId: SpaceId;
+  kind: NodeKind;
+  title: string;
+  notes: Note[];
+  /** Only for a todo. */
+  done: boolean;
+  /** Only for a todo, in local time, such as "2026-12-31". */
+  due: string | null;
+  /** In how many dumps it came up. */
+  mentions: number;
+  /** The user has changed it, so the model leaves it alone. */
+  edited: boolean;
+  /** Where it was last seen in the 3D view, or null if it is new. */
+  place: [number, number, number] | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Why two ideas belong together. It has no direction, so `a` sorts before `b`. */
+export interface GraphEdge {
+  id: string;
+  a: string;
+  b: string;
+  reason: string;
+  by: "model" | "user";
+}
+
+export interface Graph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+/** What a dump did to the graph. */
+export interface DumpResult {
+  added: number;
+  /** Ideas that were there already and came up again. */
+  grown: number;
+  links: number;
+}
+
+export type ModelState =
+  { state: "starting" } | { state: "ready" } | { state: "error"; message: string };
+
+export type SetupState =
+  | { state: "checking" }
+  | { state: "installing" }
+  | { state: "downloading"; done: number; total: number }
+  | { state: "done" }
+  | { state: "error"; message: string };
+
+/** A dump longer than this would keep the model busy for many minutes. */
+export const MAX_DUMP_LENGTH = 100_000;
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+export const SAMPLE_RATE = 16_000;
+export const MAX_RECORDING_SECONDS = 120;
+
+export interface AppStatus {
+  setup: SetupState;
+  /** Splits dumps into ideas, links them, and answers questions. */
+  chat: ModelState;
+  speech: ModelState;
+  /** Finds ideas by meaning. */
+  meaning: ModelState;
+}
+
+/** What the user can change about an idea. Anything left out stays as it is. */
+export interface NodeChanges {
+  kind?: NodeKind;
+  title?: string;
+  /** All of them, in order. Those without an ID are new. */
+  notes?: { id?: string; text: string }[];
+  done?: boolean;
+  due?: string | null;
+}
+
+export interface SearchResult {
+  node: GraphNode;
+  /** Null for the overall graph. */
+  spaceName: string | null;
+}
+
+export interface ExportOptions {
+  format: "markdown" | "json";
+  /** Also the passages from the dumps, word for word. */
+  originals: boolean;
+  /** Only these ideas, or null for the whole graph. */
+  nodeIds: string[] | null;
+}
+
+export interface ExportPreview {
+  text: string;
+  /** About how many tokens it takes in another model. */
+  tokens: number;
+  fileName: string;
+}
+
+/** Everything the window can ask the main process to do. */
+export interface BrainApi {
+  getSettings(): Promise<Settings>;
+  changeSettings(changes: Partial<Settings>): Promise<void>;
+  /** Settings was chosen in the menu bar. */
+  onOpenSettings(listener: () => void): () => void;
+
+  getStatus(): Promise<AppStatus>;
+  onStatus(listener: (status: AppStatus) => void): () => void;
+  retrySetup(): Promise<void>;
+
+  /** Oldest first. */
+  listSpaces(): Promise<Space[]>;
+  onSpaces(listener: (spaces: Space[]) => void): () => void;
+  createSpace(name: string): Promise<Space>;
+  renameSpace(id: string, name: string): Promise<void>;
+  /** Its ideas and dumps go to the overall graph. */
+  deleteSpace(id: string): Promise<void>;
+
+  getGraph(spaceId: SpaceId): Promise<Graph>;
+  /** Something in the graph of this space has changed. */
+  onGraph(listener: (spaceId: SpaceId) => void): () => void;
+  updateNode(id: string, changes: NodeChanges): Promise<void>;
+  deleteNode(id: string): Promise<void>;
+  addEdge(a: string, b: string, reason: string): Promise<void>;
+  /** The model will not draw it again. */
+  deleteEdge(id: string): Promise<void>;
+  /** Links to ideas that stay behind are dropped. */
+  moveNodes(ids: string[], spaceId: SpaceId): Promise<void>;
+  /** Where ideas came to rest in the 3D view, by ID. */
+  savePlaces(places: Record<string, [number, number, number]>): Promise<void>;
+  getPassages(nodeId: string): Promise<Passage[]>;
+
+  /** What was put into a space, oldest first. */
+  listEntries(spaceId: SpaceId): Promise<Entry[]>;
+  onEntry(listener: (entry: Entry) => void): () => void;
+  addDump(spaceId: SpaceId, text: string): Promise<Entry>;
+  /** Reads the text out of a file, and adds it like a dump. */
+  addFile(spaceId: SpaceId, name: string, bytes: Uint8Array): Promise<Entry>;
+  ask(spaceId: SpaceId, question: string): Promise<Entry>;
+  stopEntry(id: string): Promise<void>;
+  /** Do a dump or question again that failed, was stopped, or was undone. */
+  retryEntry(id: string): Promise<void>;
+  /** Take the ideas of a dump out again. Returns how many stay, because the
+   * user edited them or they came up in other dumps too. */
+  undoDump(id: string): Promise<number>;
+
+  /** Best first. With no space, looks everywhere. */
+  search(text: string, where: { spaceId: SpaceId } | null): Promise<SearchResult[]>;
+
+  previewExport(spaceId: SpaceId, options: ExportOptions): Promise<ExportPreview>;
+  /** Lets the user pick where to save it. False if they changed their mind. */
+  saveExport(spaceId: SpaceId, options: ExportOptions): Promise<boolean>;
+
+  askForMicrophone(): Promise<boolean>;
+  openMicrophoneSettings(): Promise<void>;
+  /** 16 kHz mono samples in, text out. */
+  transcribe(samples: Float32Array): Promise<string>;
+}

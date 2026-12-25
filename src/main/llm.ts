@@ -1,0 +1,90 @@
+export const MODEL_STOPPED =
+  "The model stopped before it finished. It is restarting, so try again.";
+
+export interface PromptMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface ChatServer {
+  port: number;
+  token: string;
+}
+
+export interface WriteOptions {
+  sampling: { temperature: number; top_p: number; top_k: number };
+  maxTokens: number;
+  signal: AbortSignal;
+  onText?: (soFar: string) => void;
+}
+
+export interface Written {
+  text: string;
+  /** It was cut off at the length limit. */
+  cutOff: boolean;
+}
+
+/**
+ * A rough count that errs on the high side. English averages about four
+ * characters per token. Every digit is a token of its own.
+ */
+export function estimateTokens(text: string): number {
+  const digits = text.match(/\d/g)?.length ?? 0;
+  return Math.ceil((text.length - digits) / 3) + digits + 8;
+}
+
+/** Marks that the model would take for the real thing are changed. */
+export function harmless(text: string): string {
+  return text.replace(/<\|/g, "< |").replace(/<(\/?)(think|tool_call)>/gi, "< $1$2>");
+}
+
+async function* readLines(body: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop()!;
+    for (const line of lines) if (line.trim()) yield line.trim();
+  }
+}
+
+interface StreamChunk {
+  choices?: { finish_reason?: string | null; delta?: { content?: string } }[];
+}
+
+/** Have the model write something. Thinking stays off, because it takes too long here. */
+export async function write(
+  server: ChatServer,
+  messages: PromptMessage[],
+  { sampling, maxTokens, signal, onText }: WriteOptions,
+): Promise<Written> {
+  const response = await fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messages,
+      stream: true,
+      ...sampling,
+      max_tokens: maxTokens,
+      chat_template_kwargs: { enable_thinking: false },
+    }),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(`The model answered with an error (${response.status}).`);
+  }
+  let text = "";
+  let cutOff = false;
+  for await (const line of readLines(response.body)) {
+    if (!line.startsWith("data: ")) continue;
+    const event = line.slice("data: ".length);
+    if (event === "[DONE]") return { text: text.trim(), cutOff };
+    const choice = (JSON.parse(event) as StreamChunk).choices?.[0];
+    if (choice?.finish_reason === "length") cutOff = true;
+    if (!choice?.delta?.content) continue;
+    text += choice.delta.content;
+    onText?.(text.trimStart());
+  }
+  throw new Error(MODEL_STOPPED);
+}

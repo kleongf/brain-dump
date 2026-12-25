@@ -1,0 +1,192 @@
+import type {
+  AppStatus,
+  BrainApi,
+  Entry,
+  EntryKind,
+  Graph,
+  GraphNode,
+  Space,
+  SpaceId,
+} from "@shared/types";
+import { create } from "zustand";
+import { showError } from "./errors";
+
+declare global {
+  interface Window {
+    brain: BrainApi;
+  }
+}
+
+const api = window.brain;
+const LAST_SPACE = "space";
+const SIDEBAR = "sidebar";
+
+export type View = "graph" | "list";
+
+interface State {
+  status: AppStatus;
+  spaces: Space[];
+  /** The open space, or null for the overall graph. */
+  spaceId: SpaceId;
+  graph: Graph;
+  /** What was put into the open space, oldest first. */
+  entries: Entry[];
+  /** What the text box does. */
+  mode: EntryKind;
+  /** What was typed but not sent, by space. Under "" for the overall graph. */
+  drafts: Record<string, string>;
+  view: View;
+  /** The idea whose panel is open. */
+  nodeId: string | null;
+  /** Ideas that a question found, best first. The graph lights them up. */
+  lit: string[];
+  sidebarOpen: boolean;
+  searchOpen: boolean;
+  exportOpen: boolean;
+  /** Settings cover everything beside the sidebar, which comes back afterwards. */
+  settingsOpen: boolean;
+}
+
+export const useStore = create<State>(() => ({
+  status: {
+    setup: { state: "checking" },
+    chat: { state: "starting" },
+    speech: { state: "starting" },
+    meaning: { state: "starting" },
+  },
+  spaces: [],
+  spaceId: null,
+  graph: { nodes: [], edges: [] },
+  entries: [],
+  mode: "dump",
+  drafts: {},
+  view: "graph",
+  nodeId: null,
+  lit: [],
+  sidebarOpen: localStorage.getItem(SIDEBAR) !== "closed",
+  searchOpen: false,
+  exportOpen: false,
+  settingsOpen: false,
+}));
+
+const { getState: get, setState: set } = useStore;
+
+/** Has to finish before the first drawing. */
+export async function connect(): Promise<void> {
+  api.onStatus((status) => set({ status }));
+  api.onSpaces((spaces) => {
+    set({ spaces });
+    const { spaceId } = get();
+    if (spaceId && !spaces.some(({ id }) => id === spaceId)) openSpace(null).catch(showError);
+  });
+  api.onGraph((spaceId) => {
+    if (spaceId === get().spaceId) loadGraph(spaceId).catch(showError);
+  });
+  api.onEntry(entryChanged);
+  api.onOpenSettings(() => setSettingsOpen(true));
+  const [status, spaces] = await Promise.all([api.getStatus(), api.listSpaces()]);
+  set({ status, spaces });
+  const last = localStorage.getItem(LAST_SPACE);
+  await openSpace(spaces.some(({ id }) => id === last) ? last : null);
+}
+
+// ── spaces ────────────────────────────────────────────
+
+export async function openSpace(spaceId: SpaceId): Promise<void> {
+  const [graph, entries] = await Promise.all([api.getGraph(spaceId), api.listEntries(spaceId)]);
+  localStorage.setItem(LAST_SPACE, spaceId ?? "");
+  const nodeId = null;
+  set({ spaceId, graph, entries, nodeId, lit: [], settingsOpen: false, exportOpen: false });
+}
+
+export async function createSpace(name = "New space"): Promise<Space> {
+  const space = await api.createSpace(name);
+  await openSpace(space.id);
+  return space;
+}
+
+export const useSpace = (): Space | null =>
+  useStore(({ spaces, spaceId }) => spaces.find(({ id }) => id === spaceId) ?? null);
+
+// ── the graph ─────────────────────────────────────────
+
+async function loadGraph(spaceId: SpaceId): Promise<void> {
+  const graph = await api.getGraph(spaceId);
+  if (get().spaceId !== spaceId) return;
+  const has = (id: string) => graph.nodes.some((node) => node.id === id);
+  set(({ nodeId, lit }) => ({
+    graph,
+    nodeId: nodeId && has(nodeId) ? nodeId : null,
+    lit: lit.filter(has),
+  }));
+}
+
+export function openNode(nodeId: string | null): void {
+  set({ nodeId });
+}
+
+/** Go to an idea that may be in another space. */
+export async function goToNode({ id, spaceId }: GraphNode): Promise<void> {
+  if (spaceId !== get().spaceId) await openSpace(spaceId);
+  set({ nodeId: id, settingsOpen: false });
+}
+
+export function lightUp(lit: string[]): void {
+  set({ lit });
+}
+
+export function setView(view: View): void {
+  set({ view, settingsOpen: false });
+}
+
+// ── dumps and questions ───────────────────────────────
+
+function entryChanged(entry: Entry): void {
+  const { entries, spaceId } = get();
+  const index = entries.findIndex(({ id }) => id === entry.id);
+  if (entry.spaceId !== spaceId) {
+    if (index >= 0) set({ entries: entries.toSpliced(index, 1) });
+    return;
+  }
+  const before = entries[index];
+  set({ entries: before ? entries.with(index, entry) : [...entries, entry] });
+  if (entry.found.length && before?.found.length !== entry.found.length) lightUp(entry.found);
+}
+
+export function setMode(mode: EntryKind): void {
+  set({ mode });
+}
+
+/** Does with a text what the switch under the text box says. */
+export async function send(text: string): Promise<void> {
+  const { mode, spaceId } = get();
+  await (mode === "dump" ? api.addDump(spaceId, text) : api.ask(spaceId, text));
+}
+
+export async function addFiles(files: File[]): Promise<void> {
+  const { spaceId } = get();
+  for (const file of files) {
+    try {
+      await api.addFile(spaceId, file.name, new Uint8Array(await file.arrayBuffer()));
+    } catch (error) {
+      showError(error);
+    }
+  }
+}
+
+export const getDraft = (spaceId: SpaceId): string => get().drafts[spaceId ?? ""] ?? "";
+
+export function saveDraft(spaceId: SpaceId, text: string): void {
+  set(({ drafts }) => ({ drafts: { ...drafts, [spaceId ?? ""]: text } }));
+}
+
+// ── what is open ──────────────────────────────────────
+
+export function setSidebarOpen(sidebarOpen: boolean): void {
+  localStorage.setItem(SIDEBAR, sidebarOpen ? "open" : "closed");
+  set({ sidebarOpen });
+}
+
+export const setSearchOpen = (searchOpen: boolean): void => set({ searchOpen });
+export const setExportOpen = (exportOpen: boolean): void => set({ exportOpen });
+export const setSettingsOpen = (settingsOpen: boolean): void => set({ settingsOpen });

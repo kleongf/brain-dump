@@ -1,0 +1,53 @@
+# Brain Dump
+
+An Electron app for one person's Mac. You talk, type, or add files. A local model turns that into a graph of linked ideas, which you explore in 3D. Nothing leaves the Mac. Based on [local-voice-assistant](https://github.com/kleongf/local-voice-assistant), whose conventions apply here too.
+
+## How it fits together
+
+- `src/shared/types.ts` is the contract. `BrainApi` lists everything the window can ask for. `channels.ts` has the same names. Change both together, and say so in the commit, because everything else depends on them.
+- `src/main/brain.ts` runs the show. A dump goes through `graph/sentences.ts` (number the sentences), `graph/split.ts` (the model groups them into ideas), `graph/find.ts` (which earlier ideas could matter), `graph/link.ts` (the model picks links), and `db.ts` `applyDump` (all of it saved at once, or nothing).
+- The app checks what the model says. An idea has to name the sentences it came from. A link can only go to an idea on the list. A date has to be in the person's own words.
+- `src/main/db.ts` remembers which dump everything came from, so a dump can be undone. The model never changes an idea that the user edited, and never redraws a link that they deleted.
+- Models run as Python processes (`python/`), which speak JSON lines. `src/main/models.ts` keeps them alive.
+- The window keeps its state in `src/renderer/src/store.ts`. The main process is the only one that writes data. The window asks, and then hears about the change through an event.
+
+## Who works on what
+
+Folders are split so that several sessions can work at the same time. Stay in yours. If you need a change in a shared file (`src/shared`, `store.ts`, `App.tsx`, `styles.css`, `tests/app/app.ts`), keep it small and additive.
+
+| Folder | What |
+|---|---|
+| `src/renderer/src/graph` | 3D view, idea panel |
+| `src/renderer/src/chat` | Text box, voice, files, history of dumps and answers |
+| `src/renderer/src/spaces` | Sidebar, search, list |
+| `src/renderer/src/export`, `src/main/export.ts` | Export |
+| `src/main/graph`, `src/main/brain.ts`, `python`, `tests/trial` | From dump to graph, and trying it with the real model |
+
+Work on a branch. Rebase on `main` often. Something is ready when `npm run check` passes.
+
+## Checking
+
+Checking is the most important part of this project. A change is not done until a test drives the real app window through it.
+
+- `npm run check` runs all of the below, except the ones that need real models.
+- `npm test`: unit tests.
+- `npm run test:app`: Playwright drives the real app with pretend models (`tests/fakes`). They get the real prompts and answer by simple rules: every sentence becomes an idea, "Also" adds a note to the one before, and ideas that share a longer word are linked. So a test can say exactly what the graph has to look like. Without a screen, use `xvfb-run -a npm run test:app`.
+- `npm run test:python`: the real Python scripts with tiny random models.
+- `npm run test:trial` and `npm run test:real` need an Apple Silicon Mac with the models. Only one of them may run at a time, because the models fill 16 GB.
+
+For Playwright tests:
+
+- Use the `app` fixture in `tests/app/app.ts`. `app.dump(…)`, `app.ask(…)`, `app.node(…)`, `app.links()`, and so on do what a person does.
+- `seed()` in `tests/app/sample.ts` fills the graph with 36 believable ideas, or with as many as you want.
+- An error in the window's console fails the test. A failed test keeps a picture of the window and the app's log.
+- Find things by role and name, as a screen reader does. The graph itself is a canvas, so it needs a list named "Graph" with one button for each idea. It is how the keyboard, screen readers, and tests get to them. `data-lit` marks those that a question found.
+- Every new surface gets a `check(…)` in `window.spec.ts`, which looks for accessibility problems in light and dark, and takes a picture. Look at the pictures.
+- Wait for something to appear, never for a time.
+
+## Style
+
+- TypeScript is strict, and there is no `any`. `npm run format` before committing.
+- Short, plain English in comments and on screen. Comments say why, not what. No jargon on screen: it is an "idea", not a "node", and a "link", not an "edge".
+- Colors come from the tokens in `styles.css`. Each kind of idea has one hue (`--kind-idea` and so on), the same everywhere.
+- The app is quiet when nothing happens: no drawing, no polling.
+- Few dependencies. Ask what it saves before adding one.

@@ -1,0 +1,36 @@
+"""A pretend meaning model. Texts are alike if they share telling words."""
+
+import array
+import base64
+import json
+import math
+import os
+import sys
+import zlib
+
+import common
+from words import telling
+
+SIZE = 256
+
+
+def embed(text: str) -> str:
+    vector = [0.0] * SIZE
+    for word in telling(text):
+        vector[zlib.crc32(word.encode()) % SIZE] = 1.0
+    length = math.hypot(*vector) or 1.0
+    return base64.b64encode(array.array("f", [x / length for x in vector])).decode()
+
+
+def main() -> None:
+    if problem := os.environ.get("FAKE_MEANING_ERROR"):
+        common.send(event="error", message=problem)
+        sys.exit(1)
+    common.send(event="ready")
+    for line in sys.stdin:
+        request = json.loads(line)
+        common.send(event="result", vectors=[embed(text) for text in request["texts"]])
+
+
+if __name__ == "__main__":
+    main()

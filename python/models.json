@@ -1,0 +1,5 @@
+{
+  "chat": { "repo": "mlx-community/Qwen3.5-4B-MLX-4bit", "revision": "32f3e8ecf65426fc3306969496342d504bfa13f3" },
+  "speech": { "repo": "mlx-community/parakeet-tdt-0.6b-v3", "revision": "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15" },
+  "meaning": { "repo": "mlx-community/Qwen3-Embedding-0.6B-8bit", "revision": "407ad2329cd30702720aafe83f74a1ba30fdfbca" }
+}

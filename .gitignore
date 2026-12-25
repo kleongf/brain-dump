@@ -1,0 +1,13 @@
+.DS_Store
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+dist/
+out/
+*.wav
+build/uv
+test-results/
+trial-report.jsonl
+.sample/

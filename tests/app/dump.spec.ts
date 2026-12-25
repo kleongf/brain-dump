@@ -1,0 +1,94 @@
+import { expect, test } from "./app";
+
+test("a dump becomes linked ideas, and undo takes them out again", async ({ app }) => {
+  await app.open();
+  await expect(app.page.getByText("What’s on your mind?")).toBeVisible();
+  await app.dump(
+    "Grow tomatoes on the balcony. Also small ones are best. I need to buy a balcony chair on Monday.",
+  );
+  await expect(app.nodes).toHaveText(["Grow tomatoes on the balcony", "I need to buy a balcony"]);
+  await expect(app.entries.last()).toContainText("2 new ideas, 1 link");
+  expect(await app.links()).toEqual(["Grow tomatoes on the balcony - I need to buy a balcony"]);
+  const [idea, todo] = (await app.graph()).nodes;
+  expect(idea).toMatchObject({ kind: "idea", due: null, mentions: 1 });
+  expect(todo).toMatchObject({ kind: "todo", done: false });
+  expect(new Date(`${todo!.due}T12:00`).getDay()).toBe(1);
+
+  await app.node("Grow tomatoes on the balcony").click();
+  await expect(app.panel.getByRole("list", { name: "Notes" })).toHaveText("small ones are best");
+  await app.panel.getByRole("button", { name: /^I need to buy a balcony/ }).click();
+  await expect(app.panel).toHaveAccessibleName("I need to buy a balcony");
+
+  await app.entries.last().getByRole("button", { name: "Undo" }).click();
+  await expect(app.nodes).toHaveCount(0);
+  await expect(app.panel).toHaveCount(0);
+  await app.entries.last().getByRole("button", { name: "Add again" }).click();
+  await expect(app.nodes).toHaveCount(2);
+});
+
+test("a later dump links to earlier ideas, and the same idea grows", async ({ app }) => {
+  await app.open();
+  await app.dump("Learn to bake sourdough bread.");
+  await app.dump("Learn to bake sourdough bread. Also rye flour. Sell bread at the market.");
+  await expect(app.entries.last()).toContainText("1 new idea, 1 idea grew, 1 link");
+  await expect(app.nodes).toHaveText(["Learn to bake sourdough bread", "Sell bread at the market"]);
+  const [bread] = (await app.graph()).nodes;
+  expect(bread).toMatchObject({ mentions: 2, notes: [{ text: "rye flour" }] });
+
+  // Only what the second dump brought goes away.
+  await app.entries.last().getByRole("button", { name: "Undo" }).click();
+  await expect(app.nodes).toHaveText(["Learn to bake sourdough bread"]);
+  expect((await app.graph()).nodes[0]).toMatchObject({ mentions: 1, notes: [] });
+});
+
+test("a question lights up ideas, and its answer leads to them", async ({ app }) => {
+  await app.open();
+  await app.dump("Grow tomatoes on the balcony. Paint the kitchen blue. Cook tomato soup.");
+  await app.ask("What did I say about tomatoes?");
+  const lit = app.page.getByRole("list", { name: "Graph" }).locator("[data-lit=true]");
+  await expect(lit).toHaveText(["Grow tomatoes on the balcony", "Cook tomato soup"]);
+  await expect(app.nodes).toHaveCount(3);
+  await app.entries
+    .last()
+    .getByRole("button", { name: /: Cook tomato soup$/ })
+    .click();
+  await expect(app.panel).toHaveAccessibleName("Cook tomato soup");
+
+  await app.ask("Any thoughts on volcanoes?");
+  await expect(app.entries.last()).toContainText("Nothing here is about that yet.");
+});
+
+test("spaces keep their ideas apart, and search finds them all", async ({ app }) => {
+  await app.open();
+  await app.dump("Read more poetry.");
+  await app.page.getByRole("button", { name: "New space" }).click();
+  await expect(app.space("New space")).toHaveAttribute("aria-current", "page");
+  await expect(app.nodes).toHaveCount(0);
+  await app.dump("Write a poetry newsletter.");
+  await expect(app.nodes).toHaveText(["Write a poetry newsletter"]);
+
+  await app.page.getByRole("button", { name: "Find ideas" }).click();
+  await app.page.getByRole("searchbox", { name: "Find ideas" }).fill("poetry");
+  const found = app.page.getByRole("list", { name: "Found ideas" }).getByRole("button");
+  await expect(found).toHaveCount(2);
+  await found.filter({ hasText: "Overall" }).click();
+  await expect(app.space("Overall")).toHaveAttribute("aria-current", "page");
+  await expect(app.panel).toHaveAccessibleName("Read more poetry");
+
+  await app.close();
+  await app.open();
+  await expect(app.nodes).toHaveText(["Read more poetry"]);
+  await expect(app.space("New space")).toBeVisible();
+});
+
+test("a file becomes a node with its ideas around it", async ({ app }) => {
+  await app.open();
+  await app.page.locator("input[type=file]").setInputFiles("tests/files/garden.docx");
+  await expect(app.entries.last()).toHaveAttribute("data-entry", "done");
+  await expect(app.entries.last()).toContainText("garden.docx");
+  await expect(app.node("garden.docx")).toBeVisible();
+  const { nodes, edges } = await app.graph();
+  const file = nodes.find(({ kind }) => kind === "source")!;
+  const around = edges.filter(({ a, b }) => a === file.id || b === file.id);
+  expect(around).toHaveLength(nodes.length - 1);
+});

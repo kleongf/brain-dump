@@ -1,0 +1,134 @@
+"""A pretend chat model, which sorts, links, and answers by simple rules.
+
+It gets the same prompts as the real one, and answers in the same form. Every
+sentence of a dump becomes an idea, "Also" adds a sentence to the idea before
+it, and ideas that share a telling word are related. Some words in a dump or a
+question make it do something special; see `special`.
+"""
+
+import json
+import os
+import re
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import common
+from words import telling
+
+TOKEN = os.environ["BRAIN_TOKEN"]
+SPEED = float(os.environ.get("FAKE_SECONDS_PER_WORD", "0.003"))
+garbled = 0
+
+
+def sort(prompt: str) -> str:
+    ideas: list[dict] = []
+    for number, text in re.findall(r"^(\d+)\. (.+)$", prompt, re.M):
+        words = text.rstrip(".!?").split()
+        if words[0].lower() == "also" and ideas:
+            ideas[-1]["from"].append(number)
+            ideas[-1]["notes"].append(" ".join(words[1:]))
+            continue
+        kind = "todo" if re.match(r"I (need|have) to", text) else "idea"
+        if text.endswith("?"):
+            kind = "question"
+        when = re.search(r"\b(on \w+day|tomorrow|next week)\b", text)
+        ideas.append({
+            "title": " ".join(words[:6]), "kind": kind, "from": [number],
+            "notes": [text] if len(words) > 6 else [],
+            "when": when[0] if when and kind == "todo" else None,
+        })  # fmt: skip
+    blocks = []
+    for idea in ideas:
+        lines = [f"IDEA: {idea['title']}", f"KIND: {idea['kind']}"]
+        lines.append(f"FROM: {', '.join(idea['from'])}")
+        if idea["when"]:
+            lines.append(f"WHEN: {idea['when']}")
+        blocks.append("\n".join([*lines, *(f"- {note}" for note in idea["notes"])]))
+    return "\n\n".join(blocks)
+
+
+def link(prompt: str) -> str:
+    new, *others = prompt.removeprefix("New idea: ").split("\n")
+    title, words = new.split(" · ")[0], set(telling(new))
+    lines = []
+    for line in others:
+        number, text = line.split(". ", 1)
+        if text.split(" · ")[0].lower() == title.lower():
+            lines.insert(0, f"{number} same")
+        elif shared := sorted(words & set(telling(text))):
+            lines.append(f"{number} related: both about {shared[0]}")
+    return "\n".join(lines[:3]) or "none"
+
+
+def answer(prompt: str) -> str:
+    ideas = re.findall(r"^(\d+)\. (.+)$", prompt, re.M)
+    question = prompt.split("Their question: ")[-1]
+    if "slowly" in question:
+        return " ".join(f"word{i}" for i in range(400))
+    used = " and ".join(f"{title} [{number}]" for number, title in ideas[:2])
+    return f"You wrote about {used}."
+
+
+def special(system: str, prompt: str) -> str | None:
+    global garbled
+    if "crash now" in prompt:
+        os._exit(1)
+    if "sort" in system and "garble once" in prompt:
+        garbled += 1
+        return "Sure! Here are your ideas." if garbled == 1 else None
+    if "sort" in system and "garble always" in prompt:
+        return "Sure! Here are your ideas."
+    return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args: object) -> None:
+        pass
+
+    def write(self, line: str) -> None:
+        self.wfile.write(f"{line}\n\n".encode())
+        self.wfile.flush()
+
+    def do_POST(self) -> None:
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            self.send_error(401)
+            return
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        system, prompt = (message["content"] for message in body["messages"])
+        text = special(system, prompt)
+        if text is None:
+            text = (
+                sort(prompt) if prompt.startswith("The dump:")
+                else link(prompt) if prompt.startswith("New idea:")
+                else answer(prompt)
+            )  # fmt: skip
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        try:
+            for word in re.findall(r"\S+\s*", text):
+                self.say(delta={"content": word})
+                time.sleep(0.05 if "slowly" in prompt else SPEED)
+            self.say(delta={}, finish_reason="stop")
+            self.write("data: [DONE]")
+        except (BrokenPipeError, ConnectionResetError):
+            common.send(event="log", message="The app hung up.")
+
+    def say(self, **choice: object) -> None:
+        self.write(f"data: {json.dumps({'choices': [{'index': 0, **choice}]})}")
+
+
+def main() -> None:
+    common.exit_when_stdin_closes()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    common.send(event="listening", port=server.server_address[1])
+    time.sleep(float(os.environ.get("FAKE_LOADING_SECONDS", "0")))
+    if problem := os.environ.get("FAKE_CHAT_ERROR"):
+        common.send(event="error", message=problem)
+        os._exit(1)
+    common.send(event="ready")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

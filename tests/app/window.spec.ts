@@ -1,0 +1,74 @@
+import { AxeBuilder } from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./app";
+
+async function problems(page: Page): Promise<string[]> {
+  // Text that is fading in has too little contrast for a moment.
+  await page.waitForTimeout(400);
+  const { violations } = await new AxeBuilder({ page })
+    .setLegacyMode()
+    // A best practice, not a WCAG rule: open dialogs sit outside the page's
+    // landmarks, and move the focus into themselves.
+    .disableRules(["region"])
+    .analyze();
+  return violations.flatMap(({ id, nodes }) =>
+    nodes.map((node) => `${id}: ${node.html}\n${node.failureSummary}`),
+  );
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the ${colorScheme} theme is readable and labelled`, async ({ app }, info) => {
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const check = async (name: string) => {
+      expect.soft(await problems(app.page), name).toEqual([]);
+      await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
+    };
+    await check("welcome");
+    await app.dump(
+      "Grow tomatoes on the balcony. I need to buy a balcony chair on Monday. Do tomatoes like coffee? Cook tomato soup.",
+    );
+    await app.ask("What about tomatoes?");
+    await app.node("Cook tomato soup").click();
+    await check("graph");
+    await app.page.getByRole("radio", { name: "List" }).click();
+    await check("list");
+    await app.page.getByRole("button", { name: "Export" }).click();
+    await expect(app.page.getByLabel("Preview")).toContainText("## Cook tomato soup");
+    await check("export");
+    await app.page.keyboard.press("Escape");
+    await app.page.keyboard.press("Meta+k");
+    await app.page.getByRole("searchbox", { name: "Find ideas" }).fill("tomato");
+    await expect(app.page.getByRole("list", { name: "Found ideas" })).toContainText("soup");
+    await check("search");
+    await app.page.keyboard.press("Escape");
+    await app.page.keyboard.press("Meta+,");
+    await expect(app.page.getByRole("heading", { name: "Shortcuts" })).toBeVisible();
+    await check("settings");
+  });
+}
+
+test("the window cannot reach the internet or the system", async ({ app }) => {
+  await app.open();
+  const result = await app.page.evaluate(async () => {
+    const reached = await fetch("https://example.com/").then(
+      () => true,
+      () => false,
+    );
+    return { reached, node: "process" in window || "require" in window };
+  });
+  expect(result).toEqual({ reached: false, node: false });
+  // The refusal is written to the console, which is what we wanted.
+  app.problems.length = 0;
+});
+
+test("spoken words land in the text box", async ({ app }) => {
+  await app.open();
+  await expect(app.microphone).toBeEnabled();
+  await app.microphone.click();
+  await expect(app.page.getByRole("button", { name: "Stop recording" })).toContainText("0:01");
+  await app.microphone.click();
+  await expect(app.textBox).toHaveValue("words from the microphone");
+  await app.page.keyboard.press("Enter");
+  await expect(app.nodes).toHaveText(["words from the microphone"]);
+});
