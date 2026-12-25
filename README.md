@@ -6,8 +6,6 @@ A Mac app that turns brain dumps into a graph of linked ideas. Talk, type, or dr
 - **Finding ideas by meaning:** [Qwen3-Embedding-0.6B](https://huggingface.co/mlx-community/Qwen3-Embedding-0.6B-8bit)
 - **Speech to text:** [Parakeet TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3)
 
-Early days: the 3D view and packaging are not here yet.
-
 ## Run it
 
 You need an Apple Silicon Mac, Node 22.12 or newer, and [uv](https://docs.astral.sh/uv/).
@@ -18,6 +16,14 @@ npm run dev
 ```
 
 The first launch downloads about 6 GB of models. To look around without them, use `npm run dev:pretend`.
+
+## Install it
+
+```sh
+npm run package
+```
+
+This makes `dist/mac-arm64/Brain Dump.app`. Drag it to Applications. It brings its own copy of uv, so it needs nothing else.
 
 ## Check it
 

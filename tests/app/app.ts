@@ -28,11 +28,15 @@ export class App {
 
   constructor(readonly dataFolder: string) {}
 
-  /** Uses the pretend models unless told otherwise. */
-  async open(env: Record<string, string> = {}): Promise<void> {
+  /**
+   * Uses the pretend models unless told otherwise. "program" is a finished app
+   * to open, in place of the one in out/.
+   */
+  async open(env: Record<string, string> = {}, program?: string): Promise<void> {
     this.electron = await electron.launch({
+      executablePath: program,
       args: [
-        resolve("."),
+        ...(program ? [] : [resolve(".")]),
         // Plays a beep into the microphone.
         "--use-fake-device-for-media-stream",
         // For containers, which often run as root and have no graphics card.
