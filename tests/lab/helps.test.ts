@@ -44,7 +44,7 @@ test("which ideas help with a question", { timeout: 60 * 60_000 }, async () => {
     const among = ideas.map(({ id }, index) => ({ id, vector: vectors[index]! }));
     for (const [question, wanted] of questions) {
       const [vector] = await meaning.read([question], "question");
-      const rated = [];
+      const rated: object[] = [];
       const started = Date.now();
       for (const { id, score } of nearest(vector!, among, 10, 0.15)) {
         const { title, notes } = ideas.find((one) => one.id === id)!;
