@@ -1,5 +1,6 @@
 import type { GraphNode } from "@shared/types";
 import { harmless, type PromptMessage } from "../llm";
+import { type Seen, withAbout } from "./find";
 
 const SYSTEM = `You help a person find their way back to their own ideas.
 
@@ -13,28 +14,28 @@ You get a question, and a numbered list of ideas from their graph. Answer the qu
 
 const FITS = `A person looks for something among their own notes. You get what they typed, and one of their ideas. Does this idea have to do with what they look for, so that they would want to see it? Answer only yes or no.`;
 
-export function fitsPrompt(
-  question: string,
-  { title, notes }: { title: string; notes: string[] },
-): PromptMessage[] {
-  const idea = [title, ...notes].join(" · ").slice(0, 2000);
+export function fitsPrompt(question: string, idea: Seen): PromptMessage[] {
+  const told = [idea.title, ...idea.notes].join(" · ").slice(0, 2000);
   return [
     { role: "system", content: FITS },
     {
       role: "user",
-      content: harmless(`They look for: ${question}\nThe idea: ${idea}\nAnswer:`),
+      content: harmless(
+        `They look for: ${question}\n${withAbout("The idea", idea)}: ${told}\nAnswer:`,
+      ),
     },
   ];
 }
 
 function show(node: GraphNode, number: number): string {
-  const about = [
+  const facts = [
+    node.about && `about ${node.about}`,
     node.kind === "todo" && (node.done ? "todo, done" : "todo, open"),
     node.kind === "question" && "an open question",
     node.due && `due ${node.due}`,
   ].filter(Boolean);
   const notes = node.notes.slice(0, 12).map(({ text }) => `   - ${text.slice(0, 300)}`);
-  return [`${number}. ${node.title}${about.length ? ` (${about.join(", ")})` : ""}`, ...notes].join(
+  return [`${number}. ${node.title}${facts.length ? ` (${facts.join(", ")})` : ""}`, ...notes].join(
     "\n",
   );
 }

@@ -70,6 +70,17 @@ export function merge(lists: string[][], limit: number): string[] {
     .map(([id]) => id);
 }
 
+/** What the models get to see of an idea. */
+export interface Seen {
+  title: string;
+  notes: string[];
+  /** What the person was talking about, if that is known. */
+  about?: string | null;
+}
+
 /** What the model that finds ideas by meaning gets to read of an idea. */
-export const meaningOf = ({ title, notes }: { title: string; notes: string[] }) =>
-  [title, ...notes].join("\n").slice(0, 2000);
+export const meaningOf = ({ title, notes, about }: Seen) =>
+  [about, title, ...notes].filter(Boolean).join("\n").slice(0, 2000);
+
+/** The model reads this in front of an idea, such as "Idea A (Podcast)". */
+export const withAbout = (name: string, { about }: Seen) => (about ? `${name} (${about})` : name);

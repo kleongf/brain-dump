@@ -7,6 +7,7 @@ const node = (id: string, title: string, more: Partial<GraphNode> = {}): GraphNo
   spaceId: null,
   kind: "idea",
   title,
+  about: null,
   address: null,
   notes: [],
   done: false,
@@ -31,8 +32,8 @@ const graph: Graph = {
     node("p", "Buy pots", { kind: "todo", due: "2026-12-31" }),
     node("s", "Tomato soup"),
     node("q", "Why is the sky blue?", { kind: "question" }),
-    node("d", "Call Mara", { kind: "todo", done: true }),
-    node("n", "Fix the bike", { kind: "todo" }),
+    node("d", "Call Mara", { about: "Flat in Lisbon", kind: "todo", done: true }),
+    node("n", "Fix the bike", { about: "Bike", kind: "todo" }),
   ],
   edges: [
     { id: "1", a: "p", b: "t", reason: "needed for it", by: "model" },
@@ -84,7 +85,7 @@ describe("Markdown", () => {
 
 ### 4. Why is the sky blue? (question)
 
-### 5. Call Mara (todo, done)
+### 5. Call Mara (todo, about Flat in Lisbon, done)
 
 ### 6. Fix the bike (todo)
 `);
@@ -114,6 +115,7 @@ test("JSON has the same with IDs and dates, and nothing about the app's insides"
       { a: "s", b: "t", reason: "", by: "user" },
     ],
   });
+  expect((content.ideas as unknown[])[4]).toMatchObject({ about: "Flat in Lisbon" });
   expect((content.ideas as unknown[])[0]).toEqual({
     id: "t",
     kind: "idea",

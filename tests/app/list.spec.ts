@@ -13,7 +13,7 @@ test("the list has todos first, then topics, and can be narrowed down", async ({
     const { nodes, topics } = await app.graph();
     const bread = nodes.find(({ title }) => title.startsWith("Why does my bread"))!;
     const { name } = topics.find(({ nodeIds }) => nodeIds.includes(bread.id))!;
-    expect(name).toMatch(/^All about/);
+    expect(name).toBe("Learning to cook");
     const topic = list.getByRole("region", { name, exact: true });
     await expect(topic.getByRole("button", { name: /^Why does my bread/ })).toBeVisible({
       timeout: 500,

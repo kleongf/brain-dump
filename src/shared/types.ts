@@ -66,6 +66,11 @@ export interface GraphNode {
   spaceId: SpaceId;
   kind: NodeKind;
   title: string;
+  /**
+   * What the person was talking about when it came up, such as "Podcast". The
+   * title often does not say it. Null if it is not known.
+   */
+  about: string | null;
   /** Only for a web page. */
   address: string | null;
   notes: Note[];

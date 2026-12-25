@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { BrainStore, type PlannedIdea } from "../../src/main/db";
-import { findTopics, keepTopics, namePrompt, readName, Topics } from "../../src/main/graph/topics";
+import {
+  findTopics,
+  keepTopics,
+  namePrompt,
+  readName,
+  sharedAbout,
+  Topics,
+} from "../../src/main/graph/topics";
 import type { Graph } from "../../src/shared/types";
 import { seed } from "../app/sample";
 
@@ -41,6 +48,7 @@ function meant(store: BrainStore, titles: string[], spaceId: string | null = nul
       title,
       notes: [],
       due: null,
+      about: null,
       passages: [{ start: 0, end: 4 }],
       vector: null,
       sameAs: null,
@@ -68,8 +76,10 @@ describe("finding topics", () => {
     expect(centers).toContain("One new recipe every Sunday");
     expect(centers).toContain("Mornings are for making things");
     const garden = topics[centers.indexOf("Grow tomatoes on the balcony")]!;
-    // One of its links leads to the soup, which hangs on the recipes.
-    expect(garden.map(title)).toEqual(nodes.slice(0, 8).map((node) => node.title));
+    // One of its links leads to the soup, which hangs on the recipes. The herbs
+    // are only linked to the bench, so the two are a topic of their own.
+    const ofGarden = nodes.slice(0, 8).map((node) => node.title);
+    expect(garden.map(title)).toEqual(ofGarden.filter((name) => !/Herbs|bench/.test(name)));
     expect(topics.flat().sort()).toEqual(nodes.map(({ id }) => id).sort());
     const sizes = topics.map(({ length }) => length);
     expect(sizes).toEqual(sizes.toSorted((one, other) => other - one));
@@ -203,6 +213,12 @@ describe("the topics of a space", () => {
       other.titles[0],
     ]);
   });
+});
+
+test("what most ideas of a topic are about is its name", () => {
+  expect(sharedAbout(["Podcast", null, "podcast", "Tune", "podcast"])).toBe("podcast");
+  expect(sharedAbout(["Podcast", "Tune"])).toBeNull();
+  expect(sharedAbout([null, null, "Tune"])).toBeNull();
 });
 
 test("a name is short, and nothing but a name", () => {

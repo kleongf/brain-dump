@@ -141,6 +141,13 @@ const MIGRATIONS = [
   -- Topics now have places of their own, so everything is arranged once more.
   UPDATE nodes SET x = NULL, y = NULL, z = NULL;
   `,
+  `
+  -- What the person was talking about when an idea came up. It is empty if the
+  -- model could not tell, and null if it was never asked.
+  ALTER TABLE nodes ADD COLUMN about TEXT;
+  -- Topics are found by that now, so the old names may no longer fit.
+  UPDATE topics SET name = NULL, named_for = 0;
+  `,
 ];
 
 /** An idea that a dump adds to the graph. */
@@ -151,6 +158,8 @@ export interface PlannedIdea {
   title: string;
   notes: string[];
   due: string | null;
+  /** Null if the model could not tell. */
+  about: string | null;
   passages: { start: number; end: number }[];
   vector: Float32Array | null;
   /** The node that already holds this idea, which then grows instead. */
@@ -166,6 +175,17 @@ export interface SavedTopic {
   namedFor: number;
   nodeIds: string[];
 }
+
+export interface TopicToName {
+  id: string;
+  spaceId: SpaceId;
+  titles: string[];
+  /** What each of its ideas is about. */
+  abouts: (string | null)[];
+}
+
+/** An idea of which nobody asked yet what it is about. */
+export type AboutLess = Pick<GraphNode, "id" | "title"> & Pick<PlannedIdea, "passages">;
 
 type Row = Record<string, SQLInputValue>;
 
@@ -212,6 +232,7 @@ const toNode = (row: Row): GraphNode => ({
   spaceId: row.space_id as SpaceId,
   kind: row.kind as NodeKind,
   title: row.title as string,
+  about: (row.about as string | null) || null,
   address: row.address as string | null,
   notes: JSON.parse(row.notes as string) as GraphNode["notes"],
   done: row.done === 1,
@@ -459,17 +480,19 @@ export class BrainStore {
           this.run("UPDATE nodes SET updated_at = ? WHERE id = ?", now, id);
           if (idea.due && !same.due)
             this.run("UPDATE nodes SET due = ? WHERE id = ?", idea.due, id);
+          if (idea.about && !same.about) this.setAbout(id, idea.about);
         } else {
           result.added++;
           this.run(
-            `INSERT INTO nodes (id, space_id, entry_id, kind, title, due, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO nodes (id, space_id, entry_id, kind, title, due, about, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             id,
             entry.spaceId,
             entryId,
             idea.kind,
             idea.title,
             idea.due,
+            idea.about ?? "",
             now,
             now,
           );
@@ -550,10 +573,7 @@ export class BrainStore {
         id,
       );
       if (title !== undefined || notes !== undefined) {
-        // It may mean something else now.
-        this.run("DELETE FROM vectors WHERE node_id = ?", id);
-        this.run("DELETE FROM topic_vectors WHERE node_id = ?", id);
-        this.index(id);
+        this.forgetMeaning(id);
       }
     });
   }
@@ -719,9 +739,10 @@ export class BrainStore {
   }
 
   /** One that has at least so many ideas and no name, or that has doubled since it got one. */
-  topicToName(from: number): { id: string; spaceId: SpaceId; titles: string[] } | null {
+  topicToName(from: number): TopicToName | null {
     const row = this.get(
-      `SELECT topics.id, topics.space_id, json_group_array(title ORDER BY position) AS titles
+      `SELECT topics.id, topics.space_id, json_group_array(title ORDER BY position) AS titles,
+         json_group_array(about ORDER BY position) AS abouts
        FROM topics JOIN topic_nodes ON topic_id = topics.id JOIN nodes ON nodes.id = node_id
        WHERE nodes.space_id IS topics.space_id
        GROUP BY topics.id HAVING COUNT(*) >= MAX(?, 2 * named_for)
@@ -733,13 +754,17 @@ export class BrainStore {
         id: row.id as string,
         spaceId: row.space_id as SpaceId,
         titles: JSON.parse(row.titles as string) as string[],
+        abouts: JSON.parse(row.abouts as string) as (string | null)[],
       }) ??
       null
     );
   }
 
-  /** A name that another topic of the space has says nothing, so it is not taken. */
-  nameTopic(id: string, name: string | null, namedFor: number): void {
+  /**
+   * A name that another topic of the space has says nothing, so it is not taken.
+   * Returns whether the topic has a name now.
+   */
+  nameTopic(id: string, name: string | null, namedFor: number): boolean {
     this.run(
       `UPDATE topics SET named_for = ?1, name = CASE WHEN EXISTS (
          SELECT 1 FROM topics AS other
@@ -749,6 +774,7 @@ export class BrainStore {
       id,
       name,
     );
+    return !!this.get("SELECT name FROM topics WHERE id = ?", id)?.name;
   }
 
   savePlaces(places: Record<string, [number, number, number]>): void {
@@ -756,6 +782,35 @@ export class BrainStore {
       for (const [id, [x, y, z]] of Object.entries(places)) {
         this.run("UPDATE nodes SET x = ?, y = ?, z = ? WHERE id = ?", x, y, z, id);
       }
+    });
+  }
+
+  // ── what ideas are about ────────────────────────────
+
+  /**
+   * A dump from before the app asked for this, with its ideas. Dumps that came
+   * later have it from the start.
+   */
+  dumpWithoutAbouts(): { text: string; ideas: AboutLess[] } | null {
+    const entry = this.get(
+      `SELECT entries.id, text FROM entries JOIN nodes ON entry_id = entries.id
+       WHERE about IS NULL AND nodes.kind != 'source' ORDER BY entries.rowid DESC LIMIT 1`,
+    );
+    if (!entry) return null;
+    const ideas = this.all(
+      "SELECT id, title FROM nodes WHERE entry_id = ? AND about IS NULL AND kind != 'source'",
+      entry.id!,
+    ).map((row) => {
+      const id = row.id as string;
+      const passages = this.getPassages(id).filter(({ entryId }) => entryId === entry.id);
+      return { id, title: row.title as string, passages };
+    });
+    return { text: entry.text as string, ideas };
+  }
+
+  saveAbouts(abouts: { id: string; about: string | null }[]): void {
+    this.together(() => {
+      for (const { id, about } of abouts) this.setAbout(id, about ?? "");
     });
   }
 
@@ -848,15 +903,29 @@ export class BrainStore {
     );
   }
 
+  private setAbout(id: string, about: string): void {
+    this.run("UPDATE nodes SET about = ? WHERE id = ?", about, id);
+    if (about) this.forgetMeaning(id);
+  }
+
+  /** It says something else now, so it has to be read again. */
+  private forgetMeaning(id: string): void {
+    this.run("DELETE FROM vectors WHERE node_id = ?", id);
+    this.run("DELETE FROM topic_vectors WHERE node_id = ?", id);
+    this.index(id);
+  }
+
+  /** Whoever looks for the podcast wants to find its tune, too. */
   private index(nodeId: string): void {
-    const node = this.get("SELECT rowid, title FROM nodes WHERE id = ?", nodeId);
+    const node = this.get("SELECT rowid, * FROM nodes WHERE id = ?", nodeId);
     if (!node) return;
     const notes = this.all("SELECT text FROM notes WHERE node_id = ? ORDER BY position", nodeId);
+    const texts = [node.title, node.about, ...notes.map(({ text }) => text)] as (string | null)[];
     this.run("DELETE FROM nodes_fts WHERE rowid = ?", node.rowid!);
     this.run(
       "INSERT INTO nodes_fts (rowid, text) VALUES (?, ?)",
       node.rowid!,
-      [node, ...notes].map((row) => (row.title ?? row.text) as string).join("\n"),
+      texts.filter(Boolean).join("\n"),
     );
   }
 }

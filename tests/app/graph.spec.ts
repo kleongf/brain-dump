@@ -1,6 +1,8 @@
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Locator } from "@playwright/test";
 import { type App, expect, test } from "./app";
-import { seed } from "./sample";
+import { seed, TOPICS } from "./sample";
 
 const view = (app: App): Locator => app.page.getByTestId("graph");
 
@@ -262,7 +264,7 @@ test("topics have names in the sky, which lead to their ideas", async ({ app }, 
   await expect(async () => {
     const shown = (await app.graph()).topics.filter(({ nodeIds }) => nodeIds.length > 2);
     expect(await topics.allTextContents()).toEqual(shown.map(({ name }) => name));
-    expect(shown.filter(({ name }) => name.startsWith("All about")).length).toBeGreaterThan(3);
+    expect(shown.map(({ name }) => name).sort()).toEqual(Object.keys(TOPICS).sort());
   }).toPass({ timeout: 15_000 });
   await still(app);
   const { nodes, topics: all } = await app.graph();
@@ -361,6 +363,37 @@ test("what is dumped together finds its topic, and the topic gets a name", async
   const list = await app.openList();
   await expect(list.getByRole("region", { name: "All about tomato" })).toBeVisible();
   await expect(list.getByRole("region", { name: "Other ideas" })).toContainText("Paint the fence");
+});
+
+test("ideas that do not name their subject are in its topic as well", async ({ app }) => {
+  await app.open();
+  await app.dump(
+    "For the podcast, hang up blankets. Record grandfather's bakery. Find old photos. Separately, fix that door.",
+  );
+  const topicOf = async () => (await app.graph()).topics.map(({ nodeIds }) => nodeIds.length);
+  await expect.poll(topicOf).toEqual([3]);
+  const names = view(app).getByRole("list", { name: "Topics" }).getByRole("button");
+  await expect(names).toHaveText(["Podcast"]);
+  const list = await app.openList();
+  const others = list.getByRole("region", { name: "Other ideas" });
+  await expect(others.getByRole("button", { name: /door/ })).toBeVisible();
+  await expect(others.getByRole("button", { name: /photos/ })).toHaveCount(0);
+
+  // As a version that did not know this left them.
+  await app.close();
+  const db = new DatabaseSync(join(app.dataFolder, "ideas.db"));
+  db.exec("UPDATE nodes SET about = NULL; DELETE FROM vectors; DELETE FROM topic_vectors");
+  db.exec("DELETE FROM topics");
+  db.close();
+  await app.open();
+  await expect(app.node("Find old photos")).toBeVisible();
+  await expect.poll(topicOf).toEqual([3]);
+
+  // Whoever looks for the podcast wants to see all of it.
+  await app.page.keyboard.press("Meta+k");
+  await app.page.getByRole("searchbox", { name: "Find ideas" }).fill("podcast");
+  const found = app.page.getByRole("list", { name: "Found ideas" }).getByRole("button");
+  await expect(found).toHaveCount(3);
 });
 
 test("without a graphics card, the ideas can still be opened", async ({ app }) => {

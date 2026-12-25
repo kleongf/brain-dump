@@ -26,8 +26,11 @@ def embed(text: str, kind: str) -> str:
     if kind == "idea":
         vector[SIZE] = math.sqrt(sum(vector) / 2)
     if kind == "topic":
+        # What an idea is about comes first, and says the most about its topic.
+        for word in telling(text.split("\n")[0]):
+            vector[zlib.crc32(word.encode()) % (SIZE - 1)] = 2.0
         # Then any two are about 0.67 alike, as with the real one.
-        vector[SIZE - 1] = math.sqrt(sum(vector[:SIZE - 1]) * 2)
+        vector[SIZE - 1] = math.sqrt(sum(x * x for x in vector[:SIZE - 1]) * 2)
     length = math.hypot(*vector) or 1.0
     return base64.b64encode(array.array("f", [x / length for x in vector])).decode()
 

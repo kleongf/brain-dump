@@ -1,13 +1,7 @@
 import { ALIKE_COUNTS, LINK_FROM, MAX_LINKS, ONLY_LINK_FROM } from "../config";
 import { harmless, type PromptMessage } from "../llm";
 import { stemOf, tellingWords } from "../words";
-
-/** What the model sees of an idea. */
-export interface Seen {
-  id: string;
-  title: string;
-  notes: string[];
-}
+import { type Seen, withAbout } from "./find";
 
 export interface Links {
   sameAs: string | null;
@@ -21,7 +15,7 @@ const GRADE = `${TWO} Decide how closely they belong together. Answer with one d
 2 = whoever works on one would want to look at the other
 1 = only the same broad area, or they share a word
 0 = nothing to do with each other
-Most pairs are 0 or 1.`;
+Most pairs are 0 or 1. In brackets is what they were talking about. Take it into account: the same words mean little if the two are about different things.`;
 
 const SAME = `${TWO} Are they one and the same idea, written down twice, so that they should be put together? Two steps, two parts, or two examples of one plan are different ideas. Answer only yes or no.`;
 
@@ -32,20 +26,25 @@ Idea A: Buy pots of 20 liters · Clay ones dry out
 Idea B: Grow tomatoes on the balcony · They need room for roots
 Answer: pots for the tomatoes`;
 
-const show = ({ title, notes }: Omit<Seen, "id">) =>
-  harmless([title, ...notes.slice(0, 4).map((note) => note.slice(0, 160))].join(" · "));
+const show = (name: string, idea: Seen) =>
+  `${withAbout(name, idea)}: ${[idea.title, ...idea.notes.slice(0, 4).map((note) => note.slice(0, 160))].join(" · ")}`;
 
 /** The new idea comes first, so that the model has to read it only once. */
-const about =
+const askAbout =
   (system: string) =>
-  (idea: Omit<Seen, "id">, other: Omit<Seen, "id">): PromptMessage[] => [
+  (idea: Seen, other: Seen): PromptMessage[] => [
     { role: "system", content: system },
-    { role: "user", content: `Idea A: ${show(idea)}\nIdea B: ${show(other)}\nAnswer:` },
+    {
+      role: "user",
+      content: harmless(`${show("Idea A", idea)}\n${show("Idea B", other)}\nAnswer:`),
+    },
   ];
 
-export const gradePrompt = about(GRADE);
-export const samePrompt = about(SAME);
-export const reasonPrompt = about(REASON);
+export const gradePrompt = askAbout(GRADE);
+export const samePrompt = askAbout(SAME);
+/** Without it, because "both about the podcast" would then be the reason for every link there. */
+export const reasonPrompt = (idea: Seen, other: Seen) =>
+  askAbout(REASON)({ ...idea, about: null }, { ...other, about: null });
 
 /** The average of the grades that the model might have given. */
 export function gradeOf(likely: Record<string, number>): number {
@@ -74,8 +73,12 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-export const sameTitle = (one: { title: string }, other: { title: string }) =>
-  plain(one.title) === plain(other.title);
+const isTitle = ({ title }: Seen, text: string) => plain(title) === plain(text);
+
+/** "The list" for the party is not "The list" of books. */
+export const sameName = (one: Seen, other: Seen) =>
+  isTitle(one, other.title) &&
+  (!one.about || !other.about || plain(one.about) === plain(other.about));
 
 /** Longer than this, it is no name for what two ideas share, but a whole story. */
 const LONGEST_REASON = 60;
@@ -84,17 +87,13 @@ const LONGEST_REASON = 60;
  * What both ideas are about. If the answer only repeats the name of one, a word
  * that they share says more.
  */
-export function readReason(
-  answer: string,
-  idea: Omit<Seen, "id">,
-  other: Omit<Seen, "id">,
-): string {
+export function readReason(answer: string, idea: Seen, other: Seen): string {
   const about = answer
     .split("\n")[0]!
     .replace(/^\W*(?:both (?:are )?about\s+)?|[\s.]+$/gi, "")
     .replace(/\s+/g, " ");
-  const all = ({ title, notes }: Omit<Seen, "id">) => [title, ...notes].join(" ");
-  const isName = [idea, other].some((one) => sameTitle(one, { title: about }));
+  const all = ({ title, notes }: Seen) => [title, ...notes].join(" ");
+  const isName = [idea, other].some((one) => isTitle(one, about));
   if (about && !isName && about.length <= LONGEST_REASON) {
     // It starts with a small letter, unless they write that word with a large one.
     const [first] = about.split(/[^\p{L}\p{N}]/u);
@@ -108,5 +107,6 @@ export function readReason(
   // A word in a name says what an idea is about. One in the notes may be anything.
   const names = new Set(tellingWords(`${idea.title} ${other.title}`));
   const shared = here!.find((word) => word.length > 3 && names.has(word) && both.has(stemOf(word)));
-  return shared ? `both about ${shared}` : "";
+  if (shared) return `both about ${shared}`;
+  return idea.about && idea.about === other.about ? `both about ${idea.about}` : "";
 }

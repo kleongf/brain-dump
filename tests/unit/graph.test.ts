@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { answersTo, chooseAnswers, merge, nearest } from "../../src/main/graph/find";
+import { answersTo, chooseAnswers, meaningOf, merge, nearest } from "../../src/main/graph/find";
 import {
   chooseLinks,
   closeness,
   gradeOf,
   gradePrompt,
   readReason,
-  sameTitle,
+  reasonPrompt,
+  sameName,
   yesOf,
 } from "../../src/main/graph/link";
 import { missed, missedPrompt } from "../../src/main/graph/missed";
@@ -274,6 +275,22 @@ describe("linking", () => {
     );
   });
 
+  test("the model is told what they were talking about, except for the reason", () => {
+    const about = [{ ...tomatoes, about: "Balcony" }, pots] as const;
+    expect(gradePrompt(...about)[1]!.content).toMatch(/^Idea A \(Balcony\): Grow.*\nIdea B: Buy/);
+    expect(reasonPrompt(...about)[1]!.content).toMatch(/^Idea A: Grow/);
+    expect(meaningOf(about[0])).toMatch(/^Balcony\nGrow tomatoes\nSix/);
+    expect(meaningOf(pots)).toBe("Buy pots\nClay ones dry out");
+  });
+
+  test("ideas with the same name are the same, unless they are about something else", () => {
+    const list = (about: string | null) => ({ title: "The list", notes: [], about });
+    expect(sameName({ title: "Buy pots!", notes: [] }, pots)).toBe(true);
+    expect(sameName(list("Party"), list("party"))).toBe(true);
+    expect(sameName(list("Party"), list(null))).toBe(true);
+    expect(sameName(list("Party"), list("Books"))).toBe(false);
+  });
+
   test("a grade is the average of what the model might have said", () => {
     expect(gradeOf({ 3: 0.5, 2: 0.25, 1: 0.25, the: 0.1 })).toBeCloseTo(2.25);
     expect(gradeOf({ the: 0.9 })).toBe(0);
@@ -283,8 +300,8 @@ describe("linking", () => {
 
   test("only close ideas are linked, but one that is alone still gets its best link", () => {
     const rated = (...all: number[]) => all.map((closeness) => ({ closeness }));
-    expect(chooseLinks(rated(4.5, 6, 3.9, 5, 4.6))).toEqual(rated(6, 5, 4.6));
-    expect(chooseLinks(rated(3, 3.8, 3.9))).toEqual(rated(3.9));
+    expect(chooseLinks(rated(4.7, 6, 4.3, 5, 4.9))).toEqual(rated(6, 5, 4.9));
+    expect(chooseLinks(rated(3, 4.3, 4.4))).toEqual(rated(4.4));
     expect(chooseLinks(rated(3, 1))).toEqual([]);
     expect(chooseLinks([])).toEqual([]);
     // Alike in words only, or only by the model's word.
@@ -305,7 +322,10 @@ describe("linking", () => {
     expect(readReason("Spanish at the library", spanish, pots)).toBe(
       "both about Spanish at the library",
     );
-    expect(sameTitle({ title: "Buy pots!" }, pots)).toBe(true);
+    const podcast = { ...tomatoes, about: "Podcast" };
+    expect(
+      readReason("Buy blankets", { title: "Buy blankets", notes: [], about: "Podcast" }, podcast),
+    ).toBe("both about Podcast");
   });
 });
 

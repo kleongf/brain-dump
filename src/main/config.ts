@@ -37,13 +37,15 @@ export const MAX_REASON_TOKENS = 32;
  * 3. Either of them alone lets twice as much nonsense through.
  *
  * These numbers come from the lab, tests/lab, where a person judged 410 pairs.
- * There, they find 78% of the links that should be there, and 13% of the links
- * that they draw are nonsense.
+ * There, they find 85% of the links that should be there, and 6% of the links
+ * that they draw are nonsense. If short dumps about 37 subjects are in one
+ * graph, 85% of the links stay within a subject. It was 16% when the models did
+ * not know what an idea is about.
  */
 export const ALIKE_COUNTS = 5;
-export const LINK_FROM = 4.4;
+export const LINK_FROM = 4.8;
 /** Enough for the best link of an idea that would have none otherwise. */
-export const ONLY_LINK_FROM = 3.75;
+export const ONLY_LINK_FROM = 4.2;
 /** Taken when the model for meaning is not there. */
 export const USUAL_LIKENESS = 0.4;
 /** Less alike than this, and the model is not even asked. */
@@ -79,21 +81,23 @@ export const MAX_ANSWER_TOKENS = 700;
 
 /**
  * Topics are ideas that pull each other together. A link pulls with a strength
- * of 1. So do two ideas whose topics are at least ALIKE_SURE alike, and it goes
- * down to nothing at ALIKE_FROM. Any two topics are about 0.67 alike. These
- * numbers are from tests/lab, where the subject of each idea is known.
+ * of 1. So do two ideas whose topics are exactly alike, and it goes down to
+ * nothing at ALIKE_FROM. Any two topics are about 0.67 alike.
+ *
+ * These numbers are from tests/lab, where the subject of each idea is known. If
+ * 25 dumps about 37 subjects are in one graph, 67% of the pairs in a topic
+ * belong together. In a graph with one of these dumps, it is 98%.
  */
-export const ALIKE_FROM = 0.7;
-export const ALIKE_SURE = 0.85;
-/** Only so many of the ideas that are most alike to one pull it. */
-export const MOST_ALIKE = 8;
+export const ALIKE_FROM = 0.78;
+/** Only so many of the ideas that are most alike to one pull it. With fewer, a
+ * subject with a hundred ideas falls apart. More takes longer to sort. */
+export const MOST_ALIKE = 64;
 /**
- * How much more than by chance ideas have to pull each other to be one topic.
- * With 1, subjects that have a few links between them become one topic.
+ * How strongly each idea of a topic has to be pulled by the others, on average.
+ * With less, small subjects that have nothing to do with each other become one
+ * topic. With more, large subjects fall apart.
  */
-export const TOPICS_APART = 2;
-/** What chance gives is worked out as if there were at least so many pulls, counted from both ends. */
-export const FEW_PULLS = 150;
+export const HOLDS_FROM = 0.14;
 export const FILE_LINK_COUNTS = 0.3;
 /** The model puts what matters most into the first numbers of a vector. The rest of them change nothing here. */
 export const TOPIC_NUMBERS = 256;

@@ -92,6 +92,7 @@ export function seed(dataFolder: string, ideas = 36, spaceId: SpaceId = null): v
       const chosen = all.slice(0, left);
       left -= chosen.length;
       if (!chosen.length) break;
+      const about = round % 5 === 1 ? topic : `${topic} ${round % 5}`;
       const text = chosen.map(([, title]) => `${name(title)}.`).join(" ");
       let end = 0;
       const plan = chosen.map(([kind, title, notes], index): PlannedIdea => {
@@ -105,7 +106,7 @@ export function seed(dataFolder: string, ideas = 36, spaceId: SpaceId = null): v
           if (title === one && ids.has(other)) links.push({ to: ids.get(other)!, reason });
         }
         const passages = [{ start, end: end - 1 }];
-        const more = { due: null, passages, vector: null, sameAs: null };
+        const more = { due: null, about, passages, vector: null, sameAs: null };
         return { key: title, kind, title: name(title), notes, links, ...more };
       });
       const entry = store.addEntry("dump", spaceId, text);

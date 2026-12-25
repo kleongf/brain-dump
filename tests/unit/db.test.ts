@@ -17,6 +17,7 @@ const plan = (title: string, more: Partial<PlannedIdea> = {}): PlannedIdea => ({
   title,
   notes: [],
   due: null,
+  about: null,
   passages: [{ start: 0, end: 4 }],
   vector: null,
   sameAs: null,
@@ -191,6 +192,21 @@ describe("finding", () => {
     expect(store.withoutVector(9)).toHaveLength(2);
   });
 
+  test("what an idea is about stays when it is rewritten, and is learned later if it was not known", () => {
+    dump([plan("tune", { about: "Podcast" }), plan("photos")]);
+    const [tune, photos] = [idOf("tune"), idOf("photos")];
+    const again = (sameAs: string, about: string) => dump([plan("", { sameAs, about })]);
+    for (const id of [tune, photos]) store.saveTopicVector(id, Float32Array.of(1));
+    again(tune, "Music");
+    again(photos, "My aunt");
+    expect([tune, photos].map((id) => store.getNode(id)!.about)).toEqual(["Podcast", "My aunt"]);
+    // Read again, now that there is more to know.
+    expect(store.withoutTopicVector(9).map(({ id }) => id)).toEqual([photos]);
+    store.updateNode(tune, { title: "song" });
+    expect(store.getNode(tune)!.about).toBe("Podcast");
+    expect(store.withoutTopicVector(9).map(({ id }) => id)).toEqual([tune, photos]);
+  });
+
   test("where ideas lie is remembered", () => {
     dump([plan("one")]);
     store.savePlaces({ [idOf("one")]: [1, -2.5, 3], gone: [0, 0, 0] });
@@ -220,7 +236,8 @@ test("ideas from the first version stay, and get topics and new places", () => {
   const db = new DatabaseSync(path);
   // As it was in 0.1.1.
   db.exec(
-    "DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics; PRAGMA user_version = 2",
+    `DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics;
+     ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 2`,
   );
   db.close();
   store = new BrainStore(path);
@@ -231,6 +248,37 @@ test("ideas from the first version stay, and get topics and new places", () => {
   ]);
   expect(edges).toHaveLength(1);
   expect(topics).toEqual([]);
+  store.close();
+});
+
+test("ideas from version 0.1.2 stay in their topics, and new ones say what they are about", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "brain-")), "ideas.db");
+  store = new BrainStore(path);
+  dump([plan("a"), plan("b")]);
+  const ids = store.getGraph(null).nodes.map(({ id }) => id);
+  store.saveTopics(null, [{ id: "one", name: "Letters", namedFor: 2, nodeIds: ids }]);
+  store.savePlaces({ [ids[0]!]: [1, 2, 3] });
+  store.close();
+  const db = new DatabaseSync(path);
+  db.exec("ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 3");
+  db.close();
+  store = new BrainStore(path);
+  // Nobody asked yet what the old ones are about.
+  const old = store.dumpWithoutAbouts()!;
+  expect(old).toMatchObject({ text: "Some words.", ideas: [{ title: "a" }, { title: "b" }] });
+  store.saveAbouts([
+    { id: ids[1]!, about: "Bees" },
+    { id: ids[0]!, about: null },
+  ]);
+  expect(store.dumpWithoutAbouts()).toBeNull();
+  expect(store.searchWords(["bees"])).toEqual([ids[1]]);
+  dump([plan("c", { about: "The alphabet" }), plan("d")]);
+  expect(store.dumpWithoutAbouts()).toBeNull();
+  const { nodes, topics } = store.getGraph(null);
+  expect(nodes.map(({ about }) => about)).toEqual([null, "Bees", "The alphabet", null]);
+  expect(nodes[0]!.place).toEqual([1, 2, 3]);
+  // Its name comes from a time when topics were found in another way.
+  expect(topics).toEqual([{ id: "one", name: "a", nodeIds: ids }]);
   store.close();
 });
 

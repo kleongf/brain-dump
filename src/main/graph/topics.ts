@@ -1,13 +1,11 @@
 import type { GraphNode, SpaceId } from "@shared/types";
 import {
   ALIKE_FROM,
-  ALIKE_SURE,
-  FEW_PULLS,
   FILE_LINK_COUNTS,
+  HOLDS_FROM,
   LONGEST_TOPIC_NAME,
   MOST_ALIKE,
   TOPIC_NUMBERS,
-  TOPICS_APART,
 } from "../config";
 import type { BrainStore, SavedTopic } from "../db";
 import { harmless, type PromptMessage } from "../llm";
@@ -25,13 +23,17 @@ export interface Pull {
  * idea first that the others hang on most. Ideas that nothing pulls are in no
  * topic. The same input always gives the same topics.
  *
- * This is the Louvain method: every idea starts alone and joins the neighbour
- * where it adds the most links beyond what chance would give. Then each group
- * counts as one idea, and it starts over until nothing moves.
+ * This is the Louvain method: every idea starts alone and joins the neighbours
+ * that pull it the most. Each idea that is already there has to be made up for
+ * with HOLDS_FROM. Then each group counts as one idea, and it starts over until
+ * nothing moves. That is known as the constant Potts model. The usual way
+ * compares with chance, and then small subjects run into each other as the
+ * graph grows.
  */
 export function findTopics(nodes: Pick<GraphNode, "id" | "mentions">[], pulls: Pull[]): string[][] {
   const indexOf = new Map(nodes.map(({ id }, index) => [id, index]));
   let links: Links = nodes.map(() => new Map<number, number>());
+  let sizes = nodes.map(() => 1);
   for (const { a, b, strength } of pulls) {
     const [one, other] = [indexOf.get(a), indexOf.get(b)];
     if (one === undefined || other === undefined) continue;
@@ -42,11 +44,12 @@ export function findTopics(nodes: Pick<GraphNode, "id" | "mentions">[], pulls: P
   const neighbours = links;
   let groupOf = nodes.map((_, index) => index);
   for (;;) {
-    const joined = joinNeighbours(links);
+    const joined = joinNeighbours(links, sizes);
     const count = new Set(joined).size;
     if (count === links.length) break;
     groupOf = groupOf.map((group) => joined[group]!);
     links = asOne(links, joined, count);
+    sizes = sumsOf(sizes, joined);
   }
 
   const groups = new Map<number, number[]>();
@@ -81,36 +84,41 @@ const sum = (numbers: Iterable<number>) => {
 };
 
 /** Which group each one ends up in, numbered from 0. */
-function joinNeighbours(links: Links): number[] {
-  const degrees = links.map((to) => sum(to.values()));
-  // With only a few ideas, chance would seem to give so much that topics fall apart.
-  const all = Math.max(sum(degrees), FEW_PULLS);
+function joinNeighbours(links: Links, sizes: number[]): number[] {
   const groupOf = links.map((_, index) => index);
-  const groupDegrees = [...degrees];
+  const groupSizes = [...sizes];
   let moved = true;
   while (moved) {
     moved = false;
     for (const [index, to] of links.entries()) {
       const own = groupOf[index]!;
-      groupDegrees[own]! -= degrees[index]!;
+      groupSizes[own]! -= sizes[index]!;
       const strengths = new Map([[own, 0]]);
       for (const [other, strength] of to) {
         if (other !== index) addTo(strengths, groupOf[other]!, strength);
       }
       const gain = (group: number) =>
-        strengths.get(group)! - (TOPICS_APART * groupDegrees[group]! * degrees[index]!) / all;
+        strengths.get(group)! - HOLDS_FROM * groupSizes[group]! * sizes[index]!;
       let best = own;
       for (const group of strengths.keys()) {
         // Clearly better, so that rounding cannot make it go back and forth.
         if (gain(group) > gain(best) + 1e-9) best = group;
       }
-      groupDegrees[best]! += degrees[index]!;
+      groupSizes[best]! += sizes[index]!;
       groupOf[index] = best;
       if (best !== own) moved = true;
     }
   }
   const numbers = new Map([...new Set(groupOf)].map((group, number) => [group, number]));
   return groupOf.map((group) => numbers.get(group)!);
+}
+
+function sumsOf(sizes: number[], groupOf: number[]): number[] {
+  const sums: number[] = [];
+  for (const [index, group] of groupOf.entries()) {
+    sums[group] = (sums[group] ?? 0) + sizes[index]!;
+  }
+  return sums;
 }
 
 function asOne(links: Links, groupOf: number[], count: number): Links {
@@ -205,7 +213,7 @@ export class Topics {
         .map(([b, score]) => ({
           a,
           b,
-          strength: Math.min(1, (score - ALIKE_FROM) / (ALIKE_SURE - ALIKE_FROM)),
+          strength: (score - ALIKE_FROM) / (1 - ALIKE_FROM),
         })),
     );
   }
@@ -260,6 +268,19 @@ function pullsOfLinks(nodes: GraphNode[], edges: { a: string; b: string }[]): Pu
 }
 
 // ── names ─────────────────────────────────────────────
+
+/** What most of these ideas are about, if there is such a thing. */
+export function sharedAbout(abouts: (string | null)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const about of abouts) {
+    const key = about?.toLowerCase();
+    if (!about || !key) continue;
+    const count = (counts.get(key) ?? 0) + 1;
+    if (count * 2 > abouts.length) return about;
+    counts.set(key, count);
+  }
+  return null;
+}
 
 const NAME = `You get a group of ideas from one person's notes. Name what they are about, as you would name a folder for them: 1 to 3 words, as exact as you can, and true for most of them. Answer with the name only.
 

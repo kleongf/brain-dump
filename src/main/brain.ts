@@ -31,7 +31,8 @@ import {
   SAME_LIKELY,
   USUAL_LIKENESS,
 } from "./config";
-import type { BrainStore, PlannedIdea } from "./db";
+import type { AboutLess, BrainStore, PlannedIdea } from "./db";
+import { findAbouts } from "./graph/about";
 import { askPrompt, fitsPrompt } from "./graph/ask";
 import {
   answersTo,
@@ -40,6 +41,7 @@ import {
   meaningOf,
   merge,
   nearest,
+  type Seen,
   type Vector,
 } from "./graph/find";
 import { findIdeas } from "./graph/ideas";
@@ -52,13 +54,12 @@ import {
   readReason,
   reasonPrompt,
   samePrompt,
-  sameTitle,
-  type Seen,
+  sameName,
   yesOf,
 } from "./graph/link";
 import type { Idea } from "./graph/split";
-import { namePrompt, readName, Topics } from "./graph/topics";
-import { type ChatServer, type PromptMessage, weigh, write } from "./llm";
+import { namePrompt, readName, sharedAbout, Topics } from "./graph/topics";
+import { type ChatServer, type PromptMessage, weigh, write, type WriteOptions } from "./llm";
 import type { ReadAs } from "./models";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
@@ -95,8 +96,8 @@ export class Brain {
   private readonly lanes = { dump: false, question: false };
   private readonly moving = new AbortController();
   private catchingUp = false;
-  /** While a topic gets a name. Stopped as soon as there is something else to do. */
-  private naming: AbortController | null = null;
+  /** While it does what can wait. Stopped as soon as there is something else to do. */
+  private idling: AbortController | null = null;
   private readonly topics: Topics;
   private closed = false;
 
@@ -121,7 +122,7 @@ export class Brain {
   close(): void {
     this.closed = true;
     this.moving.abort();
-    this.naming?.abort();
+    this.idling?.abort();
     for (const controller of this.working.values()) controller.abort();
   }
 
@@ -200,7 +201,7 @@ export class Brain {
         (error: unknown) => !this.closed && this.events.log(`[topics] ${String(error)}`),
       );
     }
-    void this.nameTopics();
+    void this.whileIdle();
     return this.store.getGraph(spaceId);
   }
 
@@ -259,33 +260,57 @@ export class Brain {
     if (!this.closed) for (const spaceId of changed) this.events.onGraph(spaceId);
   }
 
-  /** Give names to topics while there is nothing else to do. */
-  private async nameTopics(): Promise<void> {
-    if (this.naming) return;
-    this.naming = new AbortController();
-    const { signal } = this.naming;
+  /** What can wait until there is nothing else to do. */
+  private async whileIdle(): Promise<void> {
+    if (this.idling) return;
+    this.idling = new AbortController();
+    const { signal } = this.idling;
+    const isIdle = () => !this.closed && !this.busy && !signal.aborted;
     try {
-      while (!this.closed && !this.busy) {
-        const topic = this.store.topicToName(NAMED_FROM);
-        if (!topic) break;
-        // Not in the turn itself, because it may still be loading.
-        const server = await this.models.chat(signal);
-        const { text } = await this.turns.take(false, signal, () =>
-          write(server, namePrompt(topic.titles), {
-            sampling: REASON_SAMPLING,
-            maxTokens: MAX_NAME_TOKENS,
-            signal,
-          }),
-        );
-        if (signal.aborted) break;
-        this.store.nameTopic(topic.id, readName(text), topic.titles.length);
-        this.events.onGraph(topic.spaceId);
+      let isMore = true;
+      while (isMore && isIdle()) {
+        isMore = (await this.askAbout(signal)) || (await this.nameTopic(signal));
       }
     } catch (error) {
-      if (!signal.aborted) this.events.log(`[topics] ${String(error)}`);
+      if (!signal.aborted) this.events.log(`[idle] ${String(error)}`);
     } finally {
-      this.naming = null;
+      this.idling = null;
     }
+  }
+
+  /** Find out what the ideas of an old dump are about. Returns whether there was one. */
+  private async askAbout(signal: AbortSignal): Promise<boolean> {
+    const dump = this.store.dumpWithoutAbouts();
+    if (!dump) return false;
+    const abouts = await this.findAbouts(dump.text, dump.ideas, signal);
+    if (signal.aborted) return false;
+    this.store.saveAbouts(dump.ideas.map(({ id }, index) => ({ id, about: abouts[index]! })));
+    await this.catchUp();
+    return true;
+  }
+
+  private async nameTopic(signal: AbortSignal): Promise<boolean> {
+    const topic = this.store.topicToName(NAMED_FROM);
+    if (!topic) return false;
+    const { id, spaceId, titles } = topic;
+    const about = sharedAbout(topic.abouts);
+    if (about && this.store.nameTopic(id, readName(about), titles.length)) {
+      this.events.onGraph(spaceId);
+      return true;
+    }
+    // Not in the turn itself, because it may still be loading.
+    const server = await this.models.chat(signal);
+    const { text } = await this.turns.take(false, signal, () =>
+      write(server, namePrompt(titles), {
+        sampling: REASON_SAMPLING,
+        maxTokens: MAX_NAME_TOKENS,
+        signal,
+      }),
+    );
+    if (signal.aborted) return false;
+    this.store.nameTopic(id, readName(text), titles.length);
+    this.events.onGraph(spaceId);
+    return true;
   }
 
   // ── one after the other ─────────────────────────────
@@ -312,7 +337,7 @@ export class Brain {
   private async work(kind: EntryKind): Promise<void> {
     if (this.lanes[kind]) return;
     this.lanes[kind] = true;
-    this.naming?.abort();
+    this.idling?.abort();
     try {
       for (;;) {
         const entry = this.closed ? null : this.store.nextEntry(kind);
@@ -322,7 +347,7 @@ export class Brain {
     } finally {
       this.lanes[kind] = false;
     }
-    void this.nameTopics();
+    void this.whileIdle();
   }
 
   private async handle(entry: Entry): Promise<void> {
@@ -359,7 +384,7 @@ export class Brain {
   // ── dumps ───────────────────────────────────────────
 
   private async sort(entry: Entry, signal: AbortSignal): Promise<DumpResult> {
-    const ideas = await findIdeas(
+    const found = await findIdeas(
       entry.text,
       new Date(entry.createdAt),
       {
@@ -369,6 +394,7 @@ export class Brain {
       this.events.log,
       entry.source ? FILE_PART_TOKENS : DUMP_PART_TOKENS,
     );
+    const ideas = await this.withAbouts(entry.text, found, signal);
     const vectors = await this.meanings(ideas);
     signal.throwIfAborted();
     const known = this.store.getVectors(entry.spaceId);
@@ -389,8 +415,26 @@ export class Brain {
     return this.store.applyDump(entry.id, plan);
   }
 
+  /** A dump does not fail for this. Its ideas are then only harder to sort into topics. */
+  private async withAbouts(text: string, ideas: Idea[], signal: AbortSignal) {
+    let abouts: (string | null)[] = [];
+    try {
+      abouts = await this.findAbouts(text, ideas, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      this.events.log(`[about] ${String(error)}`);
+    }
+    return ideas.map((idea, index) => ({ ...idea, about: abouts[index] ?? null }));
+  }
+
+  private findAbouts(text: string, ideas: AboutLess[] | Idea[], signal: AbortSignal) {
+    return findAbouts(text, ideas, (prompt, schema) =>
+      this.write(prompt, schema, signal, REASON_SAMPLING),
+    );
+  }
+
   /** Without the model for it, ideas are still linked by their words. */
-  private async meanings(ideas: Idea[]): Promise<(Float32Array | null)[]> {
+  private async meanings(ideas: Seen[]): Promise<(Float32Array | null)[]> {
     try {
       return await this.models.meaning(ideas.map(meaningOf), "idea");
     } catch (error) {
@@ -402,7 +446,7 @@ export class Brain {
   /** Decide what a new idea belongs to: something in the graph, or in the same dump. */
   private async connect(
     spaceId: SpaceId,
-    { idea, vector }: { idea: Named; vector: Float32Array | null },
+    { idea, vector }: { idea: Seen; vector: Float32Array | null },
     known: Vector[],
     plan: PlannedIdea[],
     signal: AbortSignal,
@@ -418,13 +462,15 @@ export class Brain {
       ...this.store.searchWords(searchWords(meaningOf(idea)), spaceId, CANDIDATES),
       ...plan.map(({ key }) => key),
     ].filter((id) => !isRead.has(id) && !leaveOut.includes(id));
-    const candidates = [...alike.keys(), ...others].slice(0, CANDIDATES).flatMap((id): Seen[] => {
-      const planned = plan.find(({ key }) => key === id);
-      if (planned) return [{ id, title: planned.title, notes: planned.notes }];
-      const node = this.store.getNode(id);
-      // A file is linked to what is in it, and to nothing else.
-      return node && node.kind !== "source" ? [{ id, ...namedOf(node) }] : [];
-    });
+    const candidates = [...alike.keys(), ...others]
+      .slice(0, CANDIDATES)
+      .flatMap((id): Candidate[] => {
+        const planned = plan.find(({ key }) => key === id);
+        if (planned) return [{ ...planned, id }];
+        const node = this.store.getNode(id);
+        // A file is linked to what is in it, and to nothing else.
+        return node && node.kind !== "source" ? [{ id, ...seenOf(node) }] : [];
+      });
 
     const rated = await this.forEach(candidates, signal, async (server, candidate) => {
       const likeness = alike.get(candidate.id) ?? USUAL_LIKENESS;
@@ -444,15 +490,15 @@ export class Brain {
 
   private async isSame(
     server: ChatServer,
-    idea: Named,
-    candidate: Seen,
+    idea: Seen,
+    candidate: Candidate,
     likeness: number,
     signal: AbortSignal,
   ): Promise<boolean> {
     const node = this.store.getNode(candidate.id);
     // Ideas of one dump have just been told apart, and what the user edited stays as it is.
     if (!node || node.edited) return false;
-    if (sameTitle(idea, candidate)) return true;
+    if (sameName(idea, candidate)) return true;
     if (likeness < SAME_FROM) return false;
     return yesOf(await weigh(server, samePrompt(idea, candidate), signal)) >= SAME_LIKELY;
   }
@@ -467,7 +513,7 @@ export class Brain {
         const known = this.store.getVectors(node.spaceId);
         const vector = known.find((one) => one.id === id)?.vector ?? null;
         const others = known.filter((one) => !ids.includes(one.id));
-        const idea = namedOf(node);
+        const idea = seenOf(node);
         const it = { idea, vector };
         const { links } = await this.connect(node.spaceId, it, others, [], signal, ids);
         const added = this.store.addLinks(id, node.spaceId, links);
@@ -492,10 +538,15 @@ export class Brain {
     });
   }
 
-  private write(prompt: PromptMessage[], schema: object, signal: AbortSignal): Promise<string> {
+  private write(
+    prompt: PromptMessage[],
+    schema: object,
+    signal: AbortSignal,
+    sampling: WriteOptions["sampling"] = GRAPH_SAMPLING,
+  ): Promise<string> {
     return this.turns.take(false, signal, async () => {
       const server = await this.models.chat(signal);
-      const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, schema, signal };
+      const options = { sampling, maxTokens: MAX_IDEA_TOKENS, schema, signal };
       const { text } = await write(server, prompt, options);
       return text;
     });
@@ -538,7 +589,7 @@ export class Brain {
     await this.turns.take(true, signal, async () => {
       const server = await this.models.chat(signal);
       const rated = await fewAtOnce(maybe, async (one) => {
-        const prompt = fitsPrompt(entry.text, namedOf(one.node));
+        const prompt = fitsPrompt(entry.text, seenOf(one.node));
         return { ...one, likely: yesOf(await weigh(server, prompt, signal)) };
       });
       const nodes = chooseAnswers(rated).map(({ node }) => node);
@@ -574,13 +625,14 @@ async function fewAtOnce<T, R>(items: T[], ask: (item: T) => Promise<R>): Promis
   return results;
 }
 
-type Named = Pick<Idea, "title" | "notes">;
+type Candidate = Seen & { id: string };
 
-const namedOf = ({ title, notes }: GraphNode): Named => ({
+const seenOf = ({ title, about, notes }: GraphNode): Seen => ({
   title,
+  about,
   notes: notes.map(({ text }) => text),
 });
-const textOf = (node: GraphNode) => meaningOf(namedOf(node));
+const textOf = (node: GraphNode) => meaningOf(seenOf(node));
 
 /** A file or a web page is a node of its own, linked to every idea that came out of it. */
 function sourceNode(name: string, address: string | null, plan: PlannedIdea[]): PlannedIdea {
@@ -590,6 +642,7 @@ function sourceNode(name: string, address: string | null, plan: PlannedIdea[]): 
     title: name,
     notes: [],
     due: null,
+    about: null,
     passages: [],
     vector: null,
     sameAs: null,
