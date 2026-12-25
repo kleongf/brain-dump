@@ -1,1 +1,914 @@
-{}
+{
+  "lamp dims baby falls asleep no internet": [
+    {
+      "title": "Saffron Drift light self-dimming sleep bulb review",
+      "url": "https://the-gadgeteer.com/2014/11/20/saffron-drift-light-self-dimming-sleep-bulb-review",
+      "about": ""
+    },
+    {
+      "title": "I need to stop lights turning on while baby is sleeping",
+      "url": "https://community.smartthings.com/t/i-need-to-stop-lights-turning-on-while-baby-is-sleeping/15310/6",
+      "about": ""
+    },
+    {
+      "title": "Babytec Autofade bedside lamp review",
+      "url": "https://www.madeformums.com/reviews/babytec-autofade-bedside-lamp-review/",
+      "about": ""
+    },
+    {
+      "title": "Smart dimming for children's comfort",
+      "url": "https://us.shelly.com/blogs/use-cases/smart-dimming-for-childrens-comfort",
+      "about": ""
+    },
+    {
+      "title": "How this light could help your baby and you sleep better",
+      "url": "https://time.com/4061735/how-this-light-could-help-your-baby-and-you-sleep-better",
+      "about": ""
+    },
+    {
+      "title": "Best Baby Room Night Lights",
+      "url": "https://www.pampers.com/en-us/best-baby-products/nursery/best-baby-night-light",
+      "about": ""
+    }
+  ],
+  "breathing movement sensor smart lamp": [
+    {
+      "title": "Guided Breathing Lamp",
+      "url": "https://everydaywearableforhealth.github.io/assets/pdf/Guided_Breathing_Lamp.pdf",
+      "about": ""
+    },
+    {
+      "title": "This Arduino radar lets you control an LED with your breath",
+      "url": "https://developer.arm.com/community/arm-community-blogs/b/embedded-and-microcontrollers-blog/posts/this-arduino-radar-lets-you-control-an-led-with-your-breath",
+      "about": ""
+    },
+    {
+      "title": "This smart lamp tracks your sleep without touching you",
+      "url": "https://www.digitaltrends.com/contributor-content/this-smart-lamp-tracks-your-sleep-without-touching-you/",
+      "about": ""
+    },
+    {
+      "title": "Can a bedside lamp track sleep? A Xiaomi veteran thinks so",
+      "url": "https://kr-asia.com/can-a-bedside-lamp-track-sleep-a-xiaomi-veteran-thinks-so",
+      "about": ""
+    },
+    {
+      "title": "The Sleepal Lamp by Ningning Li Adds Contactless Sleep Tracking",
+      "url": "https://www.trendhunter.com/trends/sleepal-lamp",
+      "about": ""
+    },
+    {
+      "title": "Breathing lights: Walabot and Philips Hue",
+      "url": "https://hackster.io/hacksterhsv/breathing-lights-walabot-philips-hue-39ee06",
+      "about": ""
+    },
+    {
+      "title": "From PIR to mmWave: My Smart Lighting Automation in Home Assistant",
+      "url": "https://community.home-assistant.io/t/from-pir-to-mmwave-my-smart-lighting-automation-in-home-assistant/998423",
+      "about": ""
+    }
+  ],
+  "local smart home system no internet": [
+    {
+      "title": "A Smart Home With No Internet? It's More Possible Than It Sounds",
+      "url": "https://www.slashgear.com/2193004/smart-home-no-internet-local-network-setup/",
+      "about": ""
+    },
+    {
+      "title": "Offline smart homes: are they possible, and how",
+      "url": "https://cedia.org/homeowners/knowledge/offline-smart-homes-are-they-possible-how/",
+      "about": ""
+    },
+    {
+      "title": "Can You Have A Smart Home Without Internet?",
+      "url": "https://bgr.com/2048086/can-you-have-smart-home-without-internet",
+      "about": ""
+    },
+    {
+      "title": "13 Smart Home Gadgets for True Local Control (No Cloud Needed!)",
+      "url": "https://www.gadgetreview.com/smart-home-gadgets-for-true-local-control-no-cloud-needed",
+      "about": ""
+    },
+    {
+      "title": "Building a Truly Offline Smart Home: A Complete Guide to Local Processing",
+      "url": "https://www.vesternet.com/blogs/smart-home/building-a-truly-offline-smart-home-a-complete-guide-to-local-processing",
+      "about": ""
+    },
+    {
+      "title": "Does Home Assistant work without an internet connection?",
+      "url": "https://www.home-assistant.io/faq/works-without-internet/",
+      "about": ""
+    }
+  ],
+  "board game folding map bring places together": [
+    {
+      "title": "Rules of the Game",
+      "url": "https://clements.umich.edu/publication/childhood-in-america/rules-of-the-game/",
+      "about": ""
+    },
+    {
+      "title": "The Maps We Play",
+      "url": "https://geography.wisc.edu/histcart/2020-extras",
+      "about": ""
+    },
+    {
+      "title": "The best board games for travel lovers",
+      "url": "https://www.lonelyplanet.com/articles/best-board-games-travel",
+      "about": ""
+    },
+    {
+      "title": "Game maps",
+      "url": "https://crouchrarebooks.com/featured_items/game-maps/",
+      "about": ""
+    },
+    {
+      "title": "Foldable Game Boards: Folds, Sizes, Materials and Finishes",
+      "url": "https://herotime1.com/academy/design/design-101-for-foldable-game-boards/",
+      "about": ""
+    },
+    {
+      "title": "Forest Fire: game board as 2 folding mats",
+      "url": "https://www.thegamecrafter.com/games/forest-fire-game-board-as-2-folding-mats",
+      "about": ""
+    }
+  ],
+  "30 minute two player board game mechanics": [
+    {
+      "title": "The best 2-player board games",
+      "url": "https://www.pcgamer.com/best-2-player-board-games/",
+      "about": ""
+    },
+    {
+      "title": "Best two-player board games under 30 minutes",
+      "url": "https://moxboardinghouse.com/best-two-player-board-games-under-30-minutes",
+      "about": ""
+    },
+    {
+      "title": "Two-player games that won't turn you and your friend into enemies",
+      "url": "https://www.popsci.com/story/diy/best-two-player-board-games/",
+      "about": ""
+    },
+    {
+      "title": "Physical games, half an hour, two players, turn-based",
+      "url": "https://itch.io/physical-games/duration-half-hour/tag-turn-based/two-player",
+      "about": ""
+    },
+    {
+      "title": "The 15 Best 2-Player (1v1) Board Games for Competitive PVP",
+      "url": "https://whatnerd.com/best-two-player-board-games",
+      "about": ""
+    },
+    {
+      "title": "The 44 Best Two-Player Board Games",
+      "url": "https://slashfilm.com/681171/the-best-two-player-board-games",
+      "about": ""
+    }
+  ],
+  "create foldable map board game design": [
+    {
+      "title": "Foldable Game Boards: Folds, Sizes, Materials and Finishes",
+      "url": "https://herotime1.com/academy/design/design-101-for-foldable-game-boards/",
+      "about": ""
+    },
+    {
+      "title": "Types and Materials for Folding Game Boards",
+      "url": "https://herotime1.com/academy/pieces/types-and-materials-for-folding-game-boards/",
+      "about": ""
+    },
+    {
+      "title": "Design Your Own Board Game",
+      "url": "https://magazine.raspberrypi.com/articles/design-your-own-board-game",
+      "about": ""
+    },
+    {
+      "title": "Six-Fold Game Board",
+      "url": "https://thegamecrafter.com/make/products/SixFoldBoard",
+      "about": ""
+    },
+    {
+      "title": "Game Board Fold",
+      "url": "https://www.boardgamesmaker.com/pops/game-board-fold.html",
+      "about": ""
+    },
+    {
+      "title": "DIY folding board game",
+      "url": "https://makezine.com/article/maker-news/diy-folding-board-game/",
+      "about": ""
+    }
+  ],
+  "soap coffee grounds recipe": [
+    {
+      "title": "Simple Coffee Soap Project",
+      "url": "https://www.brambleberry.com/in-the-studio/projects/all-projects/simple-coffee-soap-project/PS000148.html",
+      "about": ""
+    },
+    {
+      "title": "Save Your Coffee Grounds! Turn Them in to Gardener's Soap",
+      "url": "https://www.hometalk.com/8466156/repurposed-coffee-grounds-to-gardener-s-soap",
+      "about": ""
+    },
+    {
+      "title": "Simple Coffee Soap DIY",
+      "url": "https://soapqueen.com/bath-and-body-tutorials/simple-coffee-soap-diy/",
+      "about": ""
+    },
+    {
+      "title": "How to Make Pretty + Exfoliating Coffee Soap",
+      "url": "https://heartscontentfarmhouse.com/coffee-soap-recipe/",
+      "about": ""
+    },
+    {
+      "title": "Coffee soap recipe",
+      "url": "https://makingsoapnaturally.com/coffee-soap-recipe",
+      "about": ""
+    },
+    {
+      "title": "Simple coffee soap recipe",
+      "url": "https://lovinsoap.com/simple-coffee-soap-recipe/",
+      "about": ""
+    }
+  ],
+  "coffee grounds soap ingredients": [
+    {
+      "title": "Simple Coffee Soap Project",
+      "url": "https://www.brambleberry.com/in-the-studio/projects/all-projects/simple-coffee-soap-project/PS000148.html",
+      "about": ""
+    },
+    {
+      "title": "How to make charcoal and coffee soap bars",
+      "url": "https://candlescience.com/learning/how-to-make-charcoal-and-coffee-soap-bars",
+      "about": ""
+    },
+    {
+      "title": "Coffee and Shea Butter Soap",
+      "url": "https://www.barakasheabutter.com/blogs/shea-butter-recipes/coffee-and-shea-butter-soap",
+      "about": ""
+    },
+    {
+      "title": "Post-brew coffee ground products - Google Patents",
+      "url": "https://patents.google.com/patent/US10465148",
+      "about": ""
+    },
+    {
+      "title": "How to Make Pretty + Exfoliating Coffee Soap",
+      "url": "https://heartscontentfarmhouse.com/coffee-soap-recipe/",
+      "about": ""
+    },
+    {
+      "title": "Exfoliating Black Soap Bar with Coffee Grounds",
+      "url": "https://www.barakasheabutter.com/blogs/shea-butter-recipes/exfoliating-black-soap-bar-with-coffee-grounds",
+      "about": ""
+    }
+  ],
+  "cost making soap coffee grounds": [
+    {
+      "title": "DIY Coffee Bean Soap",
+      "url": "https://www.goodreads.com/author_blog_posts/5630988-diy-coffee-bean-soap",
+      "about": ""
+    },
+    {
+      "title": "Save Your Coffee Grounds! Turn Them in to Gardener's Soap",
+      "url": "https://www.hometalk.com/8466156/repurposed-coffee-grounds-to-gardener-s-soap",
+      "about": ""
+    },
+    {
+      "title": "How to make a bar of soap",
+      "url": "https://www.artofmanliness.com/skills/how-to/how-to-make-bar-of-soap/",
+      "about": ""
+    },
+    {
+      "title": "Coffee soap",
+      "url": "https://cutoutandkeep.net/projects/coffee-soap",
+      "about": ""
+    },
+    {
+      "title": "Vanilla Coffee Soap",
+      "url": "https://www.simplystacie.net/vanilla-coffee-soap/",
+      "about": ""
+    },
+    {
+      "title": "Coffee and Cream Soap",
+      "url": "https://thriftyfun.com/Coffee-and-Cream-Soap-1.html",
+      "about": ""
+    }
+  ],
+  "community garden tool lending library how it works": [
+    {
+      "title": "Garden tool borrowing rules",
+      "url": "https://library.arlingtonva.us/borrow/the-shed/garden-tool-borrowing-rules/",
+      "about": ""
+    },
+    {
+      "title": "Tool Lending Library",
+      "url": "https://www.greenguerillas.org/tool-library-store",
+      "about": ""
+    },
+    {
+      "title": "Tool Lending Program",
+      "url": "https://forsyth.ces.ncsu.edu/community-gardens/tool-lending-program",
+      "about": ""
+    },
+    {
+      "title": "Establish a Community Tool Library",
+      "url": "https://www.stlouis-mo.gov/archives/planning/sustainability/toolkit/community-tool-library.cfm",
+      "about": ""
+    },
+    {
+      "title": "Tool Library: frequent questions",
+      "url": "https://greenguerillas.org/tool-library-faqs",
+      "about": ""
+    },
+    {
+      "title": "Garden tool share program",
+      "url": "https://dpr.dc.gov/service/garden-tool-share-program",
+      "about": ""
+    }
+  ],
+  "sharing garden tools neighborhood best practices": [
+    {
+      "title": "Tool-For-All: How to Host a Neighborhood Tool Share",
+      "url": "https://www.bobvila.com/articles/neighborhood-tool-share",
+      "about": ""
+    },
+    {
+      "title": "How to start a neighborhood tool share",
+      "url": "https://eartheasy.com/blogs/family-community/how-to-start-a-neighborhood-tool-share",
+      "about": ""
+    },
+    {
+      "title": "Establish a Community Tool Library",
+      "url": "https://www.stlouis-mo.gov/government/departments/planning/sustainability/toolkit/community-tool-library.cfm",
+      "about": ""
+    },
+    {
+      "title": "7 Challenges in Neighborly Equipment Sharing (How to Solve)",
+      "url": "https://www.farmstandapp.com/67353/7-challenges-in-neighborly-equipment-sharing-how-to-solve/",
+      "about": ""
+    },
+    {
+      "title": "Forming a community tool co-op",
+      "url": "https://www.motherearthnews.com/nature-and-environment/forming-community-tool-co-op-zmaz04amzsel",
+      "about": ""
+    },
+    {
+      "title": "Green Lents tool library",
+      "url": "https://www.aarp.org/livable-communities/housing/info-2019/green-lents-tool-library.html",
+      "about": ""
+    }
+  ],
+  "liability insurance broken borrowed garden tools": [
+    {
+      "title": "Borrowing tools and equipment on the job site",
+      "url": "https://acuity.com/the-focus/contractor/borrowing-tools--equipment-on-the-job-site",
+      "about": ""
+    },
+    {
+      "title": "Gardeners insurance",
+      "url": "https://www.marshcommercial.co.uk/for-business/contractors/gardeners-insurance.html",
+      "about": ""
+    },
+    {
+      "title": "Does your home insurance cover your garden?",
+      "url": "https://www.which.co.uk/news/article/does-your-home-insurance-cover-your-garden-aTtz30L4V9XA",
+      "about": ""
+    },
+    {
+      "title": "Shared farm equipment",
+      "url": "https://www.nationwide.com/lc/resources/farm-and-agribusiness/articles/shared-farm-equipment",
+      "about": ""
+    },
+    {
+      "title": "Tool insurance",
+      "url": "https://www.simplybusiness.co.uk/business-insurance/tool-insurance",
+      "about": ""
+    },
+    {
+      "title": "Insurance for gardeners",
+      "url": "https://gosuperscript.com/business-insurance/gardening-insurance",
+      "about": ""
+    }
+  ],
+  "greenhouse old windows south wall shed build": [
+    {
+      "title": "Blue greenhouse made from old windows",
+      "url": "https://www.finehomebuilding.com/readerproject/2010/05/30/blue-greenhouse-made-from-old-windows",
+      "about": ""
+    },
+    {
+      "title": "Old window greenhouse",
+      "url": "https://gardentherapy.ca/old-window-greenhouse/",
+      "about": ""
+    },
+    {
+      "title": "How to Build a Greenhouse",
+      "url": "https://homedepot.com/c/ah/how-to-build-a-greenhouse/9ba683603be9fa5395fab905443ffce",
+      "about": ""
+    },
+    {
+      "title": "Greenhouse Built From Discarded Windows",
+      "url": "https://makezine.com/article/home/gardening/greenhouse-built-from-discarded-windows/",
+      "about": ""
+    },
+    {
+      "title": "How to build a greenhouse",
+      "url": "https://abeautifulmess.com/how-to-build-a-greenhouse/",
+      "about": ""
+    },
+    {
+      "title": "Build a greenhouse with upcycled windows",
+      "url": "https://www.motherearthnews.com/diy/garden-and-yard/build-a-greenhouse-with-upcycled-windows-zmrz19fmzgsch/",
+      "about": ""
+    }
+  ],
+  "best old windows greenhouse construction glass type": [
+    {
+      "title": "What is the best type of window for use in building a green house",
+      "url": "https://www.hometalk.com/32150896/diy",
+      "about": ""
+    },
+    {
+      "title": "How do I choose the best greenhouse windows",
+      "url": "https://www.homequestionsanswered.com/how-do-i-choose-the-best-greenhouse-windows.htm",
+      "about": ""
+    },
+    {
+      "title": "Windows (forum)",
+      "url": "https://permies.com/t/45691/windows",
+      "about": ""
+    },
+    {
+      "title": "Best greenhouse glass",
+      "url": "https://greenhouseemporium.com/best-greenhouse-glass/",
+      "about": ""
+    },
+    {
+      "title": "Choices in greenhouse glazing",
+      "url": "https://www.waldeneffect.org/blog/Choices_in_greenhouse_glazing/",
+      "about": ""
+    },
+    {
+      "title": "Window Pane Greenhouse: Making A Greenhouse Out Of Old Windows",
+      "url": "https://gardeningknowhow.com/special/greenhouses/window-pane-greenhouse.htm",
+      "about": ""
+    }
+  ],
+  "common problems diy greenhouse construction mistakes": [
+    {
+      "title": "Don't make these 5 common greenhouse mistakes",
+      "url": "https://www.homesandgardens.com/gardens/greenhouse-mistakes",
+      "about": ""
+    },
+    {
+      "title": "How to Avoid 11 Common Greenhouse Mistakes",
+      "url": "https://gardenerspath.com/how-to/greenhouses-and-coldframes/avoid-common-greenhouse-mistakes/",
+      "about": ""
+    },
+    {
+      "title": "10 common greenhouse installation mistakes and how to avoid them",
+      "url": "https://www.greenhousestores.co.uk/blog/10-common-greenhouse-installation-mistakes-and-how-to-avoid-them",
+      "about": ""
+    },
+    {
+      "title": "Top 10 greenhouse gardening mistakes",
+      "url": "https://eartheasy.com/blogs/yard-garden/top-10-greenhouse-gardening-mistakes",
+      "about": ""
+    },
+    {
+      "title": "10 common greenhouse mistakes",
+      "url": "https://theseedcollection.com.au/10-common-greenhouse-mistakes",
+      "about": ""
+    },
+    {
+      "title": "7 Greenhouse Shed Design Mistakes That Kill Plants",
+      "url": "https://www.journeymanhq.com/?p=718579",
+      "about": ""
+    }
+  ],
+  "tide calendar swimmers diy": [
+    {
+      "title": "Tide times and the Tide Calendar",
+      "url": "https://www.seabreeze.com.au/Help/Weather/Tide-times-and-the-Tide-Calendar",
+      "about": ""
+    },
+    {
+      "title": "How to read a tide table",
+      "url": "https://www.theswimguide.org/2019/12/27/how-to-read-a-tide-table",
+      "about": ""
+    },
+    {
+      "title": "How to Read a Tide Calendar: What Is High Tide and Low Tide?",
+      "url": "https://oceancityvacation.com/resources/blog/how-to-read-a-tides-calendar/",
+      "about": ""
+    },
+    {
+      "title": "How to read a tide chart: our guide for coastal explorers",
+      "url": "https://www.advnture.com/how-to/read-tide-chart",
+      "about": ""
+    },
+    {
+      "title": "2025 tide calendar for Southern California",
+      "url": "https://www.santamonicabay.org/resources/2025-tide-calendar-for-southern-california-in-english",
+      "about": ""
+    },
+    {
+      "title": "How to Read a Tide Table",
+      "url": "https://seattleymca.org/node/2826976",
+      "about": ""
+    }
+  ],
+  "tide charts swimmers monthly calendar": [
+    {
+      "title": "Tide times and the Tide Calendar",
+      "url": "https://www.seabreeze.com.au/Help/Weather/Tide-times-and-the-Tide-Calendar",
+      "about": ""
+    },
+    {
+      "title": "High & Low Tide Times, and Monthly Tide Charts",
+      "url": "https://www.usharbors.com/tides/",
+      "about": ""
+    },
+    {
+      "title": "Tide Charts",
+      "url": "https://www.vims.edu/bayinfo/tidecharts/",
+      "about": ""
+    },
+    {
+      "title": "NOAA Tide Predictions Users Guide",
+      "url": "https://tidesandcurrents.noaa.gov/noaatidepredictionshelp.html",
+      "about": ""
+    },
+    {
+      "title": "Seabreeze Tide Calendar: Print a Month of Tides",
+      "url": "https://www.seabreeze.com.au/News/Weather/Seabreeze-Tide-Calendar-Print-a-Month-of-Tides_23356016.aspx",
+      "about": ""
+    },
+    {
+      "title": "Tide table",
+      "url": "https://en.wikipedia.com/wiki/Tide_table",
+      "about": ""
+    }
+  ],
+  "tide calendar for swimmers buy": [
+    {
+      "title": "Tide Clock and Tide Times",
+      "url": "https://apps.apple.com/app/id1345772130",
+      "about": ""
+    },
+    {
+      "title": "Tide Guide: Charts & Tables",
+      "url": "https://apps.apple.com/app/id1406371071",
+      "about": ""
+    },
+    {
+      "title": "Tide timer sport watch",
+      "url": "https://www.hammacher.com/product/tide-timer-sport-watch",
+      "about": ""
+    },
+    {
+      "title": "Tides PRO - Tide Times",
+      "url": "https://apps.apple.com/us/app/id1016528618?l=en-us",
+      "about": ""
+    },
+    {
+      "title": "Tide Table Chart",
+      "url": "https://apps.apple.com/app/id995895082",
+      "about": ""
+    }
+  ],
+  "local history audio guide app geolocation headphones": [
+    {
+      "title": "VoiceMap: Audio Tours & Guides",
+      "url": "https://apps.apple.com/app/id852027939",
+      "about": ""
+    },
+    {
+      "title": "Autio: Road Trip & Travel App",
+      "url": "https://apps.apple.com/app/id1300494609",
+      "about": ""
+    },
+    {
+      "title": "History Hiker",
+      "url": "https://apps.apple.com/us/app/id6478109363",
+      "about": ""
+    },
+    {
+      "title": "Here 'n There",
+      "url": "https://apps.apple.com/us/app/here-n-there/id6476897108",
+      "about": ""
+    },
+    {
+      "title": "GPS City Guide",
+      "url": "https://apps.apple.com/app/id6780314432",
+      "about": ""
+    },
+    {
+      "title": "HearHere History",
+      "url": "https://apps.apple.com/bf/app/id6757725839",
+      "about": ""
+    }
+  ],
+  "free geolocation api mobile app location tracking": [
+    {
+      "title": "Geolocation API",
+      "url": "https://developers.google.com/maps/documentation/geolocation",
+      "about": ""
+    },
+    {
+      "title": "Free API package",
+      "url": "https://www.bigdatacloud.com/free-api",
+      "about": ""
+    },
+    {
+      "title": "Make a running tracker with Geolocation API",
+      "url": "https://medium.com/geekculture/make-a-running-tracker-with-geolocation-api-8b2ac541196e",
+      "about": ""
+    },
+    {
+      "title": "Using Location on Android",
+      "url": "https://abstractapi.com/guides/geolocation-app-development",
+      "about": ""
+    },
+    {
+      "title": "How to develop a mobile application with a geolocation feature",
+      "url": "https://ipinfo.io/blog/how-to-develop-a-mobile-application-software-with-a-geolocation-feature",
+      "about": ""
+    }
+  ],
+  "trigger audio playback based on user location": [
+    {
+      "title": "Play Audio based on location?",
+      "url": "https://community.appinventor.mit.edu/t/play-audio-based-on-location/74447",
+      "about": ""
+    },
+    {
+      "title": "Location-based personal audio",
+      "url": "https://patents.justia.com/patent/20190246235",
+      "about": ""
+    },
+    {
+      "title": "@mezzo-forte/geoxp",
+      "url": "https://www.npmjs.com/package/@mezzo-forte/geoxp",
+      "about": ""
+    },
+    {
+      "title": "I need to playback an audio file at a specified GPS based location",
+      "url": "https://community.thunkable.com/t/i-need-to-playback-an-audio-file-at-a-specified-gps-based-location/3888272",
+      "about": ""
+    },
+    {
+      "title": "GPS audio tours: how they work",
+      "url": "https://autio.com/here-and-there/gps-audio-tours-how-they-work",
+      "about": ""
+    }
+  ],
+  "us small drone max altitude no waiver": [
+    {
+      "title": "Part 107 Waivers",
+      "url": "https://www.faa.gov/uas/commercial_operators/part_107_waivers",
+      "about": ""
+    },
+    {
+      "title": "Small Unmanned Aircraft Systems (UAS) Regulations (Part 107)",
+      "url": "https://www.faa.gov/newsroom/small-unmanned-aircraft-systems-uas-regulations-part-107",
+      "about": ""
+    },
+    {
+      "title": "How high can I fly my drone",
+      "url": "https://dronexl.co/2022/01/17/how-high-can-i-fly-my-drone",
+      "about": ""
+    },
+    {
+      "title": "Operation and certification of small unmanned aircraft systems",
+      "url": "https://www.federalregister.gov/documents/2016/06/28/2016-15079/operation-and-certification-of-small-unmanned-aircraft-systems",
+      "about": ""
+    },
+    {
+      "title": "Section 4. Airspace Access for UAS",
+      "url": "https://www.faa.gov/air_traffic/publications/atpubs/aip_html/chap11_section_4.html",
+      "about": ""
+    }
+  ],
+  "faa drone regulations above 400 feet": [
+    {
+      "title": "Small Unmanned Aircraft Systems (UAS) Regulations (Part 107)",
+      "url": "https://www.faa.gov/newsroom/small-unmanned-aircraft-systems-uas-regulations-part-107",
+      "about": ""
+    },
+    {
+      "title": "Airspace 101 – Rules of the Sky",
+      "url": "https://www.faa.gov/uas/recreational_fliers/where_can_i_fly/airspace_101",
+      "about": ""
+    },
+    {
+      "title": "Section 2. Small Unmanned Aircraft System (sUAS)",
+      "url": "https://www.faa.gov/air_traffic/publications/atpubs/aip_html/chap11_section_2.html",
+      "about": ""
+    },
+    {
+      "title": "ENR 8.4 Airspace Access for UAS",
+      "url": "https://www.faa.gov/Air_traffic/publications/atpubs/aip_html/part2_enr_section_8.4.html",
+      "about": ""
+    }
+  ],
+  "consequences flying drone over 400 feet us": [
+    {
+      "title": "FAA Proposed $341,413 in Civil Penalties Against Drone Operators",
+      "url": "https://www.faa.gov/newsroom/faa-proposed-341413-civil-penalties-against-drone-operators",
+      "about": ""
+    },
+    {
+      "title": "What Happens If You Fly A Drone Above 400 Feet?",
+      "url": "https://pilotinstitute.com/drones-above-400-feet/",
+      "about": ""
+    },
+    {
+      "title": "Can I Fly My Drone Above 400 Feet? Understanding the Altitude Limit",
+      "url": "https://pilotinstitute.com/drone-altitute/",
+      "about": ""
+    },
+    {
+      "title": "Drone regulations: everything you need to know for safe and legal drone flight",
+      "url": "https://www.space.com/drone-regulations-everything-you-need-to-know",
+      "about": ""
+    }
+  ],
+  "moka pot invention year history": [
+    {
+      "title": "How the Moka Pot Stood the Test of Time",
+      "url": "https://imbibemagazine.com/how-the-moka-pot-stood-the-test-of-time/",
+      "about": ""
+    },
+    {
+      "title": "Alfonso Bialetti",
+      "url": "https://www.wikipedia.org/wiki/Alfonso_Bialetti",
+      "about": ""
+    },
+    {
+      "title": "Moka pot",
+      "url": "https://www.Wikipedia.com/wiki/Moka_pot",
+      "about": ""
+    },
+    {
+      "title": "Moka Express, a masterpiece of design and communication",
+      "url": "https://domusweb.it/en/design/2023/02/12/moka-express-a-masterpiece-of-design-and-communication.html",
+      "about": ""
+    },
+    {
+      "title": "The history of the moka pot",
+      "url": "https://sundaybaker.co/the-history-of-the-moka-pot/",
+      "about": ""
+    }
+  ],
+  "moka pot origin story history": [
+    {
+      "title": "How the Moka Pot Stood the Test of Time",
+      "url": "https://imbibemagazine.com/how-the-moka-pot-stood-the-test-of-time/",
+      "about": ""
+    },
+    {
+      "title": "How to make coffee in a moka pot",
+      "url": "https://atlasobscura.com/articles/make-coffee-moka-pot",
+      "about": ""
+    },
+    {
+      "title": "The history of the moka pot",
+      "url": "https://sundaybaker.co/the-history-of-the-moka-pot/",
+      "about": ""
+    },
+    {
+      "title": "A Short History of the Bialetti Moka Express",
+      "url": "https://www.essentialitaly.co.uk/blog/a-short-history-of-the-bialetti-moka-express",
+      "about": ""
+    },
+    {
+      "title": "History of the moka pot",
+      "url": "https://coolhunting.com/design/history-moka-pot/",
+      "about": ""
+    }
+  ],
+  "weight single sheet 80g a4 paper": [
+    {
+      "title": "A4 paper 80gsm explained: is it the right weight for your printing needs",
+      "url": "https://stationery.lazada.sg/a4-paper-80gsm-explained-is-it-the-right-weight-for-your-printing-needs-20260804/",
+      "about": ""
+    },
+    {
+      "title": "What 80gsm A4 paper means and how to choose the right weight",
+      "url": "https://stationery.lazada.sg/what-80gsm-a4-paper-means-and-how-to-choose-the-right-weight-for-printing-20260804/",
+      "about": ""
+    },
+    {
+      "title": "What Is The Weight Of A Sheet Of Paper?",
+      "url": "https://www.papersizes.org/weight-of-sheets.htm",
+      "about": ""
+    },
+    {
+      "title": "Understanding A4 paper weight: 70gsm vs 80gsm",
+      "url": "https://stationery.lazada.sg/understanding-a4-paper-weight-gsm-70gsm-vs-80gsm-and-which-to-choose-20260802/",
+      "about": ""
+    }
+  ],
+  "paper weight gsm physical dimensions a4": [
+    {
+      "title": "Papers and boards: category and standards",
+      "url": "https://resource.download.wjec.co.uk/vtc/2016-17/16-17_1-4/website/category/5/1papers_and_boards/category_and_standards/index.html",
+      "about": ""
+    },
+    {
+      "title": "A4 copy paper gsm explained",
+      "url": "https://stationery.lazada.sg/a4-copy-paper-gsm-explained-how-to-choose-the-right-weight-for-your-printing-tasks-sg/",
+      "about": ""
+    },
+    {
+      "title": "Paper size guide",
+      "url": "https://www.hobbycraft.co.uk/help-centre/further-info/cp-paper-size-guide.html",
+      "about": ""
+    },
+    {
+      "title": "70gsm A4 paper explained: practical meaning and weight comparisons",
+      "url": "https://stationery.lazada.sg/70gsm-a4-paper-explained-practical-meaning-and-weight-comparisons-sg/",
+      "about": ""
+    }
+  ],
+  "bread internal temperature done": [
+    {
+      "title": "Testing bread for doneness",
+      "url": "https://www.americastestkitchen.com/how-tos/5719-testing-bread-for-doneness",
+      "about": ""
+    },
+    {
+      "title": "Internal temperature of bread",
+      "url": "https://bakeitwithlove.com/internal-temperature-of-bread",
+      "about": ""
+    },
+    {
+      "title": "Bread temp when done",
+      "url": "https://inkbird.com/blogs/recipes/bread-temp-when-done",
+      "about": ""
+    },
+    {
+      "title": "Using a thermometer with yeast bread",
+      "url": "https://www.kingarthurbaking.com/blog/2017/04/07/using-a-thermometer-with-yeast-bread",
+      "about": ""
+    },
+    {
+      "title": "On Internal Temperatures in Bread Baking",
+      "url": "https://wordloaf.substack.com/p/on-internal-temperatures-in-bread",
+      "about": ""
+    }
+  ],
+  "how to tell if bread is done": [
+    {
+      "title": "How to tell if bread is done",
+      "url": "https://www.kingarthurbaking.com/blog/2023/05/31/how-to-tell-if-bread-is-done",
+      "about": ""
+    },
+    {
+      "title": "How to tell if bread is done baking",
+      "url": "https://kitchenaid.com/pinch-of-help/major-appliances/how-to-tell-if-bread-is-done-baking.html",
+      "about": ""
+    },
+    {
+      "title": "Testing bread for doneness",
+      "url": "https://www.americastestkitchen.com/how-tos/5719-testing-bread-for-doneness",
+      "about": ""
+    },
+    {
+      "title": "How To Know When Bread Is Done Baking",
+      "url": "https://tastingtable.com/928183/how-to-know-when-bread-is-done-baking",
+      "about": ""
+    },
+    {
+      "title": "How to know when bread is fully baked",
+      "url": "https://www.completelydelicious.com/tips/know-bread-fully-baked/",
+      "about": ""
+    }
+  ],
+  "ideal oven temperature for bread": [
+    {
+      "title": "Perfect Bread Baking Temperatures: Complete Guide",
+      "url": "https://spice.alibaba.com/spice-basics/what-temp-to-cook-bread",
+      "about": ""
+    },
+    {
+      "title": "The Best Oven Temperature For Fresh-Baked Sourdough Bread Every Time",
+      "url": "https://www.tastingtable.com/2188258/best-oven-temperature-sourdough-bread/",
+      "about": ""
+    },
+    {
+      "title": "What is the Ideal Oven Temperature for Baking Bread?",
+      "url": "https://thebreadguide.com/what-is-the-ideal-oven-temperature-for-baking-bread",
+      "about": ""
+    },
+    {
+      "title": "What temperature should I bake bread",
+      "url": "https://busbysbakery.com/what-temperature-should-i-bake-bread",
+      "about": ""
+    },
+    {
+      "title": "Homemade bread: temperature is key",
+      "url": "https://blog.thermoworks.com/homemade-bread-temperature-is-key/",
+      "about": ""
+    }
+  ]
+}
