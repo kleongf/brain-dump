@@ -9,5 +9,5 @@ out/
 *.wav
 build/uv
 test-results/
-trial-report.jsonl
+trial-report*.md
 .sample/
