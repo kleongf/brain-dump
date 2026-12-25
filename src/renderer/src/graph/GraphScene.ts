@@ -249,7 +249,7 @@ export class GraphScene {
       const look = {
         node,
         color: this.colors.kinds[node.kind],
-        radius: 4.2 + 1.5 * Math.sqrt(links) + 1.2 * Math.sqrt(node.mentions - 1),
+        radius: 4.2 + 1.5 * Math.sqrt(links) + 1.2 * Math.sqrt(Math.max(0, node.mentions - 1)),
       };
       const old = this.shown.get(node.id);
       const ball: Ball = old
