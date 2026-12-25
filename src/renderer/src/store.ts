@@ -169,6 +169,14 @@ export function lightUp(lit: string[]): void {
   set({ lit });
 }
 
+/** Remember where ideas came to rest in the 3D view. */
+export async function savePlaces(places: Record<string, [number, number, number]>): Promise<void> {
+  const withPlace = (node: GraphNode) => ({ ...node, place: places[node.id] ?? node.place });
+  // The main process sends no event for this, because nothing else shows it.
+  set(({ graph }) => ({ graph: { ...graph, nodes: graph.nodes.map(withPlace) } }));
+  await api.savePlaces(places);
+}
+
 export function setView(view: View): void {
   set({ view, settingsOpen: false });
 }

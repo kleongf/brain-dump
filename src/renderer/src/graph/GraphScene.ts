@@ -1,0 +1,637 @@
+import { findTopics, type Topic } from "@shared/topics";
+import type { Graph, GraphNode } from "@shared/types";
+import {
+  AdditiveBlending,
+  Color,
+  PerspectiveCamera,
+  Scene,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { type Body, Layout, type Place } from "./layout";
+import {
+  type Colors,
+  makeBalls,
+  makeClouds,
+  makeSky,
+  makeStars,
+  readColors,
+  type Rgb,
+} from "./look";
+import { type Box, chooseLabels, framing, type Insets, pick, type Spot } from "./view";
+
+export interface Focus {
+  /** The open idea. */
+  nodeId: string | null;
+  /** Ideas that a question found. */
+  lit: string[];
+  /** How much of the right side the idea's panel covers, in pixels. */
+  covered: number;
+}
+
+interface Listeners {
+  /** An idea was clicked, or null for the sky. */
+  onPick(id: string | null): void;
+  onHover(id: string | null): void;
+  /** Ideas came to rest at new places. */
+  onRest(places: Record<string, Place>): void;
+}
+
+/** An idea as it is drawn. */
+interface Ball {
+  node: GraphNode;
+  body: Body;
+  color: Rgb;
+  radius: number;
+  /** From 0 to 1 while it appears. */
+  grown: number;
+  /** 1 is normal, less is dim, more glows. It moves towards `goal`. */
+  light: number;
+  goal: number;
+  label: HTMLElement;
+  labelSize: { width: number; height: number };
+  labelShown: boolean;
+}
+
+interface Flight {
+  start: number;
+  length: number;
+  from: { target: Vector3; back: Vector3; distance: number; shift: [number, number] };
+  to: { target: Vector3; back: Vector3; distance: number; shift: [number, number] };
+}
+
+const MOST_LABELS = 40;
+/** Smaller balls than this, in pixels, have no name unless they matter. */
+const SMALLEST_NAMED = 4.5;
+const FLIGHT = 1100;
+/** Room around a ball for its glow and name, in pixels. */
+const MARGIN = { x: 80, y: 30 };
+/** How far to turn on the way to an idea, so that one sees the depth. */
+const TURN = 0.35;
+const UP = new Vector3(0, 1, 0);
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const ease = (part: number) => (part < 0.5 ? 4 * part ** 3 : 1 - (2 - 2 * part) ** 3 / 2);
+
+/** Always the same for an idea, so its topic keeps its color. */
+function hueOf(id: string): number {
+  let sum = 0;
+  for (const letter of id) sum = (sum * 31 + letter.charCodeAt(0)) % 9973;
+  return (sum * 137.5) % 360;
+}
+
+const mix = (from: number, to: number, part: number) => from + (to - from) * part;
+
+/**
+ * The 3D view. It draws only while something moves: the ideas, the camera, or
+ * the light on them. Everything that can start a movement calls `wake`.
+ */
+export class GraphScene {
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(50, 1, 1, 20_000);
+  private readonly controls: OrbitControls;
+  private readonly layout = new Layout();
+  private readonly colors: Colors;
+  private readonly balls = makeBalls();
+  /** A cloud of color behind each topic. */
+  private readonly clouds = makeClouds();
+  private readonly links: LineSegments2;
+  /** Links that belong to what is in focus. */
+  private readonly brightLinks: LineSegments2;
+  private readonly labels = document.createElement("div");
+  private readonly watcher: ResizeObserver;
+
+  private readonly shown = new Map<string, Ball>();
+  private edges: Graph["edges"] = [];
+  private focus: Focus = { nodeId: null, lit: [], covered: 0 };
+  private hovered: string | null = null;
+  private topics: (Topic & { color: Rgb })[] = [];
+  /** The ideas that topics are named after. */
+  private centers = new Set<string>();
+  private neighbours = new Map<string, Set<string>>();
+  private size = { width: 1, height: 1 };
+  private frame = 0;
+  private lastDrawn = 0;
+  private flight: Flight | null = null;
+  /** How far the middle of the view is from the middle of the canvas. */
+  private shift: [number, number] = [0, 0];
+  /** The person has turned or zoomed since the camera last moved by itself. */
+  private steered = false;
+  private linksMoved = true;
+  private spots: Spot[] = [];
+  private labelBoxes: Box[] = [];
+  private pressed: { x: number; y: number } | null = null;
+
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly listeners: Listeners,
+  ) {
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+    const canvas = this.renderer.domElement;
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.className = "absolute inset-0 outline-none";
+    this.renderer.setPixelRatio(devicePixelRatio);
+    this.labels.setAttribute("aria-hidden", "true");
+    this.labels.className = "pointer-events-none absolute inset-0 overflow-hidden";
+    host.append(canvas, this.labels);
+
+    this.colors = readColors(host);
+    const line = { vertexColors: true, transparent: true, depthTest: false, depthWrite: false };
+    const makeLinks = (linewidth: number, opacity: number) => {
+      const material = new LineMaterial({
+        ...line,
+        linewidth,
+        opacity,
+        blending: AdditiveBlending,
+      });
+      const links = new LineSegments2(new LineSegmentsGeometry(), material);
+      links.frustumCulled = false;
+      links.renderOrder = 1;
+      return links;
+    };
+    this.links = makeLinks(1.4, 0.5);
+    this.brightLinks = makeLinks(2.6, 0.95);
+    this.scene.add(
+      makeSky(this.colors),
+      makeStars(devicePixelRatio),
+      this.clouds,
+      this.links,
+      this.brightLinks,
+      this.balls,
+    );
+
+    this.camera.position.set(0, 40, 400);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.09;
+    this.controls.rotateSpeed = 0.7;
+    this.controls.zoomToCursor = true;
+    this.controls.minDistance = 25;
+    this.controls.addEventListener("start", () => {
+      this.flight = null;
+      this.steered = true;
+      this.wake();
+    });
+    this.controls.addEventListener("change", () => this.wake());
+
+    canvas.addEventListener("pointermove", (event) => this.pointAt(event));
+    canvas.addEventListener("pointerleave", () => this.hover(null));
+    canvas.addEventListener("pointerdown", ({ offsetX: x, offsetY: y }) => {
+      this.pressed = { x, y };
+    });
+    canvas.addEventListener("pointerup", ({ offsetX: x, offsetY: y, button }) => {
+      const { pressed } = this;
+      this.pressed = null;
+      // Otherwise the person turned the view.
+      if (button !== 0 || !pressed || Math.hypot(x - pressed.x, y - pressed.y) > 4) return;
+      this.listeners.onPick(pick(x, y, this.spots, this.labelBoxes));
+    });
+    canvas.addEventListener("webglcontextrestored", () => this.wake());
+
+    this.watcher = new ResizeObserver(() => this.resize());
+    this.watcher.observe(host);
+    this.resize();
+    // Names are wider or narrower once the font is there.
+    void document.fonts.ready.then(() => {
+      for (const ball of this.shown.values()) this.measure(ball);
+      this.wake();
+    });
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = -1;
+    this.watcher.disconnect();
+    this.controls.dispose();
+    this.balls.geometry.dispose();
+    this.clouds.geometry.dispose();
+    this.renderer.dispose();
+    // A window only gets a few of these, and each space makes a new one.
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+    this.labels.remove();
+  }
+
+  // ── what to show ────────────────────────────────────
+
+  setGraph(graph: Graph): void {
+    const first = this.shown.size === 0;
+    this.edges = graph.edges;
+    this.neighbours = new Map(graph.nodes.map(({ id }) => [id, new Set<string>()]));
+    for (const { a, b } of graph.edges) {
+      this.neighbours.get(a)?.add(b);
+      this.neighbours.get(b)?.add(a);
+    }
+    this.topics = findTopics(graph)
+      .filter(({ nodeIds }) => nodeIds.length > 2)
+      .map((topic) => ({ ...topic, color: this.colors.topic(hueOf(topic.nodeIds[0]!)) }));
+    this.centers = new Set(this.topics.map(({ nodeIds }) => nodeIds[0]!));
+    this.layout.update(graph);
+    if (this.layout.moving && (first || reducedMotion.matches)) {
+      while (!this.layout.step());
+      this.rest();
+    }
+
+    const left = new Set(this.shown.keys());
+    for (const node of graph.nodes) {
+      left.delete(node.id);
+      const links = this.neighbours.get(node.id)!.size;
+      const look = {
+        node,
+        color: this.colors.kinds[node.kind],
+        radius: 4.2 + 1.5 * Math.sqrt(links) + 1.2 * Math.sqrt(node.mentions - 1),
+      };
+      const old = this.shown.get(node.id);
+      const ball: Ball = old
+        ? Object.assign(old, look)
+        : {
+            ...look,
+            body: this.layout.bodies.get(node.id)!,
+            grown: reducedMotion.matches ? 1 : 0,
+            light: 1,
+            goal: 1,
+            label: this.makeLabel(node.id),
+            labelSize: { width: 0, height: 0 },
+            labelShown: false,
+          };
+      this.shown.set(node.id, ball);
+      if (ball.label.textContent !== node.title) {
+        ball.label.textContent = node.title;
+        this.measure(ball);
+      }
+      ball.label.style.textDecoration = node.done ? "line-through" : "";
+    }
+    for (const id of left) {
+      this.shown.get(id)!.label.remove();
+      this.shown.delete(id);
+    }
+    this.balls.reserve(this.shown.size);
+    this.clouds.reserve(this.topics.length);
+    this.light();
+    if (first) this.showAll(false);
+  }
+
+  setFocus(focus: Focus): void {
+    const before = this.focus;
+    this.focus = focus;
+    this.light();
+    const animate = this.lastDrawn > 0;
+    const opened = focus.nodeId !== before.nodeId ? this.shown.get(focus.nodeId ?? "") : undefined;
+    const found = focus.lit.join() !== before.lit.join() ? focus.lit : [];
+    if (opened) {
+      const near = [...this.neighbours.get(opened.node.id)!];
+      this.fly([opened.node.id, ...near], animate, opened.body);
+    } else if (found.length) {
+      this.fly(found, animate);
+    } else if (focus.covered !== before.covered) {
+      this.move(
+        this.controls.target.clone(),
+        this.camera.position.distanceTo(this.controls.target),
+        animate,
+        0,
+      );
+    }
+  }
+
+  /** Shows an idea's name and brightens it, as if the pointer were on it. */
+  hover(id: string | null): void {
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.renderer.domElement.style.cursor = id ? "pointer" : "";
+    this.listeners.onHover(id);
+    this.light();
+  }
+
+  showAll(animate = true): void {
+    this.fly([...this.shown.keys()], animate, undefined, 0);
+  }
+
+  // ── the camera ──────────────────────────────────────
+
+  private get insets(): Insets {
+    return { left: 44, right: this.focus.covered, top: 56, bottom: 56 };
+  }
+
+  /** Go where all of these can be seen, or close to `center` if there is one. */
+  private fly(ids: string[], animate: boolean, center?: Body, turn = TURN): void {
+    const points = ids.flatMap((id) => {
+      const body = this.shown.get(id)?.body;
+      return body ? [new Vector3(body.x, body.y, body.z)] : [];
+    });
+    if (!points.length) return;
+    const back = this.back().applyAxisAngle(UP, animate && !reducedMotion.matches ? turn : 0);
+    const place = center && new Vector3(center.x, center.y, center.z);
+    const { target, distance } = framing(
+      points,
+      this.camera,
+      back,
+      this.size,
+      this.insets,
+      MARGIN,
+      place,
+    );
+    // Neighbours can be far away. The idea itself matters more.
+    this.move(target, Math.min(Math.max(distance, 140), place ? 420 : Infinity), animate, turn);
+  }
+
+  /** From what the camera looks at to the camera. */
+  private back(): Vector3 {
+    return this.camera.position.clone().sub(this.controls.target).normalize();
+  }
+
+  private move(target: Vector3, distance: number, animate: boolean, turn: number): void {
+    const { left, right, top, bottom } = this.insets;
+    const calm = !animate || reducedMotion.matches;
+    const back = this.back();
+    this.flight = {
+      start: performance.now(),
+      length: calm ? 0 : FLIGHT,
+      from: {
+        target: this.controls.target.clone(),
+        back,
+        distance: this.camera.position.distanceTo(this.controls.target),
+        shift: this.shift,
+      },
+      to: {
+        target,
+        back: back.clone().applyAxisAngle(UP, calm ? 0 : turn),
+        distance,
+        shift: [(right - left) / 2, (bottom - top) / 2],
+      },
+    };
+    this.steered = false;
+    this.wake();
+  }
+
+  private advance(now: number): void {
+    const { flight } = this;
+    if (!flight) return;
+    const { from, to } = flight;
+    const part = flight.length ? Math.min(1, (now - flight.start) / flight.length) : 1;
+    const eased = ease(part);
+    this.controls.target.lerpVectors(from.target, to.target, eased);
+    const distance = from.distance * (to.distance / from.distance) ** eased;
+    const back = from.back.clone().lerp(to.back, eased).normalize();
+    this.camera.position.copy(this.controls.target).addScaledVector(back, distance);
+    this.shift = [mix(from.shift[0], to.shift[0], eased), mix(from.shift[1], to.shift[1], eased)];
+    if (part === 1) this.flight = null;
+  }
+
+  private resize(): void {
+    const { clientWidth: width, clientHeight: height } = this.host;
+    if (!width || !height) return;
+    this.size = { width, height };
+    this.renderer.setSize(width, height);
+    this.camera.aspect = width / height;
+    if (!this.steered && this.shown.size && !this.focus.nodeId && !this.focus.lit.length) {
+      this.showAll(false);
+    }
+    // Resizing clears the canvas, so waiting for the next frame would flicker.
+    this.draw(performance.now());
+  }
+
+  // ── light ───────────────────────────────────────────
+
+  /** Decide how bright everything is. */
+  private light(): void {
+    const { nodeId, lit } = this.focus;
+    const found = new Set(lit);
+    const near = this.neighbours.get(nodeId ?? "");
+    const calm = !near && !found.size;
+    for (const [id, ball] of this.shown) {
+      ball.goal =
+        id === nodeId || id === this.hovered
+          ? 1.6
+          : found.has(id)
+            ? 1.45
+            : near?.has(id)
+              ? 1.05
+              : calm
+                ? ball.node.done
+                  ? 0.55
+                  : 1
+                : 0.3;
+      if (reducedMotion.matches) ball.light = ball.goal;
+    }
+    this.linksMoved = true;
+    this.wake();
+  }
+
+  private isBright({ a, b }: { a: string; b: string }): boolean {
+    const { nodeId, lit } = this.focus;
+    const ends = [this.hovered, nodeId];
+    return ends.includes(a) || ends.includes(b) || (lit.includes(a) && lit.includes(b));
+  }
+
+  // ── drawing ─────────────────────────────────────────
+
+  /** Something is about to change on screen. */
+  private wake(): void {
+    if (this.frame !== 0) return;
+    this.host.dataset.drawing = "true";
+    this.frame = requestAnimationFrame((now) => {
+      this.frame = 0;
+      this.draw(now);
+      if (!this.frame) this.host.dataset.drawing = "false";
+    });
+  }
+
+  private draw(now: number): void {
+    // After a pause, the first step should not be a jump.
+    const passed = Math.min(50, now - this.lastDrawn);
+    this.lastDrawn = now;
+    let more = false;
+    if (this.layout.moving) {
+      if (this.layout.step()) this.rest();
+      this.linksMoved = true;
+      more = true;
+    }
+    const part = 1 - Math.exp(-passed / 110);
+    for (const ball of this.shown.values()) {
+      if (ball.light !== ball.goal) {
+        ball.light = mix(ball.light, ball.goal, part);
+        if (Math.abs(ball.light - ball.goal) < 0.01) ball.light = ball.goal;
+        this.linksMoved = true;
+        more = true;
+      }
+      if (ball.grown < 1) {
+        ball.grown = Math.min(1, ball.grown + passed / 600);
+        this.linksMoved = true;
+        more = true;
+      }
+    }
+    this.advance(now);
+    if (this.flight) more = true;
+    this.controls.update();
+    const { width, height } = this.size;
+    this.camera.setViewOffset(width, height, ...this.shift, width, height);
+    this.camera.updateMatrixWorld();
+    if (this.linksMoved) this.placeLinks();
+    this.placeClouds();
+    this.placeBalls();
+    this.renderer.render(this.scene, this.camera);
+    this.placeLabels();
+    if (more) this.wake();
+  }
+
+  /** The layout is done. */
+  private rest(): void {
+    const places: Record<string, Place> = {};
+    const round = (number: number) => Math.round(number * 10) / 10;
+    for (const { id, x, y, z } of this.layout.bodies.values()) {
+      places[id] = [round(x), round(y), round(z)];
+    }
+    this.listeners.onRest(places);
+    const { nodeId, lit } = this.focus;
+    if (!this.steered && !nodeId && !lit.length && this.lastDrawn) this.showAll();
+  }
+
+  private placeBalls(): void {
+    const { width, height } = this.size;
+    const scale = height / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    const point = new Vector3();
+    const seen = [...this.shown.values()].map((ball) => {
+      point.set(ball.body.x, ball.body.y, ball.body.z).applyMatrix4(this.camera.matrixWorldInverse);
+      const depth = -point.z;
+      const radius = ball.radius * (1 - (1 - ball.grown) ** 3);
+      point.applyMatrix4(this.camera.projectionMatrix);
+      const spot: Spot = {
+        id: ball.node.id,
+        x: ((point.x + 1) / 2) * width,
+        y: ((1 - point.y) / 2) * height,
+        depth,
+        radius: depth > 0 ? (radius * scale) / depth : 0,
+      };
+      return { ball, spot, radius };
+    });
+    // From back to front, because each is painted over what is behind it.
+    seen.sort((one, other) => other.spot.depth - one.spot.depth);
+    const middle = this.camera.position.distanceTo(this.controls.target);
+    seen.forEach(({ ball, spot, radius }, index) => {
+      // What is far behind the middle fades into the sky.
+      const far = Math.min(1, Math.max(0, (spot.depth / middle - 0.9) / 1.6));
+      this.balls.set(index, ball.body, ball.color, radius, ball.light * (1 - 0.55 * far));
+    });
+    this.balls.send(seen.length);
+    this.spots = seen.map(({ spot }) => spot);
+  }
+
+  private placeClouds(): void {
+    const { nodeId, lit } = this.focus;
+    // With many topics, there are many clouds in front of each other.
+    const strength =
+      (nodeId || lit.length ? 0.2 : 0.42) / Math.sqrt(Math.max(1, this.topics.length / 5));
+    this.topics.forEach(({ nodeIds, color }, index) => {
+      const balls = nodeIds.map((id) => this.shown.get(id)!);
+      const middle = new Vector3();
+      for (const { body } of balls) middle.add(body);
+      middle.divideScalar(balls.length);
+      let wide = 0;
+      for (const { body } of balls) wide += middle.distanceTo(body);
+      const radius = 14 + (0.7 * wide) / balls.length;
+      // It thins out as the camera comes close, instead of vanishing when it is inside.
+      const depth = -middle.clone().applyMatrix4(this.camera.matrixWorldInverse).z;
+      const near = Math.min(1, Math.max(0, depth / (radius * 4) - 0.2));
+      this.clouds.set(index, middle, color, radius, strength * near);
+    });
+    this.clouds.send(this.topics.length);
+  }
+
+  private placeLinks(): void {
+    this.linksMoved = false;
+    const groups = { normal: [] as number[], bright: [] as number[] };
+    const colors = { normal: [] as number[], bright: [] as number[] };
+    const color = new Color();
+    for (const edge of this.edges) {
+      const ends = [this.shown.get(edge.a), this.shown.get(edge.b)];
+      const [one, other] = ends;
+      if (!one || !other) continue;
+      const group = this.isBright(edge) ? "bright" : "normal";
+      const strength = Math.min(one.light, other.light, 1) * Math.min(one.grown, other.grown);
+      for (const { body, color: tone } of [one, other]) {
+        groups[group].push(body.x, body.y, body.z);
+        color.setRGB(...tone, SRGBColorSpace).multiplyScalar(strength ** 1.5);
+        colors[group].push(color.r, color.g, color.b);
+      }
+    }
+    for (const [links, group] of [
+      [this.links, "normal"],
+      [this.brightLinks, "bright"],
+    ] as const) {
+      links.visible = groups[group].length > 0;
+      if (!links.visible) continue;
+      links.geometry.dispose();
+      links.geometry = new LineSegmentsGeometry()
+        .setPositions(groups[group])
+        .setColors(colors[group]);
+    }
+  }
+
+  // ── names ───────────────────────────────────────────
+
+  private makeLabel(id: string): HTMLElement {
+    const label = document.createElement("span");
+    label.className = "graph-label";
+    label.dataset.label = id;
+    this.labels.append(label);
+    return label;
+  }
+
+  private measure({ label, labelSize }: Ball): void {
+    labelSize.width = label.offsetWidth;
+    labelSize.height = label.offsetHeight;
+  }
+
+  private placeLabels(): void {
+    const { nodeId, lit, covered } = this.focus;
+    const near = this.neighbours.get(nodeId ?? "");
+    const { height } = this.size;
+    const width = this.size.width - covered;
+    const ranked = this.spots
+      .filter(({ x, y, depth }) => depth > 0 && x > 0 && x < width && y > 0 && y < height)
+      .map((spot) => {
+        const ball = this.shown.get(spot.id)!;
+        const { id } = spot;
+        // Big and close ideas first. Names that are there already stay if they can.
+        const rank =
+          (id === this.hovered || id === nodeId ? 1000 : 0) +
+          (lit.includes(id) ? 500 : 0) +
+          (near?.has(id) ? 250 : 0) +
+          (this.centers.has(id) ? 20 : 0) +
+          spot.radius * (ball.labelShown ? 1.3 : 1);
+        return { spot, ball, rank };
+      })
+      .filter(({ spot, rank }) => rank >= 20 || spot.radius > SMALLEST_NAMED)
+      .sort((one, other) => other.rank - one.rank)
+      .map(({ spot, ball }): Box => {
+        const size = ball.labelSize;
+        return {
+          id: spot.id,
+          left: Math.max(44, Math.min(width - size.width - 4, spot.x - size.width / 2)),
+          top: spot.y + spot.radius + 4,
+          ...size,
+        };
+      });
+    this.labelBoxes = chooseLabels(ranked, this.spots, MOST_LABELS);
+    const boxes = new Map(this.labelBoxes.map((box) => [box.id, box]));
+    for (const [id, ball] of this.shown) {
+      const box = boxes.get(id);
+      ball.labelShown = Boolean(box);
+      const { style } = ball.label;
+      style.opacity = box ? (ball.goal < 0.5 ? "0.4" : "1") : "0";
+      if (box) style.transform = `translate(${box.left.toFixed(1)}px, ${box.top.toFixed(1)}px)`;
+    }
+  }
+
+  private pointAt({ offsetX, offsetY, buttons }: PointerEvent): void {
+    // While turning, whatever passes under the pointer is not meant.
+    if (!buttons) this.hover(pick(offsetX, offsetY, this.spots, this.labelBoxes));
+  }
+}

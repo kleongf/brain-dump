@@ -193,3 +193,72 @@ body,
   --kind-todo: 60;
   --kind-source: 155;
 }
+
+/* The name of an idea, below its ball. */
+.graph-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--ink);
+  text-shadow:
+    0 0 3px oklch(0.15 0.02 var(--hue)),
+    0 0 8px oklch(0.15 0.02 var(--hue));
+  opacity: 0;
+  transition: opacity 180ms;
+}
+
+/* The strip beside the graph has a short line for each idea. */
+.no-bar {
+  scrollbar-width: none;
+}
+.graph-mark {
+  display: flex;
+  align-items: center;
+  width: 40px;
+  height: 14px;
+  padding-left: 14px;
+  outline-offset: -2px;
+  cursor: pointer;
+}
+.graph-mark::before {
+  content: "";
+  width: 9px;
+  height: 3px;
+  border-radius: 2px;
+  background: oklch(0.72 calc(0.16 * var(--tint)) var(--tone));
+  transition:
+    width 150ms,
+    opacity 150ms;
+}
+.graph-mark.some-lit:not([data-lit="true"])::before {
+  opacity: 0.35;
+}
+.graph-mark[data-lit="true"]::before,
+.graph-mark.is-hovered::before,
+.graph-mark[aria-pressed="true"]::before {
+  width: 20px;
+  opacity: 1;
+  background: oklch(0.85 calc(0.13 * var(--tint)) var(--tone));
+}
+
+.panel-in {
+  animation: panel-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-in {
+    animation: none;
+  }
+}

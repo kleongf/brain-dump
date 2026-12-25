@@ -9,6 +9,7 @@ An Electron app for one person's Mac. You talk, type, or add files. A local mode
 - The app checks what the model says. An idea has to name the sentences it came from. A link can only go to an idea on the list. A date has to be in the person's own words.
 - `src/main/db.ts` remembers which dump everything came from, so a dump can be undone. The model never changes an idea that the user edited, and never redraws a link that they deleted.
 - Models run as Python processes (`python/`), which speak JSON lines. `src/main/models.ts` keeps them alive.
+- The 3D view (`src/renderer/src/graph/GraphScene.ts`) is plain three.js, with d3-force-3d for where ideas go (`layout.ts`). It draws only after something calls `wake`, and `data-drawing` says whether it is still moving, which is what tests wait for. Ideas with a saved place are drawn back to it, so the graph stays familiar.
 - The window keeps its state in `src/renderer/src/store.ts`. The main process is the only one that writes data. The window asks, and then hears about the change through an event.
 
 ## Who works on what

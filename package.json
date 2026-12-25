@@ -38,7 +38,6 @@
     "@types/stopword": "^2.0.3",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "3d-force-graph": "^1.81.9",
     "chrono-node": "^2.10.3",
     "clsx": "^2.1.1",
     "d3-force-3d": "^3.0.9",

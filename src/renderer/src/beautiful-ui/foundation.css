@@ -240,7 +240,8 @@ textarea:focus-visible {
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    /* Not 1ms: an inherited color would then pass down by one level per frame. */
+    transition-duration: 0s !important;
   }
 }
 

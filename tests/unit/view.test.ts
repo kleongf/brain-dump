@@ -1,0 +1,145 @@
+import type { Graph, GraphNode } from "@shared/types";
+import { PerspectiveCamera, Vector3 } from "three";
+import { describe, expect, test } from "vitest";
+import { Layout, type Place } from "../../src/renderer/src/graph/layout";
+import {
+  type Box,
+  chooseLabels,
+  framing,
+  pick,
+  type Spot,
+} from "../../src/renderer/src/graph/view";
+
+const node = (id: string, place: Place | null = null) => ({ id, place }) as GraphNode;
+const graph = (nodes: GraphNode[], links: string[] = []): Graph => ({
+  nodes,
+  edges: links.map((link) => ({ id: link, a: link[0]!, b: link[1]!, reason: "", by: "model" })),
+});
+const apart = (layout: Layout, a: string, b: string) => {
+  const [one, other] = [layout.bodies.get(a)!, layout.bodies.get(b)!];
+  return Math.hypot(one.x - other.x, one.y - other.y, one.z - other.z);
+};
+function settle(layout: Layout): void {
+  if (layout.moving) while (!layout.step());
+}
+
+describe("where ideas go", () => {
+  test("linked ones end up closer than others, and none in the same place", () => {
+    const layout = new Layout();
+    layout.update(
+      graph(
+        "abcdef".split("").map((id) => node(id)),
+        ["ab", "bc", "de"],
+      ),
+    );
+    settle(layout);
+    expect(apart(layout, "a", "b")).toBeLessThan(apart(layout, "a", "d"));
+    expect(apart(layout, "d", "e")).toBeLessThan(apart(layout, "c", "f"));
+    for (const [a, b] of ["ab", "bc", "de", "ef", "af"]) {
+      expect(apart(layout, a!, b!)).toBeGreaterThan(20);
+    }
+  });
+
+  test("the same graph always looks the same", () => {
+    const [one, other] = [new Layout(), new Layout()];
+    for (const layout of [one, other]) {
+      layout.update(
+        graph(
+          "abcd".split("").map((id) => node(id)),
+          ["ab", "cd"],
+        ),
+      );
+      settle(layout);
+    }
+    expect([...one.bodies.values()]).toEqual([...other.bodies.values()]);
+  });
+
+  test("nothing moves if every idea has a place, or if one is taken out", () => {
+    const layout = new Layout();
+    const places = [node("a", [0, 0, 0]), node("b", [300, 0, 0]), node("c", [0, 300, 0])];
+    layout.update(graph(places, ["ab"]));
+    expect(layout.moving).toBe(false);
+    layout.update(graph(places.slice(1), ["bc"]));
+    expect(layout.moving).toBe(false);
+    expect([...layout.bodies.keys()]).toEqual(["b", "c"]);
+  });
+
+  test("a new idea starts beside the one it is linked to", () => {
+    const layout = new Layout();
+    const old = [node("a", [0, 0, 0]), node("b", [300, 0, 0])];
+    layout.update(graph(old));
+    layout.update(graph([...old, node("c")], ["bc"]));
+    expect(layout.moving).toBe(true);
+    expect(apart(layout, "b", "c")).toBeLessThan(30);
+  });
+});
+
+describe("where the camera goes", () => {
+  const size = { width: 800, height: 600 };
+  const insets = { left: 40, right: 300, top: 50, bottom: 50 };
+  const margin = { x: 60, y: 30 };
+
+  test("everything fits into what the panel leaves free", () => {
+    const camera = new PerspectiveCamera(50, size.width / size.height);
+    const back = new Vector3(0.3, 0.2, 1).normalize();
+    const points = [
+      new Vector3(-200, 0, 50),
+      new Vector3(150, 90, -80),
+      new Vector3(10, -160, 120),
+    ];
+    const { target, distance } = framing(points, camera, back, size, insets, margin);
+    camera.position.copy(target).addScaledVector(back, distance);
+    camera.lookAt(target);
+    camera.setViewOffset(
+      size.width,
+      size.height,
+      (insets.right - insets.left) / 2,
+      (insets.bottom - insets.top) / 2,
+      size.width,
+      size.height,
+    );
+    camera.updateMatrixWorld();
+    for (const point of points) {
+      const seen = point.clone().project(camera);
+      const x = ((seen.x + 1) / 2) * size.width;
+      const y = ((1 - seen.y) / 2) * size.height;
+      expect(x).toBeGreaterThanOrEqual(insets.left + margin.x - 1);
+      expect(x).toBeLessThanOrEqual(size.width - insets.right - margin.x + 1);
+      expect(y).toBeGreaterThanOrEqual(insets.top + margin.y - 1);
+      expect(y).toBeLessThanOrEqual(size.height - insets.bottom - margin.y + 1);
+    }
+  });
+});
+
+describe("names and clicks", () => {
+  const spot = (id: string, x: number, depth: number): Spot => ({
+    id,
+    x,
+    y: 100,
+    depth,
+    radius: 10,
+  });
+  const box = (id: string, left: number, top = 114): Box => ({
+    id,
+    left,
+    top,
+    width: 80,
+    height: 16,
+  });
+
+  test("a click takes the closest ball, then a name, and nothing behind the camera", () => {
+    const spots = [spot("far", 100, 500), spot("near", 105, 200), spot("behind", 300, -5)];
+    expect(pick(102, 100, spots, [])).toBe("near");
+    expect(pick(300, 100, spots, [])).toBe(null);
+    expect(pick(65, 120, spots, [box("far", 60)])).toBe("far");
+  });
+
+  test("the more important name wins, and none covers a closer ball", () => {
+    const spots = [spot("a", 100, 300), spot("b", 130, 400), spot("c", 400, 400)];
+    const boxes = [box("a", 60), box("b", 90), box("c", 360)];
+    expect(chooseLabels(boxes, spots, 10).map(({ id }) => id)).toEqual(["a", "c"]);
+    expect(chooseLabels(boxes, spots, 1).map(({ id }) => id)).toEqual(["a"]);
+    const inFront = { ...spot("d", 400, 100), y: 120 };
+    expect(chooseLabels(boxes, [...spots, inFront], 10).map(({ id }) => id)).toEqual(["a"]);
+  });
+});

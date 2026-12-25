@@ -1,0 +1,269 @@
+import type { Locator } from "@playwright/test";
+import { type App, expect, test } from "./app";
+import { seed } from "./sample";
+
+const view = (app: App): Locator => app.page.getByTestId("graph");
+
+/** Nothing moves any more. */
+const still = (app: App) =>
+  expect(view(app)).toHaveAttribute("data-drawing", "false", { timeout: 15_000 });
+
+/** The name under an idea's ball. */
+async function label(app: App, title: string): Promise<Locator> {
+  const node = (await app.graph()).nodes.find((node) => node.title === title)!;
+  return view(app).locator(`[data-label="${node.id}"]`);
+}
+
+/** Where an idea's ball is in the window. */
+async function ball(app: App, title: string): Promise<{ x: number; y: number }> {
+  const name = await label(app, title);
+  // Some names are left out so that they cover nothing. Pointing at an idea always shows it.
+  await app.node(title).hover();
+  await expect(name).toHaveCSS("opacity", "1");
+  await still(app);
+  const box = (await name.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y - 10 };
+}
+
+/** The strongest of red, green, and blue in each pixel around a place in the window, from 0 to 255. */
+async function pixels(
+  app: App,
+  { x, y }: { x: number; y: number },
+  size: number,
+): Promise<number[]> {
+  // A picture of only a part comes out wrong for a hidden window.
+  const picture = await app.page.screenshot();
+  return app.page.evaluate(
+    async ({ base64, x, y, size }) => {
+      const image = await createImageBitmap(
+        new Blob([Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))]),
+      );
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const scale = image.width / innerWidth;
+      const corner = [(x - size / 2) * scale, (y - size / 2) * scale] as const;
+      const { data } = context.getImageData(...corner, size, size);
+      return Array.from({ length: size * size }, (_, index) =>
+        Math.max(...data.subarray(index * 4, index * 4 + 3)),
+      );
+    },
+    { base64: picture.toString("base64"), x, y, size },
+  );
+}
+
+const brightness = async (app: App, place: { x: number; y: number }) =>
+  Math.max(...(await pixels(app, place, 4)));
+
+/** Counts from now on how often the graphics card is asked to draw. */
+async function countDrawings(app: App): Promise<() => Promise<number>> {
+  await app.page.evaluate(() => {
+    const counted = window as unknown as { drawings: number };
+    counted.drawings = 0;
+    // Every drawing paints the balls with this call.
+    const name = "drawElementsInstanced";
+    const calls = WebGL2RenderingContext.prototype as unknown as Record<string, () => void>;
+    calls[name] = new Proxy(calls[name]!, {
+      apply(draw, context, args) {
+        counted.drawings++;
+        return Reflect.apply(draw, context, args) as void;
+      },
+    });
+  });
+  return () => app.page.evaluate(() => (window as unknown as { drawings: number }).drawings);
+}
+
+/** Long enough for 30 drawings, if anything were drawing. */
+const thirtyFrames = (app: App) =>
+  app.page.evaluate(async () => {
+    for (let frame = 0; frame < 30; frame++) await new Promise(requestAnimationFrame);
+  });
+
+test("ideas glow in the sky, and nothing is drawn once they are at rest", async ({ app }, info) => {
+  seed(app.dataFolder);
+  await app.open();
+  await expect(app.nodes).toHaveCount(36);
+  await still(app);
+  await app.page.screenshot({ path: info.outputPath("everything.png") });
+  const place = await ball(app, "Grow tomatoes on the balcony");
+  expect(await brightness(app, place)).toBeGreaterThan(150);
+
+  const drawings = await countDrawings(app);
+  await thirtyFrames(app);
+  expect(await drawings()).toBe(0);
+  await app.page.mouse.move(place.x, place.y);
+  await expect.poll(drawings).toBeGreaterThan(0);
+  await still(app);
+  const before = await drawings();
+  await thirtyFrames(app);
+  expect(await drawings()).toBe(before);
+});
+
+test("a click on a ball flies to the idea, and a click on the sky closes it", async ({
+  app,
+}, info) => {
+  seed(app.dataFolder);
+  await app.open();
+  await still(app);
+  const title = "Each episode opens one machine";
+  const { x, y } = await ball(app, title);
+  await app.page.mouse.click(x, y);
+  await expect(app.panel).toHaveAccessibleName(title);
+  await expect(app.node(title)).toHaveAttribute("aria-pressed", "true");
+  await still(app);
+  await app.page.screenshot({ path: info.outputPath("one-idea.png") });
+  // It ends in the middle of what the panel leaves free.
+  const area = (await view(app).boundingBox())!;
+  const panel = (await app.panel.boundingBox())!;
+  const now = await ball(app, title);
+  expect(Math.abs(now.x - (area.x + 44 + panel.x) / 2)).toBeLessThan(25);
+  expect(Math.abs(now.y - (area.y + area.height / 2))).toBeLessThan(40);
+
+  await app.page.mouse.click(area.x + 80, area.y + area.height - 90);
+  await expect(app.panel).toHaveCount(0);
+});
+
+test("dragging turns the view, scrolling zooms, and a button shows everything again", async ({
+  app,
+}) => {
+  seed(app.dataFolder);
+  await app.open();
+  await still(app);
+  const title = "Grow tomatoes on the balcony";
+  const start = await ball(app, title);
+  const area = (await view(app).boundingBox())!;
+  const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+  await app.page.mouse.move(middle.x, middle.y);
+  await app.page.mouse.down();
+  await app.page.mouse.move(middle.x + 120, middle.y + 10, { steps: 6 });
+  await app.page.mouse.up();
+  await still(app);
+  // Turning is not a click.
+  await expect(app.panel).toHaveCount(0);
+  const node = await label(app, title);
+  const turned = (await node.boundingBox())!;
+  expect(Math.abs(turned.x + turned.width / 2 - start.x)).toBeGreaterThan(15);
+
+  const across = async () => {
+    const boxes = await view(app)
+      .locator("[data-label]")
+      .evaluateAll((names) =>
+        names
+          .filter((name) => (name as HTMLElement).style.opacity === "1")
+          .map((name) => name.getBoundingClientRect().x),
+      );
+    return Math.max(...boxes) - Math.min(...boxes);
+  };
+  const wide = await across();
+  await app.page.mouse.wheel(0, 1500);
+  await expect.poll(across).toBeLessThan(wide * 0.8);
+  await still(app);
+  await app.page.getByRole("button", { name: "Show everything" }).click();
+  await still(app);
+  expect(await across()).toBeGreaterThan(wide * 0.7);
+});
+
+test("ideas that a question found light up, and the others go dim", async ({ app }, info) => {
+  seed(app.dataFolder);
+  await app.open();
+  await still(app);
+  await app.ask("What about tomatoes?");
+  await expect(app.node("Grow tomatoes on the balcony")).toHaveAttribute("data-lit", "true");
+  await expect(app.page.getByText(/^\d+ ideas found$/)).toBeVisible();
+  await still(app);
+  await app.page.screenshot({ path: info.outputPath("found.png") });
+  const { nodes } = await app.graph();
+  const opacity = (title: string) =>
+    label(app, title).then((name) => name.evaluate((element) => element.style.opacity));
+  const lit = await app.nodes.evaluateAll((marks) =>
+    marks
+      .filter((mark) => (mark as HTMLElement).dataset.lit === "true")
+      .map((mark) => mark.textContent),
+  );
+  expect(lit.length).toBeLessThan(nodes.length);
+  expect(await brightness(app, await ball(app, "Grow tomatoes on the balcony"))).toBeGreaterThan(
+    170,
+  );
+  for (const { title } of nodes) {
+    if (!lit.includes(title)) expect(await opacity(title), title).not.toBe("1");
+  }
+
+  await app.page.getByRole("button", { name: "Stop highlighting" }).click();
+  await expect(app.page.locator("[data-lit=true]")).toHaveCount(0);
+});
+
+test("ideas stay where they were, after new ones come and after a restart", async ({ app }) => {
+  seed(app.dataFolder, 12);
+  await app.open();
+  await still(app);
+  const places = async () =>
+    new Map((await app.graph()).nodes.map(({ title, place }) => [title, place!]));
+  await expect.poll(async () => [...(await places()).values()].includes(null!)).toBe(false);
+  const first = await places();
+
+  await app.page.getByRole("radio", { name: "List" }).click();
+  await app.page.getByRole("radio", { name: "Graph" }).click();
+  await still(app);
+  expect(await places()).toEqual(first);
+
+  await app.dump("Dry the tomatoes in the sun. Paint the balcony railing.");
+  await expect.poll(async () => [...(await places()).values()].includes(null!)).toBe(false);
+  await still(app);
+  const second = await places();
+  expect(second.size).toBe(14);
+  for (const [title, place] of first) {
+    const moved = Math.hypot(...place.map((from, axis) => second.get(title)![axis]! - from));
+    expect(moved, title).toBeLessThan(35);
+  }
+
+  await app.close();
+  await app.open();
+  await still(app);
+  await expect(app.nodes).toHaveCount(14);
+  expect(await places()).toEqual(second);
+});
+
+test("the keyboard reaches every idea, and shows its name in the sky", async ({ app }) => {
+  seed(app.dataFolder);
+  await app.open();
+  await still(app);
+  await app.nodes.nth(3).focus();
+  await app.page.keyboard.press("Tab");
+  await expect(app.nodes.nth(4)).toBeFocused();
+  const title = (await app.nodes.nth(4).textContent())!;
+  await expect(await label(app, title)).toHaveCSS("opacity", "1");
+  await app.page.keyboard.press("Enter");
+  await expect(app.panel).toHaveAccessibleName(title);
+});
+
+test("without a graphics card, the ideas can still be opened", async ({ app }) => {
+  seed(app.dataFolder, 5);
+  await app.open();
+  await app.page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await app.page.reload();
+  await expect(app.page.getByText(/The 3D view can’t start/)).toBeVisible();
+  await app.nodes.first().click();
+  await expect(app.panel).toBeVisible();
+  // three.js writes why to the console.
+  app.problems.length = 0;
+});
+
+test("a thousand ideas open quickly and move smoothly", async ({ app }, info) => {
+  seed(app.dataFolder, 1000);
+  await app.open();
+  await expect(app.nodes).toHaveCount(1000);
+  await still(app);
+  await app.page.screenshot({ path: info.outputPath("thousand.png") });
+  // All the light together must not wash out the sky, which is the darkest part between the balls.
+  const area = (await view(app).boundingBox())!;
+  const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+  const around = (await pixels(app, middle, 120)).sort((one, other) => one - other);
+  expect(around[Math.floor(around.length / 10)]).toBeLessThan(130);
+  const drawings = await countDrawings(app);
+  await app.nodes.first().click();
+  await expect(app.panel).toBeVisible();
+  await still(app);
+  // The flight takes about a second.
+  expect(await drawings()).toBeGreaterThan(process.env.CI ? 2 : 15);
+});
