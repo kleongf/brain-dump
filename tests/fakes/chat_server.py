@@ -13,6 +13,7 @@ import os
 import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 import common
 from words import telling
@@ -120,9 +121,16 @@ class Handler(BaseHTTPRequestHandler):
         self.write(f"data: {json.dumps({'choices': [{'index': 0, **choice}]})}")
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        # As in the real one, so that no network is needed to start.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
 def main() -> None:
     common.exit_when_stdin_closes()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = Server(("127.0.0.1", 0), Handler)
     common.send(event="listening", port=server.server_address[1])
     time.sleep(float(os.environ.get("FAKE_LOADING_SECONDS", "0")))
     if problem := os.environ.get("FAKE_CHAT_ERROR"):

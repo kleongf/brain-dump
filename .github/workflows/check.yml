@@ -2,6 +2,8 @@ name: Check
 
 on:
   push:
+    # Only results of the model tests.
+    branches-ignore: [reports]
   workflow_dispatch:
 
 permissions:

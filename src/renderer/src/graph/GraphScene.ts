@@ -119,6 +119,8 @@ export class GraphScene {
   private size = { width: 1, height: 1 };
   private frame = 0;
   private lastDrawn = 0;
+  /** The last drawing was one of a row. */
+  private wasMoving = false;
   private flight: Flight | null = null;
   /** How far the middle of the view is from the middle of the canvas. */
   private shift: [number, number] = [0, 0];
@@ -448,13 +450,14 @@ export class GraphScene {
 
   private draw(now: number): void {
     // After a pause, the first step should not be a jump.
-    const drawnBefore = this.lastDrawn;
-    const passed = Math.min(50, now - drawnBefore);
+    const passed = Math.min(50, now - this.lastDrawn);
+    const sinceLast = this.wasMoving ? Math.min(1000, now - this.lastDrawn) : 16;
     this.lastDrawn = now;
     let more = false;
     if (this.layout.moving) {
-      // As many steps as time has passed, so that a slow Mac is done as soon as a fast one.
-      if (this.settle(30, (now - drawnBefore) / 12)) this.rest();
+      // As many steps as time has passed, so that it does not take longer where drawing is
+      // slow. At most half of the time goes into them, or the window would stop answering.
+      if (this.settle(Math.max(30, sinceLast / 2), sinceLast / 12)) this.rest();
       this.linksMoved = true;
       more = true;
     }
@@ -483,6 +486,7 @@ export class GraphScene {
     this.placeBalls();
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
+    this.wasMoving = more;
     if (more) this.wake();
   }
 

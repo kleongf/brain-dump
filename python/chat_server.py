@@ -1,10 +1,11 @@
 """Run the mlx_lm server for the desktop app.
 
-This is the stock server with four changes:
+This is the stock server with five changes:
 
 * It listens on a free port and reports the number, so nothing can clash.
 * It only answers requests that carry the token the app generated. Without
   that, any web page open in a browser could send prompts to it.
+* It does not need a network to start.
 * It exits when the app does, even if the app crashed.
 * It reports how long a tool call is getting. The stock server says nothing
   until the call is complete, so the app could not show progress, and the
@@ -17,6 +18,7 @@ import sys
 import threading
 from collections.abc import Callable, Iterator
 from http.server import ThreadingHTTPServer
+from socketserver import TCPServer
 
 import mlx.core as mx
 from mlx_lm import server
@@ -63,6 +65,12 @@ def main() -> None:
     mx.set_cache_limit(common.MLX_CACHE_LIMIT)
 
     class Server(ThreadingHTTPServer):
+        def server_bind(self) -> None:
+            # The stock one asks the network for the name of this Mac, which can
+            # take half a minute when there is none.
+            TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address
+
         def handle_error(self, *args: object) -> None:
             # The app hangs up to stop an answer, which is nothing to report.
             if not isinstance(sys.exception(), ConnectionError):

@@ -28,6 +28,8 @@ def save(model: object, config: dict, folder: Path) -> None:
 
 
 def build_chat(folder: Path) -> None:
+    # The same nonsense each time. Some of it cannot be shown as text.
+    mx.random.seed(3)
     from mlx_lm.models import qwen3_5
     from tokenizers import Tokenizer, decoders, models, pre_tokenizers
     from transformers import PreTrainedTokenizerFast
