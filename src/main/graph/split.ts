@@ -186,6 +186,28 @@ export function readIdeas(
   return ideas;
 }
 
+/** Put more ideas with those from before. Those with the same name become one. */
+export function joinIdeas(all: Sentence[], ideas: Found[], more: Found[]): Found[] {
+  const result = [...ideas];
+  for (const extra of more) {
+    const at = result.findIndex(({ title }) => title.toLowerCase() === extra.title.toLowerCase());
+    if (at < 0) {
+      result.push(extra);
+      continue;
+    }
+    const idea = result[at]!;
+    const from = [...new Set([...idea.from, ...extra.from])];
+    result[at] = {
+      ...idea,
+      notes: [...new Set([...idea.notes, ...extra.notes])],
+      due: idea.due ?? (idea.kind === "todo" ? extra.due : null),
+      from,
+      passages: passagesOf(all, from),
+    };
+  }
+  return result;
+}
+
 /** What a dump becomes if the model cannot make sense of it. */
 export function wholeDump(text: string): Idea {
   const all = cutSentences(text);

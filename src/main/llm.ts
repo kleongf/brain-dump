@@ -53,27 +53,60 @@ interface StreamChunk {
   choices?: { finish_reason?: string | null; delta?: { content?: string } }[];
 }
 
-/** Have the model write something. Thinking stays off, because it takes too long here. */
-export async function write(
+/** Thinking stays off, because it takes too long here. */
+async function request(
   server: ChatServer,
   messages: PromptMessage[],
-  { sampling, maxTokens, signal, onText }: WriteOptions,
-): Promise<Written> {
+  options: object,
+  signal: AbortSignal,
+): Promise<Response> {
   const response = await fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       messages,
-      stream: true,
-      ...sampling,
-      max_tokens: maxTokens,
+      ...options,
       chat_template_kwargs: { enable_thinking: false },
     }),
     signal,
   });
-  if (!response.ok || !response.body) {
-    throw new Error(`The model answered with an error (${response.status}).`);
+  if (!response.ok) throw new Error(`The model answered with an error (${response.status}).`);
+  return response;
+}
+
+interface Weighed {
+  choices: { logprobs: { content: { top_logprobs: { token: string; logprob: number }[] }[] } }[];
+}
+
+/**
+ * How likely each word is to be the model's whole answer, from 0 to 1. This says
+ * more than the answer itself, and takes only as long as reading the question.
+ */
+export async function weigh(
+  server: ChatServer,
+  messages: PromptMessage[],
+  signal: AbortSignal,
+): Promise<Record<string, number>> {
+  const options = { max_tokens: 1, temperature: 0, logprobs: true, top_logprobs: 10 };
+  const response = await request(server, messages, options, signal);
+  const { choices } = (await response.json()) as Weighed;
+  const likely: Record<string, number> = {};
+  for (const { token, logprob } of choices[0]?.logprobs.content[0]?.top_logprobs ?? []) {
+    const word = token.trim().toLowerCase();
+    likely[word] = (likely[word] ?? 0) + Math.exp(logprob);
   }
+  return likely;
+}
+
+/** Have the model write something. */
+export async function write(
+  server: ChatServer,
+  messages: PromptMessage[],
+  { sampling, maxTokens, signal, onText }: WriteOptions,
+): Promise<Written> {
+  const options = { stream: true, ...sampling, max_tokens: maxTokens };
+  const response = await request(server, messages, options, signal);
+  if (!response.body) throw new Error(MODEL_STOPPED);
   let text = "";
   let cutOff = false;
   for await (const line of readLines(response.body)) {

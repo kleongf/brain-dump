@@ -16,25 +16,41 @@ import {
   GRAPH_SAMPLING,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
-  MAX_LINK_TOKENS,
+  MAX_REASON_TOKENS,
+  REASON_SAMPLING,
   SAME_FROM,
+  SAME_LIKELY,
+  USUAL_LIKENESS,
 } from "./config";
 import type { BrainStore, PlannedIdea } from "./db";
 import { askPrompt } from "./graph/ask";
-import { likeness, meaningOf, merge, nearest, type Vector } from "./graph/find";
-import { linkPrompt, type Links, readLinks, type Seen } from "./graph/link";
-import { addMissed, missed, missedPrompt } from "./graph/missed";
+import { meaningOf, merge, nearest, type Vector } from "./graph/find";
+import {
+  chooseLinks,
+  closeness,
+  gradeOf,
+  gradePrompt,
+  type Links,
+  readReason,
+  reasonPrompt,
+  samePrompt,
+  sameTitle,
+  type Seen,
+  yesOf,
+} from "./graph/link";
+import { missed, missedPrompt } from "./graph/missed";
 import { cutSentences, type Sentence } from "./graph/sentences";
 import {
   cutParts,
   type DumpPart,
   type Found,
   type Idea,
+  joinIdeas,
   readIdeas,
   splitPrompt,
   wholeDump,
 } from "./graph/split";
-import { type ChatServer, write } from "./llm";
+import { type ChatServer, weigh, write } from "./llm";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
 
@@ -66,6 +82,7 @@ export class Brain {
   private readonly working = new Map<string, AbortController>();
   /** Dumps go one after the other, so that each one sees the ideas of the last. */
   private readonly lanes = { dump: false, question: false };
+  private readonly moving = new AbortController();
   private catchingUp = false;
   private closed = false;
 
@@ -82,6 +99,7 @@ export class Brain {
 
   close(): void {
     this.closed = true;
+    this.moving.abort();
     for (const controller of this.working.values()) controller.abort();
   }
 
@@ -243,7 +261,13 @@ export class Brain {
     const plan: PlannedIdea[] = [];
     for (const [index, idea] of ideas.entries()) {
       const vector = vectors[index] ?? null;
-      const { sameAs, links } = await this.connect(entry, { idea, vector }, known, plan, signal);
+      const { sameAs, links } = await this.connect(
+        entry.spaceId,
+        { idea, vector },
+        known,
+        plan,
+        signal,
+      );
       plan.push({ ...idea, key: `new-${index}`, vector, sameAs, links });
     }
     if (entry.source) plan.unshift(sourceNode(entry.source, plan));
@@ -254,7 +278,7 @@ export class Brain {
   private async split({ text, createdAt }: Entry, signal: AbortSignal): Promise<Idea[]> {
     const sentences = cutSentences(text);
     const now = new Date(createdAt);
-    const ideas: Idea[] = [];
+    let ideas: Found[] = [];
     let understood = false;
     for (const part of cutParts(sentences)) {
       // A second try, because a model that is this small now and then slips.
@@ -266,7 +290,8 @@ export class Brain {
           continue;
         }
         understood = true;
-        ideas.push(...(await this.addMissed(sentences, part, answer, found, now, signal)));
+        const all = await this.addMissed(sentences, part, answer, found, now, signal);
+        ideas = joinIdeas(sentences, ideas, all);
         break;
       }
     }
@@ -286,7 +311,7 @@ export class Brain {
     const numbers = missed(part, found);
     if (!numbers.length) return found;
     const more = await this.write(missedPrompt(part, answer, numbers), MAX_IDEA_TOKENS, signal);
-    return addMissed(all, found, readIdeas(more, all, part, now) ?? []);
+    return joinIdeas(all, found, readIdeas(more, all, part, now) ?? []);
   }
 
   /** Without the model for it, ideas are still linked by their words. */
@@ -299,43 +324,98 @@ export class Brain {
     }
   }
 
-  /** Decide what one new idea belongs to. */
+  /** Decide what a new idea belongs to: something in the graph, or in the same dump. */
   private async connect(
-    { spaceId }: Entry,
-    { idea, vector }: { idea: Idea; vector: Float32Array | null },
+    spaceId: SpaceId,
+    { idea, vector }: { idea: Named; vector: Float32Array | null },
     known: Vector[],
     plan: PlannedIdea[],
     signal: AbortSignal,
+    leaveOut: string[] = [],
   ): Promise<Links> {
-    const lists = [this.store.searchWords(searchWords(meaningOf(idea)), spaceId, CANDIDATES)];
-    if (vector) {
-      lists.push(nearest(vector, known, CANDIDATES).map(({ id }) => id));
-      // Said in one breath, so they may belong together even if they are not alike.
-      const before = plan.flatMap(({ key, vector }) => (vector ? [{ id: key, vector }] : []));
-      lists.push(nearest(vector, before, CANDIDATES / 2, -1).map(({ id }) => id));
-    } else {
-      lists.push(plan.map(({ key }) => key).slice(-CANDIDATES / 2));
-    }
-    const candidates = merge(lists, CANDIDATES).flatMap((id): Seen[] => {
+    const planned = plan.flatMap(({ key, vector }) => (vector ? [{ id: key, vector }] : []));
+    const read = [...known, ...planned];
+    const near = vector ? nearest(vector, read, CANDIDATES) : [];
+    const alike = new Map(near.map(({ id, score }) => [id, score]));
+    // Those that the model for meaning has not read are found by their words.
+    const isRead = new Set(vector && read.map(({ id }) => id));
+    const others = [
+      ...this.store.searchWords(searchWords(meaningOf(idea)), spaceId, CANDIDATES),
+      ...plan.map(({ key }) => key),
+    ].filter((id) => !isRead.has(id) && !leaveOut.includes(id));
+    const candidates = [...alike.keys(), ...others].slice(0, CANDIDATES).flatMap((id): Seen[] => {
       const planned = plan.find(({ key }) => key === id);
       if (planned) return [{ id, title: planned.title, notes: planned.notes }];
       const node = this.store.getNode(id);
       // A file is linked to what is in it, and to nothing else.
-      if (!node || node.kind === "source") return [];
-      return [{ id, title: node.title, notes: node.notes.map(({ text }) => text) }];
+      return node && node.kind !== "source" ? [{ id, ...namedOf(node) }] : [];
     });
-    if (!candidates.length) return { sameAs: null, links: [] };
 
-    const canBeSame = (id: string) => {
-      const other = known.find((one) => one.id === id);
-      const node = this.store.getNode(id);
-      if (!other || !vector || !node || node.edited) return false;
-      return likeness(vector, other.vector) >= SAME_FROM;
-    };
-    const answer = await this.write(linkPrompt(idea, candidates), MAX_LINK_TOKENS, signal);
-    const links = readLinks(answer, candidates, canBeSame);
-    if (!links) this.events.log(`[links] could not read: ${answer.slice(0, 200)}`);
-    return links ?? { sameAs: null, links: [] };
+    const rated = await this.together(signal, (server) =>
+      candidates.map(async (candidate) => {
+        const likeness = alike.get(candidate.id) ?? USUAL_LIKENESS;
+        const grade = gradeOf(await weigh(server, gradePrompt(idea, candidate), signal));
+        const isSame = await this.isSame(server, idea, candidate, likeness, signal);
+        return { candidate, closeness: closeness(likeness, grade), isSame };
+      }),
+    );
+    const twin = rated.find(({ isSame }) => isSame);
+    const chosen = chooseLinks(rated.filter((one) => one !== twin));
+    const links = await this.together(signal, (server) =>
+      chosen.map(async ({ candidate }) => {
+        const options = { sampling: REASON_SAMPLING, maxTokens: MAX_REASON_TOKENS, signal };
+        const { text } = await write(server, reasonPrompt(idea, candidate), options);
+        return { to: candidate.id, reason: readReason(text, idea, candidate) };
+      }),
+    );
+    return { sameAs: twin?.candidate.id ?? null, links };
+  }
+
+  private async isSame(
+    server: ChatServer,
+    idea: Named,
+    candidate: Seen,
+    likeness: number,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const node = this.store.getNode(candidate.id);
+    // Ideas of one dump have just been told apart, and what the user edited stays as it is.
+    if (!node || node.edited) return false;
+    if (sameTitle(idea, candidate)) return true;
+    if (likeness < SAME_FROM) return false;
+    return yesOf(await weigh(server, samePrompt(idea, candidate), signal)) >= SAME_LIKELY;
+  }
+
+  /** Draw new links for ideas that were moved, since they lost those to their old space. */
+  async linkMoved(ids: string[]): Promise<void> {
+    const { signal } = this.moving;
+    for (const id of ids) {
+      try {
+        const node = this.store.getNode(id);
+        if (!node || node.kind === "source") continue;
+        const known = this.store.getVectors(node.spaceId);
+        const vector = known.find((one) => one.id === id)?.vector ?? null;
+        const others = known.filter((one) => !ids.includes(one.id));
+        const idea = namedOf(node);
+        const it = { idea, vector };
+        const { links } = await this.connect(node.spaceId, it, others, [], signal, ids);
+        const added = this.store.addLinks(id, node.spaceId, links);
+        if (added) this.events.onGraph(node.spaceId);
+      } catch (error) {
+        if (signal.aborted) return;
+        this.events.log(`[links] ${String(error)}`);
+      }
+    }
+  }
+
+  /** Several short requests in one turn. The model can work on them side by side. */
+  private together<T>(
+    signal: AbortSignal,
+    ask: (server: ChatServer) => Promise<T>[],
+  ): Promise<T[]> {
+    return this.turns.take(false, signal, async () =>
+      Promise.all(ask(await this.models.chat(signal))),
+    );
   }
 
   private write(
@@ -381,8 +461,13 @@ export class Brain {
   }
 }
 
-const textOf = ({ title, notes }: GraphNode) =>
-  meaningOf({ title, notes: notes.map(({ text }) => text) });
+type Named = Pick<Idea, "title" | "notes">;
+
+const namedOf = ({ title, notes }: GraphNode): Named => ({
+  title,
+  notes: notes.map(({ text }) => text),
+});
+const textOf = (node: GraphNode) => meaningOf(namedOf(node));
 
 /** A file is a node of its own, linked to every idea that came out of it. */
 function sourceNode(name: string, plan: PlannedIdea[]): PlannedIdea {

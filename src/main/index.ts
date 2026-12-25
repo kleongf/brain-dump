@@ -395,11 +395,10 @@ function main(): void {
     },
     moveNodes: (ids, spaceId) => {
       const to = space(spaceId);
-      const { left, ...moved } = store.moveNodes(
-        list(ids).map((id) => text(id)),
-        to,
-      );
+      const chosen = list(ids).map((id) => text(id));
+      const { left, ...moved } = store.moveNodes(chosen, to);
       for (const changed of new Set([...left, to])) graphChanged(changed);
+      void brain.linkMoved(chosen);
       return moved;
     },
     undoMove: (id) => {

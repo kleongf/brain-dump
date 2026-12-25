@@ -53,17 +53,16 @@ def sort(prompt: str, again: bool = False) -> str:
     return "\n\n".join(blocks) or "none"
 
 
-def link(prompt: str) -> str:
-    new, *others = prompt.removeprefix("New idea: ").split("\n")
-    title, words = new.split(" · ")[0], set(telling(new))
-    lines = []
-    for line in others:
-        number, text = line.split(". ", 1)
-        if text.split(" · ")[0].lower() == title.lower():
-            lines.insert(0, f"{number} same")
-        elif shared := sorted(words & set(telling(text))):
-            lines.append(f"{number} related: both about {shared[0]}")
-    return "\n".join(lines[:3]) or "none"
+def judge(system: str, prompt: str) -> str:
+    """Whether two ideas belong together, or are the same, or how."""
+    one, other = re.findall(r"^Idea [AB]: (.+)$", prompt, re.M)
+    shared = sorted(set(telling(one)) & set(telling(other)))
+    if "one and the same" in system:
+        # The app has already put together those with the same title.
+        return "no"
+    if "one digit" in system:
+        return "3" if shared else "0"
+    return f"both about {shared[0]}"
 
 
 def answer(prompt: str) -> str:
@@ -107,9 +106,12 @@ class Handler(BaseHTTPRequestHandler):
             text = (
                 sort(prompt) if prompt.startswith("The dump:")
                 else sort(prompt, again=True) if prompt.startswith("Some of what")
-                else link(prompt) if prompt.startswith("New idea:")
+                else judge(system, prompt) if prompt.startswith("Idea A:")
                 else answer(prompt)
             )  # fmt: skip
+        if not body.get("stream"):
+            self.weigh(text)
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -121,6 +123,16 @@ class Handler(BaseHTTPRequestHandler):
             self.write("data: [DONE]")
         except (BrokenPipeError, ConnectionResetError):
             common.send(event="log", message="The app hung up.")
+
+    def weigh(self, word: str) -> None:
+        """The app wants to know how likely each answer is. This one is certain."""
+        likely = {"top_logprobs": [{"token": word, "logprob": 0.0}]}
+        answer = json.dumps({"choices": [{"logprobs": {"content": [likely]}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
 
     def say(self, **choice: object) -> None:
         self.write(f"data: {json.dumps({'choices': [{'index': 0, **choice}]})}")

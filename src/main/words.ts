@@ -8,6 +8,10 @@ export function tellingWords(text: string): string[] {
   );
 }
 
+/** Without its ending, so that "grows" and "growing" are the same. */
+export const stemOf = (word: string): string =>
+  word.replace(/(?<=.{3})(ings?|ies|es|s|ed|y|e)$/, "").slice(0, 6);
+
 export function searchWords(question: string): string[] {
   return [...new Set(tellingWords(question))].slice(0, 40);
 }

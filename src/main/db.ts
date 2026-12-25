@@ -508,6 +508,14 @@ export class BrainStore {
     });
   }
 
+  /** From the model, unless the idea has moved again. Returns how many there are now that were not there before. */
+  addLinks(id: string, spaceId: SpaceId, links: { to: string; reason: string }[]): number {
+    return this.together(() => {
+      if (this.getNode(id)?.spaceId !== spaceId) return 0;
+      return links.filter(({ to, reason }) => this.link(id, to, reason, "model", null)).length;
+    });
+  }
+
   /** Returns the space it was in, or undefined if there is no such link. */
   deleteEdge(id: string): SpaceId | undefined {
     return this.together(() => {

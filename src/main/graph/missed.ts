@@ -1,15 +1,11 @@
 import { harmless, type PromptMessage } from "../llm";
-import { tellingWords } from "../words";
-import { passagesOf, type Sentence } from "./sentences";
+import { stemOf, tellingWords } from "../words";
 import { type DumpPart, type Found, splitPrompt } from "./split";
 
 /** A sentence with fewer words that say something is not worth asking again. */
 const FEWEST = 3;
 /** This much of what a sentence says has to be missing. */
 const SHARE = 0.6;
-
-/** The first letters are enough, so that "growing" is found in "grow". */
-const stem = (word: string) => word.slice(0, 4);
 
 /**
  * The numbers of the sentences that got lost. A small model tends to skip
@@ -25,8 +21,8 @@ export function missed({ sentences, first }: DumpPart, ideas: Found[]): number[]
       title,
       ...notes,
     ]);
-    const kept = new Set(tellingWords(written.join(" ")).map(stem));
-    const words = [...new Set(tellingWords(text).map(stem))];
+    const kept = new Set(tellingWords(written.join(" ")).map(stemOf));
+    const words = [...new Set(tellingWords(text).map(stemOf))];
     const lost = words.filter((word) => !kept.has(word));
     return lost.length >= FEWEST && lost.length >= words.length * SHARE ? [number] : [];
   });
@@ -48,26 +44,4 @@ ${lines.join("\n")}
 Write down what is missing, in the same form. If it belongs to an idea that you already have, use exactly the same name, and write only the new notes. If it says nothing worth keeping, answer only: none`,
     },
   ];
-}
-
-/** Put what was found the second time with the rest. */
-export function addMissed(all: Sentence[], ideas: Found[], more: Found[]): Found[] {
-  const result = [...ideas];
-  for (const extra of more) {
-    const at = result.findIndex(({ title }) => title.toLowerCase() === extra.title.toLowerCase());
-    if (at < 0) {
-      result.push(extra);
-      continue;
-    }
-    const idea = result[at]!;
-    const from = [...new Set([...idea.from, ...extra.from])];
-    result[at] = {
-      ...idea,
-      notes: [...new Set([...idea.notes, ...extra.notes])],
-      due: idea.due ?? (idea.kind === "todo" ? extra.due : null),
-      from,
-      passages: passagesOf(all, from),
-    };
-  }
-  return result;
 }

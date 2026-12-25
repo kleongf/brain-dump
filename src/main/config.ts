@@ -1,6 +1,8 @@
 /** From the Qwen3.5 model card, with thinking off. Splitting and linking should
  * come out the same way each time, so they are cooler than the card's 0.7. */
 export const GRAPH_SAMPLING = { temperature: 0.2, top_p: 0.8, top_k: 20 } as const;
+/** The likeliest words are the safest ones. */
+export const REASON_SAMPLING = { temperature: 0, top_p: 1, top_k: 1 } as const;
 export const ANSWER_SAMPLING = { temperature: 0.7, top_p: 0.8, top_k: 20 } as const;
 
 /** A dump longer than this is split in several goes, so that the model does not
@@ -13,17 +15,35 @@ export const MAX_IDEA_TOKENS = 1_600;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
-/** The most links that it may draw from a new idea. */
+/** The most links that may be drawn from a new idea. */
 export const MAX_LINKS = 3;
-export const MAX_LINK_TOKENS = 160;
+export const MAX_REASON_TOKENS = 32;
 
 /**
- * How alike two ideas have to be, as the cosine of their vectors. Below the
- * first, the model is not even asked about them. Below the second, it cannot
- * call them the same idea. First guesses, to be set from the trial's report.
+ * Two ideas are linked if this comes out high enough: how alike they are, times
+ * ALIKE_COUNTS, plus how closely the model says they belong together, from 0 to
+ * 3. Either of them alone lets twice as much nonsense through.
+ *
+ * These numbers come from the lab, tests/lab, where a person judged 410 pairs.
+ * There, they find 78% of the links that should be there, and 13% of the links
+ * that they draw are nonsense.
  */
-export const RELATED_FROM = 0.35;
-export const SAME_FROM = 0.6;
+export const ALIKE_COUNTS = 5;
+export const LINK_FROM = 4.4;
+/** Enough for the best link of an idea that would have none otherwise. */
+export const ONLY_LINK_FROM = 3.75;
+/** Taken when the model for meaning is not there. */
+export const USUAL_LIKENESS = 0.4;
+/** Less alike than this, and the model is not even asked. */
+export const RELATED_FROM = 0.25;
+
+/**
+ * Ideas become one if they are at least this alike, and the model thinks it at
+ * least this likely that they are the same. Two ideas that should have been one
+ * are still linked, but one that should have been two has lost something.
+ */
+export const SAME_FROM = 0.67;
+export const SAME_LIKELY = 0.25;
 
 /** How many ideas a question gets, and how alike they have to be to it. A
  * question is never very much like its answer. */

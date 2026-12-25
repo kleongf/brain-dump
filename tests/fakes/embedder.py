@@ -1,4 +1,7 @@
-"""A pretend meaning model. Texts are alike if they share telling words."""
+"""A pretend meaning model. Texts are alike if they share telling words.
+
+Any two ideas are a little alike, as with the real model.
+"""
 
 import array
 import base64
@@ -14,10 +17,12 @@ from words import telling
 SIZE = 256
 
 
-def embed(text: str) -> str:
-    vector = [0.0] * SIZE
+def embed(text: str, kind: str) -> str:
+    vector = [0.0] * (SIZE + 1)
     for word in telling(text):
         vector[zlib.crc32(word.encode()) % SIZE] = 1.0
+    if kind == "idea":
+        vector[SIZE] = math.sqrt(sum(vector) / 2)
     length = math.hypot(*vector) or 1.0
     return base64.b64encode(array.array("f", [x / length for x in vector])).decode()
 
@@ -29,7 +34,7 @@ def main() -> None:
     common.send(event="ready")
     for line in sys.stdin:
         request = json.loads(line)
-        common.send(event="result", vectors=[embed(text) for text in request["texts"]])
+        common.send(event="result", vectors=[embed(x, request["as"]) for x in request["texts"]])
 
 
 if __name__ == "__main__":

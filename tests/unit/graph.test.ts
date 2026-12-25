@@ -1,9 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { merge, nearest } from "../../src/main/graph/find";
-import { linkPrompt, readLinks } from "../../src/main/graph/link";
-import { addMissed, missed, missedPrompt } from "../../src/main/graph/missed";
+import {
+  chooseLinks,
+  closeness,
+  gradeOf,
+  gradePrompt,
+  readReason,
+  sameTitle,
+  yesOf,
+} from "../../src/main/graph/link";
+import { missed, missedPrompt } from "../../src/main/graph/missed";
 import { cutSentences, passagesOf } from "../../src/main/graph/sentences";
-import { cutParts, readIdeas, splitPrompt, wholeDump } from "../../src/main/graph/split";
+import { cutParts, joinIdeas, readIdeas, splitPrompt, wholeDump } from "../../src/main/graph/split";
 
 const TEXT = `Okay so the balcony gets six hours of sun. I could grow tomatoes there!
 - call the dentist on Monday
@@ -151,7 +159,7 @@ FROM: 3`,
       part!,
       NOW,
     )!;
-    const whole = addMissed(all, ideas, more);
+    const whole = joinIdeas(all, ideas, more);
     expect(whole).toMatchObject([
       {
         title: "Grow tomatoes on the balcony",
@@ -164,33 +172,41 @@ FROM: 3`,
 });
 
 describe("linking", () => {
-  const candidates = ["a", "b", "c", "d", "e"].map((id) => ({ id, title: id, notes: ["note"] }));
-  const all = () => true;
+  const tomatoes = { title: "Grow tomatoes", notes: ["Six hours of sun", "Needs big pots"] };
+  const pots = { title: "Buy pots", notes: ["Clay ones dry out"] };
 
-  test("reads links, and only to ideas on the list", () => {
-    const answer = "2 same\n4 related: both about soup.\n1. related - needs water\n9 related: x";
-    expect(readLinks(answer, candidates, all)).toEqual({
-      sameAs: "b",
-      links: [
-        { to: "d", reason: "both about soup" },
-        { to: "a", reason: "needs water" },
-      ],
-    });
-    expect(linkPrompt(candidates[0]!, candidates)[1]!.content).toContain("\n2. b · note");
+  test("the new idea is read first, and only once for all the others", () => {
+    const [system, user] = gradePrompt(tomatoes, pots);
+    expect(system!.content).toContain("one digit");
+    expect(user!.content).toBe(
+      "Idea A: Grow tomatoes · Six hours of sun · Needs big pots\nIdea B: Buy pots · Clay ones dry out\nAnswer:",
+    );
   });
 
-  test("an idea that cannot be the same is related instead", () => {
-    expect(readLinks("2 same", candidates, () => false)).toEqual({
-      sameAs: null,
-      links: [{ to: "b", reason: "much the same idea" }],
-    });
+  test("a grade is the average of what the model might have said", () => {
+    expect(gradeOf({ 3: 0.5, 2: 0.25, 1: 0.25, the: 0.1 })).toBeCloseTo(2.25);
+    expect(gradeOf({ the: 0.9 })).toBe(0);
+    expect(yesOf({ yes: 0.2, no: 0.6 })).toBeCloseTo(0.25);
+    expect(yesOf({})).toBe(0);
   });
 
-  test("tells none from nonsense, and stops at three", () => {
-    expect(readLinks("none", candidates, all)).toEqual({ sameAs: null, links: [] });
-    expect(readLinks("I think so", candidates, all)).toBeNull();
-    const many = "1 related: x\n2 related: x\n3 related: x\n4 related: x\n4 related: x";
-    expect(readLinks(many, candidates, all)!.links).toHaveLength(3);
+  test("only close ideas are linked, but one that is alone still gets its best link", () => {
+    const rated = (...all: number[]) => all.map((closeness) => ({ closeness }));
+    expect(chooseLinks(rated(4.5, 6, 3.9, 5, 4.6))).toEqual(rated(6, 5, 4.6));
+    expect(chooseLinks(rated(3, 3.8, 3.9))).toEqual(rated(3.9));
+    expect(chooseLinks(rated(3, 1))).toEqual([]);
+    expect(chooseLinks([])).toEqual([]);
+    // Alike in words only, or only by the model's word.
+    expect(chooseLinks(rated(closeness(0.6, 0.5), closeness(0.2, 2.5)))).toEqual([]);
+  });
+
+  test("a reason that was made up or says nothing is not shown", () => {
+    const read = (answer: string) => readReason(answer, tomatoes, pots);
+    expect(read("The tomatoes need big pots.\nBecause")).toBe("The tomatoes need big pots");
+    expect(read("both are for the greenhouse")).toBe("both about pots");
+    expect(read("“Buy pots”")).toBe("both about pots");
+    expect(readReason("", tomatoes, { title: "Call Ben", notes: [] })).toBe("");
+    expect(sameTitle({ title: "Buy pots!" }, pots)).toBe(true);
   });
 });
 
