@@ -98,6 +98,21 @@ test("ideas glow in the sky, and nothing is drawn once they are at rest", async 
   expect(await drawings()).toBe(before);
 });
 
+test("the graph is as sharp as the screen that the window moves to", async ({ app }) => {
+  seed(app.dataFolder);
+  await app.open();
+  await still(app);
+  const canvas = view(app).locator("canvas");
+  const sharpness = () =>
+    canvas.evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.clientWidth);
+  const ratio = await app.page.evaluate(() => devicePixelRatio);
+  expect(await sharpness()).toBeCloseTo(ratio, 1);
+  const screen = await app.page.context().newCDPSession(app.page);
+  const other = { width: 0, height: 0, deviceScaleFactor: ratio + 1, mobile: false };
+  await screen.send("Emulation.setDeviceMetricsOverride", other);
+  await expect.poll(sharpness).toBeCloseTo(ratio + 1, 1);
+});
+
 test("a click on a ball flies to the idea, and a click on the sky closes it", async ({
   app,
 }, info) => {

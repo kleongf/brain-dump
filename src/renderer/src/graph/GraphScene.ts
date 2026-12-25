@@ -135,6 +135,9 @@ export class GraphScene {
   /** The names of topics are buttons, so that the keyboard and screen readers get to them. */
   private readonly topicList = document.createElement("ul");
   private readonly watcher: ResizeObserver;
+  /** Stops waiting for a screen that is sharper, or less sharp. */
+  private forgetScreen = () => {};
+  private readonly stars = makeStars();
 
   private readonly shown = new Map<string, Ball>();
   private edges: Graph["edges"] = [];
@@ -169,7 +172,6 @@ export class GraphScene {
     const canvas = this.renderer.domElement;
     canvas.setAttribute("aria-hidden", "true");
     canvas.className = "absolute inset-0 outline-none";
-    this.renderer.setPixelRatio(devicePixelRatio);
     this.labels.setAttribute("aria-hidden", "true");
     this.labels.className = "pointer-events-none absolute inset-0 overflow-hidden";
     this.topicList.setAttribute("aria-label", "Topics");
@@ -194,7 +196,7 @@ export class GraphScene {
     this.brightLinks = makeLinks(2.6, 0.95);
     this.scene.add(
       makeSky(this.colors),
-      makeStars(devicePixelRatio),
+      this.stars,
       this.clouds,
       this.links,
       this.brightLinks,
@@ -237,6 +239,7 @@ export class GraphScene {
 
     this.watcher = new ResizeObserver(() => this.resize());
     this.watcher.observe(host);
+    this.fitScreen();
     this.resize();
     // Names are wider or narrower once the font is there.
     void document.fonts.ready.then(() => {
@@ -249,6 +252,7 @@ export class GraphScene {
     cancelAnimationFrame(this.frame);
     this.frame = -1;
     this.watcher.disconnect();
+    this.forgetScreen();
     this.controls.dispose();
     this.balls.geometry.dispose();
     this.clouds.geometry.dispose();
@@ -501,6 +505,19 @@ export class GraphScene {
     this.camera.position.copy(this.controls.target).addScaledVector(back, distance);
     this.shift = [mix(from.shift[0], to.shift[0], eased), mix(from.shift[1], to.shift[1], eased)];
     if (part === 1) this.flight = null;
+  }
+
+  /** The window can move to another screen, where the same size has more pixels. */
+  private fitScreen(): void {
+    this.renderer.setPixelRatio(devicePixelRatio);
+    this.stars.material.uniforms.ratio!.value = devicePixelRatio;
+    const screen = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    const change = () => {
+      this.fitScreen();
+      this.resize();
+    };
+    screen.addEventListener("change", change, { once: true });
+    this.forgetScreen = () => screen.removeEventListener("change", change);
   }
 
   private resize(): void {

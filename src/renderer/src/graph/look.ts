@@ -210,7 +210,7 @@ export function makeSky({ sky, lights }: Colors): Mesh {
 }
 
 /** Faint stars far behind the ideas. They make it easier to feel how the view turns. */
-export function makeStars(pixelRatio: number): Points {
+export function makeStars(): Points<BufferGeometry, ShaderMaterial> {
   const count = 700;
   const places = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -230,7 +230,7 @@ export function makeStars(pixelRatio: number): Points {
     depthTest: false,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { ratio: { value: pixelRatio } },
+    uniforms: { ratio: { value: 1 } },
     vertexShader: `
       attribute float size;
       uniform float ratio;
