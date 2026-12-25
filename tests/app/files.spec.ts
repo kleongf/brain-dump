@@ -79,6 +79,15 @@ test("copied files can be pasted, and copied text stays text", async ({ app }) =
   await app.open();
   expect(await paste(app, { files: [["trees.md", "Plant a tree."]] })).toBe(true);
   await expect(app.entries.last()).toContainText("trees.md");
+  await expect(app.entries.last()).toHaveAttribute("data-entry", "done");
+  // The file has a ball in the sky as well.
+  const graph = app.page.getByTestId("graph");
+  await expect(app.node("trees.md")).toBeVisible();
+  await expect(graph).toHaveAttribute("data-drawing", "false", { timeout: 15_000 });
+  await app.node("trees.md").hover();
+  const name = graph.locator("[data-label]", { hasText: "trees.md" });
+  await expect(name).toHaveCSS("opacity", "1");
+  expect((await name.boundingBox())!.y).toBeGreaterThan((await graph.boundingBox())!.y + 20);
   await expect(app.node("Plant a tree")).toBeVisible();
   await expect(app.textBox).toHaveValue("");
 
