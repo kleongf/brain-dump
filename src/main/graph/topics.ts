@@ -178,15 +178,20 @@ export class Topics {
     this.alike.delete(id);
   }
 
-  /** One after the other, so that nobody gets topics that are older than what they saw before. */
-  sort(spaceId: SpaceId): Promise<void> {
+  /**
+   * One after the other, so that nobody gets topics that are older than what
+   * they saw before. Resolves to whether they are different now.
+   */
+  sort(spaceId: SpaceId): Promise<boolean> {
     const sorting = this.last.then(async () => {
       await this.compare(spaceId);
       const { nodes, edges } = this.store.getGraph(spaceId);
       const before = this.store.getTopics(spaceId);
       const found = findTopics(nodes, [...pullsOfLinks(nodes, edges), ...this.pulls(nodes)]);
       const topics = keepTopics(found, before, this.newId);
-      if (JSON.stringify(topics) !== JSON.stringify(before)) this.store.saveTopics(spaceId, topics);
+      const isNew = JSON.stringify(topics) !== JSON.stringify(before);
+      if (isNew) this.store.saveTopics(spaceId, topics);
+      return isNew;
     });
     this.last = sorting.catch(() => {});
     return sorting;

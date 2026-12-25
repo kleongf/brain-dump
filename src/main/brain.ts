@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as after } from "node:timers/promises";
 import {
   type DumpResult,
   type Entry,
@@ -81,6 +82,8 @@ export interface BrainEvents {
 const SHOW_EVERY_MS = 60;
 /** How many ideas are read at once when their meaning is missing. */
 const CATCH_UP = 16;
+/** Longer than this, nobody waits for topics. */
+const PATIENCE_MS = 150;
 
 const NOTHING_FOUND = "Nothing here is about that yet.";
 
@@ -184,9 +187,19 @@ export class Brain {
     }
   }
 
-  /** A space as it is now, sorted into topics. */
+  /**
+   * A space as it is now, sorted into topics. The first time, sorting a large
+   * one takes seconds. It then comes with the topics that it had before.
+   */
   async graph(spaceId: SpaceId): Promise<Graph> {
-    await this.topics.sort(spaceId);
+    const sorting = this.topics.sort(spaceId);
+    const isLate = await Promise.race([sorting.then(() => false), after(PATIENCE_MS, true)]);
+    if (isLate) {
+      void sorting.then(
+        (isNew) => isNew && !this.closed && this.events.onGraph(spaceId),
+        (error: unknown) => !this.closed && this.events.log(`[topics] ${String(error)}`),
+      );
+    }
     void this.nameTopics();
     return this.store.getGraph(spaceId);
   }
