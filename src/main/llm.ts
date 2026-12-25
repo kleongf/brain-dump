@@ -15,6 +15,8 @@ export interface WriteOptions {
   sampling: { temperature: number; top_p: number; top_k: number };
   maxTokens: number;
   signal: AbortSignal;
+  /** A JSON schema. The model cannot write anything that does not fit it. */
+  schema?: object;
   onText?: (soFar: string) => void;
 }
 
@@ -59,6 +61,7 @@ async function request(
   messages: PromptMessage[],
   options: object,
   signal: AbortSignal,
+  schema?: object,
 ): Promise<Response> {
   const response = await fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, {
     method: "POST",
@@ -66,7 +69,8 @@ async function request(
     body: JSON.stringify({
       messages,
       ...options,
-      chat_template_kwargs: { enable_thinking: false },
+      // Our own server takes the schema from here, see python/chat_server.py.
+      chat_template_kwargs: { enable_thinking: false, answer_schema: schema },
     }),
     signal,
   });
@@ -102,10 +106,10 @@ export async function weigh(
 export async function write(
   server: ChatServer,
   messages: PromptMessage[],
-  { sampling, maxTokens, signal, onText }: WriteOptions,
+  { sampling, maxTokens, signal, schema, onText }: WriteOptions,
 ): Promise<Written> {
   const options = { stream: true, ...sampling, max_tokens: maxTokens };
-  const response = await request(server, messages, options, signal);
+  const response = await request(server, messages, options, signal, schema);
   if (!response.body) throw new Error(MODEL_STOPPED);
   let text = "";
   let cutOff = false;

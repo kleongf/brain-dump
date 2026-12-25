@@ -46,6 +46,7 @@ import {
   type DumpPart,
   type Found,
   type Idea,
+  ideasSchema,
   joinIdeas,
   readIdeas,
   splitPrompt,
@@ -284,7 +285,7 @@ export class Brain {
     for (const part of cutParts(sentences)) {
       // A second try, because a model that is this small now and then slips.
       for (let attempt = 1; attempt <= 2; attempt++) {
-        const answer = await this.write(splitPrompt(part), MAX_IDEA_TOKENS, signal);
+        const answer = await this.write(splitPrompt(part), ideasSchema(part), signal);
         const found = readIdeas(answer, sentences, part, now);
         if (!found) {
           this.events.log(`[dump] could not read attempt ${attempt}: ${answer.slice(0, 300)}`);
@@ -311,7 +312,7 @@ export class Brain {
   ): Promise<Found[]> {
     const numbers = missed(part, found);
     if (!numbers.length) return found;
-    const more = await this.write(missedPrompt(part, answer, numbers), MAX_IDEA_TOKENS, signal);
+    const more = await this.write(missedPrompt(part, answer, numbers), ideasSchema(part), signal);
     return joinIdeas(all, found, readIdeas(more, all, part, now) ?? []);
   }
 
@@ -425,12 +426,13 @@ export class Brain {
 
   private write(
     prompt: Parameters<typeof write>[1],
-    maxTokens: number,
+    schema: object,
     signal: AbortSignal,
   ): Promise<string> {
     return this.turns.take(false, signal, async () => {
       const server = await this.models.chat(signal);
-      const { text } = await write(server, prompt, { sampling: GRAPH_SAMPLING, maxTokens, signal });
+      const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, schema, signal };
+      const { text } = await write(server, prompt, options);
       return text;
     });
   }

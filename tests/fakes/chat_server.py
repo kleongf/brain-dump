@@ -31,7 +31,7 @@ def sort(prompt: str, again: bool = False) -> str:
             continue
         words = text.rstrip(".!?").split()
         if words[0].lower() == "also" and ideas:
-            ideas[-1]["from"].append(number)
+            ideas[-1]["sentences"].append(int(number))
             ideas[-1]["notes"].append(" ".join(words[1:]))
             continue
         kind = "todo" if re.match(r"I (need|have) to", text) else "idea"
@@ -39,18 +39,11 @@ def sort(prompt: str, again: bool = False) -> str:
             kind = "question"
         when = re.search(r"\b(on \w+day|tomorrow|next week)\b", text)
         ideas.append({
-            "title": " ".join(words[:6]), "kind": kind, "from": [number],
-            "notes": [text] if len(words) > 6 else [],
+            "sentences": [int(number)], "title": " ".join(words[:6]), "kind": kind,
             "when": when[0] if when and kind == "todo" else None,
+            "notes": [text] if len(words) > 6 else [],
         })  # fmt: skip
-    blocks = []
-    for idea in ideas:
-        lines = [f"IDEA: {idea['title']}", f"KIND: {idea['kind']}"]
-        lines.append(f"FROM: {', '.join(idea['from'])}")
-        if idea["when"]:
-            lines.append(f"WHEN: {idea['when']}")
-        blocks.append("\n".join([*lines, *(f"- {note}" for note in idea["notes"])]))
-    return "\n\n".join(blocks) or "none"
+    return json.dumps({"ideas": ideas})
 
 
 def judge(system: str, prompt: str) -> str:

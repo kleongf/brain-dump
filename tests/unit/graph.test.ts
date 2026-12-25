@@ -11,13 +11,30 @@ import {
 } from "../../src/main/graph/link";
 import { missed, missedPrompt } from "../../src/main/graph/missed";
 import { cutSentences, passagesOf } from "../../src/main/graph/sentences";
-import { cutParts, joinIdeas, readIdeas, splitPrompt, wholeDump } from "../../src/main/graph/split";
+import {
+  cutParts,
+  ideasSchema,
+  joinIdeas,
+  readIdeas,
+  splitPrompt,
+  wholeDump,
+} from "../../src/main/graph/split";
 
 const TEXT = `Okay so the balcony gets six hours of sun. I could grow tomatoes there!
 - call the dentist on Monday
 Tomatoes need a big pot, like 20 liters. What about basil?`;
 const NOW = new Date("2026-12-23T10:00:00"); // A Wednesday.
 
+/** An idea as the model writes it. */
+const idea = (title: string, sentences: number[], more: object = {}) => ({
+  sentences,
+  title,
+  kind: "idea",
+  when: null,
+  notes: [],
+  ...more,
+});
+const answerOf = (...ideas: object[]) => JSON.stringify({ ideas }).replaceAll("},{", "}, {");
 const read = (answer: string, text = TEXT) => {
   const all = cutSentences(text);
   return readIdeas(answer, all, cutParts(all)[0]!, NOW);
@@ -49,21 +66,19 @@ describe("sentences", () => {
 
 describe("splitting a dump", () => {
   test("reads ideas, notes, and dates", () => {
-    const ideas = read(`IDEA: Grow tomatoes on the balcony
-KIND: idea
-FROM: 1-2, 4
-- Six hours of sun
-- **Big pot**, 20 liters
-
-IDEA: Call the dentist
-KIND: todo
-FROM: 3
-WHEN: on Monday
-- Call the dentist
-
-IDEA: Basil?
-KIND: question
-FROM: 5`)!;
+    const ideas = read(
+      answerOf(
+        idea("Grow tomatoes on the balcony", [1, 2, 4], {
+          notes: ["Six hours of sun", "**Big pot**, 20 liters", "Six hours of sun"],
+        }),
+        idea("Call the dentist", [3], {
+          kind: "todo",
+          when: "on Monday",
+          notes: ["Call the dentist."],
+        }),
+        idea("Basil?", [5], { kind: "question" }),
+      ),
+    )!;
     expect(ideas).toMatchObject([
       { kind: "idea", notes: ["Six hours of sun", "Big pot, 20 liters"], due: null },
       { kind: "todo", title: "Call the dentist", notes: [], due: "2026-12-28" },
@@ -72,23 +87,37 @@ FROM: 5`)!;
     expect(ideas[0]!.passages).toHaveLength(2);
   });
 
-  test("drops an idea that names no sentence, or one that does not exist", () => {
-    const answer = "IDEA: Made up\nKIND: idea\nFROM: 9\n\nIDEA: No source\nKIND: idea";
-    expect(read(answer)).toEqual([]);
-    expect(read("Sure! Here are some thoughts.")).toBeNull();
+  test("an answer that was cut off keeps the ideas that are done", () => {
+    const whole = answerOf(
+      idea("Tomatoes", [1], { notes: ["Six hours of sun"] }),
+      idea("Basil", [5], { notes: ["What about it?"] }),
+      idea("Dentist", [3]),
+    );
+    const titles = (answer: string) => read(answer)?.map(({ title }) => title);
+    expect(titles(whole.slice(0, -20))).toEqual(["Tomatoes", "Basil"]);
+    expect(titles(whole.slice(0, 40))).toBeUndefined();
+    expect(titles("Sure! Here are some thoughts.")).toBeUndefined();
+    expect(titles(answerOf())).toEqual([]);
+  });
+
+  test("the model has to name sentences of this part", () => {
+    const [part] = cutParts(cutSentences(TEXT));
+    const text = JSON.stringify(ideasSchema(part!));
+    expect(text).toContain('"minimum":1,"maximum":5');
+    expect(text).toContain('"required":["sentences","title","kind","when","notes"]');
   });
 
   test("a date that was not said is not believed", () => {
-    const answer = "IDEA: Get a pot\nKIND: todo\nFROM: 4\nWHEN: tomorrow";
-    expect(read(answer)![0]!.due).toBeNull();
+    const due = (sentence: number) =>
+      read(answerOf(idea("Do it", [sentence], { kind: "todo", when: "tomorrow" })))![0]!.due;
+    expect(due(4)).toBeNull();
     // What was said wins.
-    const other = "IDEA: Call\nKIND: todo\nFROM: 3\nWHEN: tomorrow";
-    expect(read(other)![0]!.due).toBe("2026-12-28");
+    expect(due(3)).toBe("2026-12-28");
   });
 
   test("a day that the model left out is still found, if it is the only one", () => {
-    const due = (said: string, answer = "IDEA: Call\nKIND: todo\nFROM: 1") =>
-      read(answer, said)![0]!.due;
+    const due = (said: string, title = "Call", kind = "todo") =>
+      read(answerOf(idea(title, [1], { kind })), said)![0]!.due;
     expect(due("I need to call the dentist on Monday")).toBe("2026-12-28");
     expect(due("Call Ben tomorrow at 5")).toBe("2026-12-24");
     expect(due("I need to call now, or at 5")).toBeNull();
@@ -97,8 +126,8 @@ FROM: 5`)!;
     expect(due("Call Mia to thank her for last Friday")).toBeNull();
     const two = "Buy it before Monday, since Mia comes on Tuesday";
     expect(due(two)).toBeNull();
-    expect(due(two, "IDEA: Buy it before Monday\nKIND: todo\nFROM: 1")).toBe("2026-12-28");
-    expect(due("The party is on Monday", "IDEA: Party\nKIND: idea\nFROM: 1")).toBeNull();
+    expect(due(two, "Buy it before Monday")).toBe("2026-12-28");
+    expect(due("The party is on Monday", "Party", "idea")).toBeNull();
   });
 
   test("a long dump is sorted in parts, with numbers that go on", () => {
@@ -109,7 +138,7 @@ FROM: 5`)!;
     const { first } = parts[1]!;
     expect(splitPrompt(parts[1]!)[1]!.content).toContain(`\n${first}. One more`);
     // A part can only name its own sentences.
-    const answer = `IDEA: Boat\nKIND: idea\nFROM: 1, ${first}`;
+    const answer = answerOf(idea("Boat", [1, first]));
     expect(readIdeas(answer, all, parts[1]!, NOW)![0]!.passages).toEqual([
       { start: all[first - 1]!.start, end: all[first - 1]!.end },
     ]);
@@ -131,10 +160,11 @@ FROM: 5`)!;
 describe("what the model left out", () => {
   const all = cutSentences(TEXT);
   const [part] = cutParts(all);
-  const answer = `IDEA: Grow tomatoes on the balcony
-KIND: idea
-FROM: 1-2, 4
-- The balcony gets six hours of sun`;
+  const answer = answerOf(
+    idea("Grow tomatoes on the balcony", [1, 2, 4], {
+      notes: ["The balcony gets six hours of sun"],
+    }),
+  );
   const ideas = readIdeas(answer, all, part!, NOW)!;
 
   test("is found, whether or not an idea names its sentence", () => {
@@ -148,15 +178,12 @@ FROM: 1-2, 4
 
   test("joins the idea with the same name, or becomes a new one", () => {
     const more = readIdeas(
-      `IDEA: grow tomatoes on the balcony
-KIND: idea
-FROM: 4
-- They need a big pot, like 20 liters
-- The balcony gets six hours of sun
-
-IDEA: Call the dentist
-KIND: todo
-FROM: 3`,
+      answerOf(
+        idea("grow tomatoes on the balcony", [4], {
+          notes: ["They need a big pot, like 20 liters", "The balcony gets six hours of sun"],
+        }),
+        idea("Call the dentist", [3], { kind: "todo" }),
+      ),
       all,
       part!,
       NOW,
