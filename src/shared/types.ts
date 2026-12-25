@@ -25,6 +25,8 @@ export interface Entry {
   text: string;
   /** Of the file or page it came from, or null if it was typed or spoken. */
   source: string | null;
+  /** Of the web page it came from. */
+  address: string | null;
   status: EntryStatus;
   /** For a dump that is done. */
   result: DumpResult | null;
@@ -50,12 +52,22 @@ export interface Passage {
   text: string;
 }
 
+export interface PageLink {
+  title: string;
+  address: string;
+}
+
+/** What is behind an address: a page, or a file such as a PDF. */
+export type WebPage = { html: string } | { fileName: string; bytes: Uint8Array };
+
 /** One idea in a graph. */
 export interface GraphNode {
   id: string;
   spaceId: SpaceId;
   kind: NodeKind;
   title: string;
+  /** Only for a web page. */
+  address: string | null;
   notes: Note[];
   /** Only for a todo. */
   done: boolean;
@@ -227,9 +239,12 @@ export interface BrainApi {
   /** What was put into a space, oldest first. */
   listEntries(spaceId: SpaceId): Promise<Entry[]>;
   onEntry(listener: (entry: Entry) => void): () => void;
-  addDump(spaceId: SpaceId, text: string): Promise<Entry>;
+  /** `from` is the web page that the text is from. */
+  addDump(spaceId: SpaceId, text: string, from?: PageLink): Promise<Entry>;
   /** Reads the text out of a file, and adds it like a dump. */
-  addFile(spaceId: SpaceId, name: string, bytes: Uint8Array): Promise<Entry>;
+  addFile(spaceId: SpaceId, name: string, bytes: Uint8Array, address?: string): Promise<Entry>;
+  /** Downloads a web page. The window reads it, because it knows HTML. */
+  openPage(address: string): Promise<WebPage>;
   ask(spaceId: SpaceId, question: string): Promise<Entry>;
   stopEntry(id: string): Promise<void>;
   /** Do a dump or question again that failed, was stopped, or was undone. */

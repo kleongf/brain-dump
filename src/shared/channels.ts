@@ -21,6 +21,7 @@ export const REQUESTS = [
   "listEntries",
   "addDump",
   "addFile",
+  "openPage",
   "ask",
   "stopEntry",
   "retryEntry",

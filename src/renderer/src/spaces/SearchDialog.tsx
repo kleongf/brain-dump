@@ -144,7 +144,7 @@ function Search() {
                 index === 0 && "not-group-focus-within:bg-accent-tint",
               )}
             >
-              <KindMark kind={node.kind} />
+              <KindMark kind={node.kind} address={node.address} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{node.title}</span>
                 <Note node={node} query={found.query} />

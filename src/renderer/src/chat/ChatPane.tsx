@@ -46,7 +46,7 @@ function Welcome() {
       <h2 className="text-[20px] font-semibold tracking-[-0.02em]">What’s on your mind?</h2>
       <p className="text-[13px] text-ink-2">
         Say it or type it in any order. It becomes ideas in the graph, linked to the ones you
-        already have.
+        already have. You can also drop in files, or paste the link to a web page.
       </p>
     </div>
   );

@@ -32,6 +32,7 @@ import { Brain } from "./brain";
 import { BrainStore } from "./db";
 import { exportGraph } from "./export";
 import { ChatModel, MeaningModel, SpeechModel } from "./models";
+import { openPage } from "./page";
 import { readFileInBackground } from "./read-file";
 import { SettingsFile } from "./settings";
 import { prepare, type SetupPaths } from "./setup";
@@ -434,16 +435,31 @@ function main(): void {
     getPassages: (nodeId) => store.getPassages(text(nodeId)),
 
     listEntries: (spaceId) => store.listEntries(space(spaceId)),
-    addDump: (spaceId, words) =>
+    addDump: (spaceId, words, from) => {
       // The limit itself is explained by the brain, in words.
-      brain.addDump(space(spaceId), text(words, MAX_DUMP_LENGTH * 100)),
-    addFile: async (spaceId, name, bytes) => {
+      const all = text(words, MAX_DUMP_LENGTH * 100);
+      if (from === undefined) return brain.addDump(space(spaceId), all);
+      const { title, address } = from as Record<string, unknown>;
+      return brain.addDump(
+        space(spaceId),
+        all,
+        text(title, 1000).slice(0, 200),
+        text(address, 10_000),
+      );
+    },
+    openPage: (address) => openPage(text(address, 10_000)),
+    addFile: async (spaceId, name, bytes, address) => {
       const fileName = text(name, 300);
       if (!(bytes instanceof Uint8Array)) throw new Error("Invalid file.");
       if (bytes.length > MAX_FILE_BYTES) throw new Error(`“${fileName}” is larger than 20 MB.`);
       const content = await readFileInBackground(fileName, bytes);
       // Checked after reading, because the space may be gone by then.
-      return brain.addDump(space(spaceId), content, fileName);
+      return brain.addDump(
+        space(spaceId),
+        content,
+        fileName,
+        address === undefined ? null : text(address, 10_000),
+      );
     },
     ask: (spaceId, question) => brain.ask(space(spaceId), text(question, 5000)),
     stopEntry: (id) => brain.stop(text(id)),

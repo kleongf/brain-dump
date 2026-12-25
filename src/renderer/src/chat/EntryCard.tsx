@@ -1,6 +1,6 @@
 import type { DumpResult, Entry } from "@shared/types";
 import clsx from "clsx";
-import { FileText, LoaderCircle, MessageCircleQuestionMark } from "lucide-react";
+import { FileText, Globe, LoaderCircle, MessageCircleQuestionMark } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { textButton } from "../components/buttons";
@@ -36,8 +36,25 @@ function Text({ entry }: { entry: Entry }) {
     <>
       {entry.source ? (
         <p className="flex items-center gap-1.5 font-medium">
-          <FileText size={14} className="shrink-0 text-ink-3" />
-          <span className="truncate">{entry.source}</span>
+          {entry.address ? (
+            <>
+              <Globe size={14} className="shrink-0 text-ink-3" />
+              <a
+                href={entry.address}
+                target="_blank"
+                rel="noreferrer"
+                title={entry.address}
+                className="truncate hover:underline"
+              >
+                {entry.source}
+              </a>
+            </>
+          ) : (
+            <>
+              <FileText size={14} className="shrink-0 text-ink-3" />
+              <span className="truncate">{entry.source}</span>
+            </>
+          )}
         </p>
       ) : null}
       {(!entry.source || open) && (

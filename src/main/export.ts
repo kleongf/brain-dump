@@ -115,9 +115,9 @@ function toMarkdown({ name, nodes, edges, topics, originals, now }: Content): st
 }
 
 /** What is not plain from the title. */
-function factsOf({ kind, done, due, mentions }: GraphNode): string[] {
+function factsOf({ kind, address, done, due, mentions }: GraphNode): string[] {
   return [
-    kind === "source" ? "file" : kind === "idea" ? null : kind,
+    kind === "source" ? (address ? `web page, ${address}` : "file") : kind === "idea" ? null : kind,
     kind === "todo" && done ? "done" : null,
     kind === "todo" && due ? `due ${due}` : null,
     // What somebody keeps coming back to matters more to them.
@@ -141,6 +141,7 @@ function toJson({ name, nodes, edges, topics, originals, now }: Content): string
       id: node.id,
       kind: node.kind,
       title: node.title,
+      ...(node.address && { address: node.address }),
       notes: node.notes.map(({ text }) => text),
       ...(node.kind === "todo" && { done: node.done, due: node.due }),
       mentions: node.mentions,

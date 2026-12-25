@@ -81,7 +81,7 @@ export default function LinkPicker({ node, others }: { node: GraphNode; others: 
               onClick={() => setChosen(other)}
               className="flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-[13px] hover:bg-hover"
             >
-              <KindMark kind={other.kind} />
+              <KindMark kind={other.kind} address={other.address} />
               <span className="truncate">{other.title}</span>
             </button>
           </li>

@@ -111,7 +111,7 @@ export default function Composer() {
           <FilePicker
             onFiles={(files) => void addFiles(files)}
             aria-label="Add files"
-            title="Add PDFs, Word documents, or text files. Their ideas go into the graph."
+            title="Add PDFs, Word documents, or text files. For a web page, paste its link into the text box."
             className={clsx(roundButton, "text-ink-2 hover:bg-hover hover:text-ink")}
           >
             <Paperclip size={15} />

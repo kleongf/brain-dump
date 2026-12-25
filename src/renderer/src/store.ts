@@ -12,6 +12,7 @@ import {
   type SpaceId,
 } from "@shared/types";
 import { create } from "zustand";
+import { readPage, webAddress } from "./chat/page";
 import { showError } from "./errors";
 
 declare global {
@@ -211,7 +212,31 @@ export function setMode(mode: EntryKind): void {
 /** Does with a text what the switch under the text box says. */
 export async function send(text: string): Promise<void> {
   const { mode, spaceId } = get();
-  await (mode === "dump" ? api.addDump(spaceId, text) : api.ask(spaceId, text));
+  const address = mode === "dump" ? webAddress(text) : null;
+  await (address
+    ? addPage(spaceId, address)
+    : mode === "dump"
+      ? api.addDump(spaceId, text)
+      : api.ask(spaceId, text));
+}
+
+/** Its ideas go into the graph, as those of a file do. */
+async function addPage(spaceId: SpaceId, address: string): Promise<void> {
+  const { hostname } = new URL(address);
+  const waiting = { name: hostname, spaceId };
+  set(({ reading }) => ({ reading: [...reading, waiting] }));
+  try {
+    const page = await api.openPage(address);
+    if ("bytes" in page) {
+      await api.addFile(spaceId, page.fileName, page.bytes, address);
+      return;
+    }
+    const { title, text } = readPage(page.html);
+    if (!text) throw new Error(`The app finds no text on this page from “${hostname}”.`);
+    await api.addDump(spaceId, text, { title: title || hostname, address });
+  } finally {
+    set(({ reading }) => ({ reading: reading.filter((one) => one !== waiting) }));
+  }
 }
 
 export async function addFiles(files: File[]): Promise<void> {

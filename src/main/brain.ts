@@ -108,7 +108,12 @@ export class Brain {
     for (const controller of this.working.values()) controller.abort();
   }
 
-  addDump(spaceId: SpaceId, text: string, source: string | null = null): Entry {
+  addDump(
+    spaceId: SpaceId,
+    text: string,
+    source: string | null = null,
+    address: string | null = null,
+  ): Entry {
     if (!text.trim()) throw new Error("There is nothing in it.");
     if (text.length > MAX_DUMP_LENGTH) {
       const most = MAX_DUMP_LENGTH.toLocaleString("en");
@@ -116,7 +121,7 @@ export class Brain {
         `${source ? `“${source}”` : "This"} is too long. A dump can have ${most} characters.`,
       );
     }
-    return this.add("dump", spaceId, text, source);
+    return this.add("dump", spaceId, text, source, address);
   }
 
   ask(spaceId: SpaceId, question: string): Entry {
@@ -199,8 +204,14 @@ export class Brain {
 
   // ── one after the other ─────────────────────────────
 
-  private add(kind: EntryKind, spaceId: SpaceId, text: string, source: string | null): Entry {
-    const entry = this.store.addEntry(kind, spaceId, text, source);
+  private add(
+    kind: EntryKind,
+    spaceId: SpaceId,
+    text: string,
+    source: string | null,
+    address: string | null = null,
+  ): Entry {
+    const entry = this.store.addEntry(kind, spaceId, text, source, address);
     this.events.onEntry(entry);
     void this.work(kind);
     return entry;
@@ -282,7 +293,7 @@ export class Brain {
       );
       plan.push({ ...idea, key: `new-${index}`, vector, sameAs, links });
     }
-    if (entry.source) plan.unshift(sourceNode(entry.source, plan));
+    if (entry.source) plan.unshift(sourceNode(entry.source, entry.address, plan));
     signal.throwIfAborted();
     return this.store.applyDump(entry.id, plan);
   }
@@ -480,8 +491,8 @@ const namedOf = ({ title, notes }: GraphNode): Named => ({
 });
 const textOf = (node: GraphNode) => meaningOf(namedOf(node));
 
-/** A file is a node of its own, linked to every idea that came out of it. */
-function sourceNode(name: string, plan: PlannedIdea[]): PlannedIdea {
+/** A file or a web page is a node of its own, linked to every idea that came out of it. */
+function sourceNode(name: string, address: string | null, plan: PlannedIdea[]): PlannedIdea {
   return {
     key: "source",
     kind: "source",
@@ -491,6 +502,9 @@ function sourceNode(name: string, plan: PlannedIdea[]): PlannedIdea {
     passages: [],
     vector: null,
     sameAs: null,
-    links: plan.map(({ key }) => ({ to: key, reason: "from this file" })),
+    links: plan.map(({ key }) => ({
+      to: key,
+      reason: address ? "from this page" : "from this file",
+    })),
   };
 }

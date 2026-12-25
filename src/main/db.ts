@@ -116,6 +116,8 @@ const MIGRATIONS = [
     DELETE FROM nodes_fts WHERE rowid = old.rowid;
   END;
   `,
+  // Of the web page that an entry came from.
+  "ALTER TABLE entries ADD COLUMN address TEXT;",
 ];
 
 /** An idea that a dump adds to the graph. */
@@ -157,6 +159,7 @@ const toEntry = (row: Row): Entry => ({
   kind: row.kind as EntryKind,
   text: row.text as string,
   source: row.source as string | null,
+  address: row.address as string | null,
   status: row.status as EntryStatus,
   result: JSON.parse((row.result as string | null) ?? "null") as DumpResult | null,
   answer: row.answer as string,
@@ -178,6 +181,7 @@ const toNode = (row: Row): GraphNode => ({
   spaceId: row.space_id as SpaceId,
   kind: row.kind as NodeKind,
   title: row.title as string,
+  address: row.address as string | null,
   notes: JSON.parse(row.notes as string) as GraphNode["notes"],
   done: row.done === 1,
   due: row.due as string | null,
@@ -192,7 +196,8 @@ const NODES = `
   SELECT nodes.*,
     (SELECT json_group_array(json_object('id', id, 'text', text))
       FROM (SELECT id, text FROM notes WHERE node_id = nodes.id ORDER BY position)) AS notes,
-    (SELECT COUNT(DISTINCT entry_id) FROM passages WHERE node_id = nodes.id) AS mentions
+    (SELECT COUNT(DISTINCT entry_id) FROM passages WHERE node_id = nodes.id) AS mentions,
+    (SELECT address FROM entries WHERE id = nodes.entry_id AND nodes.kind = 'source') AS address
   FROM nodes`;
 
 const inOrder = (one: string, other: string): [string, string] =>
@@ -296,16 +301,23 @@ export class BrainStore {
 
   // ── entries ─────────────────────────────────────────
 
-  addEntry(kind: EntryKind, spaceId: SpaceId, text: string, source: string | null = null): Entry {
+  addEntry(
+    kind: EntryKind,
+    spaceId: SpaceId,
+    text: string,
+    source: string | null = null,
+    address: string | null = null,
+  ): Entry {
     const id = randomUUID();
     this.run(
-      `INSERT INTO entries (id, space_id, kind, text, source, status, created_at)
-       VALUES (?, ?, ?, ?, ?, 'waiting', ?)`,
+      `INSERT INTO entries (id, space_id, kind, text, source, address, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?)`,
       id,
       spaceId,
       kind,
       text,
       source,
+      address,
       Date.now(),
     );
     return this.getEntry(id)!;

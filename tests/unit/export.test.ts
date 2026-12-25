@@ -7,6 +7,7 @@ const node = (id: string, title: string, more: Partial<GraphNode> = {}): GraphNo
   spaceId: null,
   kind: "idea",
   title,
+  address: null,
   notes: [],
   done: false,
   due: null,

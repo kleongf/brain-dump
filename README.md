@@ -1,6 +1,6 @@
 # Brain Dump
 
-A Mac app that turns brain dumps into a graph of linked ideas. Talk, type, or drop in a file. A model on your own Mac sorts what you said into ideas, links them to the ones you already have, and shows them as a graph that you can fly through. Nothing you say or write leaves your Mac.
+A Mac app that turns brain dumps into a graph of linked ideas. Talk, type, drop in a file, or paste the link to a web page. A model on your own Mac sorts what you said into ideas, links them to the ones you already have, and shows them as a graph that you can fly through. Nothing you say or write leaves your Mac. The app opens a web page only when you add its link.
 
 - **Sorting, linking, and answers:** [Qwen3.5-4B, 4-bit MLX](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit)
 - **Finding ideas by meaning:** [Qwen3-Embedding-0.6B](https://huggingface.co/mlx-community/Qwen3-Embedding-0.6B-8bit)

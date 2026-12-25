@@ -1,5 +1,5 @@
 import type { NodeKind } from "@shared/types";
-import { CircleQuestionMark, FileText, Lightbulb, ListTodo } from "lucide-react";
+import { CircleQuestionMark, FileText, Globe, Lightbulb, ListTodo } from "lucide-react";
 import { kindTone } from "../colors";
 
 const ICONS = {
@@ -17,10 +17,15 @@ export const KIND_NAMES: Record<NodeKind, string> = {
 };
 
 /** Shows what kind of idea something is, by its color and icon. */
-export default function KindMark({ kind }: { kind: NodeKind }) {
-  const Icon = ICONS[kind];
+export default function KindMark({ kind, address }: { kind: NodeKind; address?: string | null }) {
+  const Icon = address ? Globe : ICONS[kind];
   return (
-    <span role="img" aria-label={KIND_NAMES[kind]} style={kindTone(kind)} className="tone-ink">
+    <span
+      role="img"
+      aria-label={address ? "Web page" : KIND_NAMES[kind]}
+      style={kindTone(kind)}
+      className="tone-ink"
+    >
       <Icon size={14} />
     </span>
   );

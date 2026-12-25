@@ -1,5 +1,5 @@
 import type { GraphNode, NodeChanges, NodeKind, Passage } from "@shared/types";
-import { FolderInput, Plus, Trash2, Unlink, X } from "lucide-react";
+import { ExternalLink, FolderInput, Plus, Trash2, Unlink, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { textButton } from "../components/buttons";
 import DeleteDialog, { type Question } from "../components/DeleteDialog";
@@ -42,7 +42,7 @@ function Panel({ node }: { node: GraphNode }) {
       <header>
         <div className="flex items-start gap-2">
           <span className="mt-1.5">
-            <KindMark kind={node.kind} />
+            <KindMark kind={node.kind} address={node.address} />
           </span>
           <h2 className="min-w-0 flex-1 px-1.5 text-[15px] font-semibold">
             <EditableText
@@ -62,6 +62,18 @@ function Panel({ node }: { node: GraphNode }) {
           </button>
         </div>
         {node.kind !== "source" && <Kind node={node} />}
+        {node.address && (
+          <a
+            href={node.address}
+            target="_blank"
+            rel="noreferrer"
+            title={node.address}
+            className="ml-7.5 inline-flex max-w-full items-center gap-1 text-[12.5px] text-accent-ink hover:underline"
+          >
+            <span className="truncate">{new URL(node.address).hostname}</span>
+            <ExternalLink size={12} className="shrink-0" />
+          </a>
+        )}
       </header>
       <Notes node={node} />
       <Links node={node} />

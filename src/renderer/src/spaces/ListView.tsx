@@ -72,7 +72,7 @@ export default function ListView() {
             { value: "all", label: "All" },
             { value: "todo", label: "Todos" },
             { value: "question", label: "Questions" },
-            { value: "source", label: "Files" },
+            { value: "source", label: "Sources" },
           ]}
         />
         <button
@@ -210,7 +210,7 @@ function Idea({
         </Checkbox.Root>
       ) : (
         <span className="flex w-4 shrink-0 justify-center">
-          <KindMark kind={node.kind} />
+          <KindMark kind={node.kind} address={node.address} />
         </span>
       )}
       <button
