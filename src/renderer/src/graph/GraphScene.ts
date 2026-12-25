@@ -235,11 +235,12 @@ export class GraphScene {
     this.centers = new Set(this.topics.map(({ nodeIds }) => nodeIds[0]!));
     this.layout.update(graph);
     if (this.layout.moving && (first || reducedMotion.matches)) {
-      while (!this.layout.step());
-      this.rest();
+      // A very large graph goes on in the drawings, so that the window does not freeze.
+      if (this.settle(reducedMotion.matches ? Infinity : 150)) this.rest();
     }
 
     const left = new Set(this.shown.keys());
+    const renamed: Ball[] = [];
     for (const node of graph.nodes) {
       left.delete(node.id);
       const links = this.neighbours.get(node.id)!.size;
@@ -264,10 +265,12 @@ export class GraphScene {
       this.shown.set(node.id, ball);
       if (ball.label.textContent !== node.title) {
         ball.label.textContent = node.title;
-        this.measure(ball);
+        renamed.push(ball);
       }
       ball.label.style.textDecoration = node.done ? "line-through" : "";
     }
+    // After all of them have changed, or the browser would arrange the names again for each.
+    for (const ball of renamed) this.measure(ball);
     for (const id of left) {
       this.shown.get(id)!.label.remove();
       this.shown.delete(id);
@@ -445,11 +448,13 @@ export class GraphScene {
 
   private draw(now: number): void {
     // After a pause, the first step should not be a jump.
-    const passed = Math.min(50, now - this.lastDrawn);
+    const drawnBefore = this.lastDrawn;
+    const passed = Math.min(50, now - drawnBefore);
     this.lastDrawn = now;
     let more = false;
     if (this.layout.moving) {
-      if (this.layout.step()) this.rest();
+      // As many steps as time has passed, so that a slow Mac is done as soon as a fast one.
+      if (this.settle(30, (now - drawnBefore) / 12)) this.rest();
       this.linksMoved = true;
       more = true;
     }
@@ -479,6 +484,15 @@ export class GraphScene {
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
     if (more) this.wake();
+  }
+
+  /** Move the ideas towards their places, for so many milliseconds or steps. Returns whether they rest. */
+  private settle(milliseconds: number, steps = Infinity): boolean {
+    const start = performance.now();
+    for (let done = 0; ; done++) {
+      if (this.layout.step()) return true;
+      if (done + 1 >= steps || performance.now() - start > milliseconds) return false;
+    }
   }
 
   /** The layout is done. */

@@ -43,7 +43,8 @@ describe("topics", () => {
     expect(findTopics({ nodes: [], edges: [] })).toEqual([]);
   });
 
-  test("a large graph is sorted quickly", () => {
+  // Saving the sample takes most of the time.
+  test("a large graph is sorted quickly", { timeout: 30_000 }, () => {
     const graph = sample(2000);
     const start = performance.now();
     expect(findTopics(graph).length).toBeGreaterThan(50);
