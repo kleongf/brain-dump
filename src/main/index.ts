@@ -216,7 +216,7 @@ function text(value: unknown, limit = 200): string {
   return value;
 }
 
-function list(value: unknown, limit = 10_000): unknown[] {
+function list(value: unknown, limit = 1_000_000): unknown[] {
   if (!Array.isArray(value) || value.length > limit) throw new Error("Invalid list.");
   return value;
 }

@@ -42,6 +42,27 @@ test("a graph is written down, copied, and saved", async ({ app }) => {
   expect(saved.topics.length).toBeGreaterThan(3);
 });
 
+test("of a long export, only the start is shown, but all of it is copied", async ({ app }) => {
+  seed(app.dataFolder, 1000);
+  await app.open();
+  await app.page.evaluate(() => {
+    navigator.clipboard.writeText = (text) => {
+      document.body.dataset.copied = text;
+      return Promise.resolve();
+    };
+  });
+  await app.page.getByRole("button", { name: "Export" }).click();
+  const dialog = app.page.getByRole("dialog");
+  await expect(dialog.getByText(/^This is only the start/)).toBeVisible();
+  const shown = (await dialog.getByLabel("Preview").textContent())!;
+  await dialog.getByRole("button", { name: "Copy" }).click();
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await app.page.evaluate(() => document.body.dataset.copied!);
+  expect(copied.length).toBeGreaterThan(shown.length);
+  expect(copied.startsWith(shown.slice(0, -1))).toBe(true);
+  expect(copied.match(/^### /gm)).toHaveLength(1000);
+});
+
 test("only the selected ideas are exported", async ({ app }) => {
   seed(app.dataFolder);
   await app.open();

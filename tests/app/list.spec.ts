@@ -82,6 +82,16 @@ test("a list of 2,000 ideas opens quickly", async ({ app }) => {
   await expect(list.getByRole("region", { name: "To do" })).toBeVisible();
   // Without a graphics chip, as on our Linux machines, the graph is slow to let go.
   expect(Date.now() - start).toBeLessThan(process.platform === "darwin" ? 4000 : 15_000);
+  // Rows further down are made on the way there.
+  expect(await list.getByRole("button").count()).toBeLessThan(1500);
+  const last = list.getByRole("region").last();
+  // It is replaced while the ideas are still being sorted into topics.
+  await expect(async () => {
+    await last.scrollIntoViewIfNeeded({ timeout: 1000 });
+    await expect(last.getByRole("listitem").getByRole("button").last()).toBeVisible({
+      timeout: 1000,
+    });
+  }).toPass();
   await app.page.getByRole("searchbox", { name: "Filter the list" }).fill("seedlings 7");
   await expect(list.getByRole("listitem").first()).toContainText("Swap seedlings");
 });

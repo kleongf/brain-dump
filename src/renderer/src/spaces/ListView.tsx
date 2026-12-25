@@ -3,7 +3,15 @@ import { dayOf } from "@shared/days";
 import type { GraphNode, NodeKind } from "@shared/types";
 import clsx from "clsx";
 import { Check, Link2, ListChecks, Search } from "lucide-react";
-import { type MouseEvent, useDeferredValue, useMemo, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { textButton } from "../components/buttons";
 import KindMark from "../components/KindMark";
 import { Choices } from "../components/SettingControls";
@@ -13,6 +21,13 @@ import DueMenu from "./DueMenu";
 import { groupIdeas, hasWords } from "./groups";
 import { dragIdeas } from "./move";
 import MoveMenu from "./MoveMenu";
+
+/** How many rows are made at once. */
+const ROWS = 50;
+/** So many are there from the start. Those further down come as somebody scrolls there. */
+const ROWS_AT_FIRST = 200;
+/** Of a row, in pixels. */
+const ROW_HEIGHT = 32;
 
 /** The ideas from top to bottom: what is to do first, then topic by topic. */
 export default function ListView() {
@@ -33,11 +48,22 @@ export default function ListView() {
     }
     return counts;
   }, [graph]);
-  const shown = groups
-    .map(({ name, nodes }) => ({ name, nodes: nodes.filter((node) => hasWords(node, words)) }))
-    .filter(({ nodes }) => nodes.length);
+  const shown = useMemo(() => {
+    let above = 0;
+    return groups.flatMap(({ name, nodes: all }) => {
+      const nodes = all.filter((node) => hasWords(node, words));
+      const pieces = inPieces(nodes).map((piece) => {
+        above += piece.length;
+        return { piece, atOnce: above <= ROWS_AT_FIRST };
+      });
+      return nodes.length ? [{ name, nodes, pieces }] : [];
+    });
+  }, [groups, words]);
   // Ideas can be moved or deleted while they are selected.
-  const selected = picked && graph.nodes.map(({ id }) => id).filter((id) => picked.has(id));
+  const selected = useMemo(
+    () => picked && graph.nodes.map(({ id }) => id).filter((id) => picked.has(id)),
+    [graph, picked],
+  );
 
   const toggle = (id: string) => {
     const next = new Set(selected);
@@ -87,26 +113,32 @@ export default function ListView() {
         </button>
       </div>
       <div role="region" aria-label="List" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-        {shown.map(({ name, nodes }, index) => (
+        {shown.map(({ name, nodes, pieces }, index) => (
           <section key={`${index} ${name}`} aria-label={name} className="mb-5">
             <h2 className="flex items-baseline gap-2 px-2 pb-1 text-[12px] font-medium text-ink-3">
               <span className="truncate">{name}</span>
               <span className="tabular-nums">{nodes.length}</span>
             </h2>
             <ul>
-              {nodes.map((node) => (
-                <Idea
-                  key={node.id}
-                  node={node}
-                  links={linkCounts.get(node.id) ?? 0}
-                  today={today}
-                  selected={selected && selected.includes(node.id)}
-                  onClick={(event) => {
-                    if (selected || event.metaKey) toggle(node.id);
-                    else openNode(node.id);
-                  }}
-                  dragged={selected?.includes(node.id) ? selected : [node.id]}
-                />
+              {pieces.map(({ piece, atOnce }, index) => (
+                <Rows key={index} count={piece.length} atOnce={atOnce}>
+                  {() =>
+                    piece.map((node) => (
+                      <Idea
+                        key={node.id}
+                        node={node}
+                        links={linkCounts.get(node.id) ?? 0}
+                        today={today}
+                        selected={picked && picked.has(node.id)}
+                        onClick={(event) => {
+                          if (selected || event.metaKey) toggle(node.id);
+                          else openNode(node.id);
+                        }}
+                        dragged={selected && picked?.has(node.id) ? selected : [node.id]}
+                      />
+                    ))
+                  }
+                </Rows>
               ))}
             </ul>
           </section>
@@ -164,6 +196,39 @@ export default function ListView() {
   );
 }
 
+function inPieces(nodes: GraphNode[]): GraphNode[][] {
+  return Array.from({ length: Math.ceil(nodes.length / ROWS) }, (_, index) =>
+    nodes.slice(index * ROWS, (index + 1) * ROWS),
+  );
+}
+
+/** Leaves room for some rows, and makes them when they are about to come into view. */
+function Rows({
+  count,
+  atOnce,
+  children,
+}: {
+  count: number;
+  atOnce: boolean;
+  children: () => ReactNode;
+}) {
+  const [near, setNear] = useState(false);
+  const room = useRef<HTMLLIElement>(null);
+  const there = atOnce || near;
+  useEffect(() => {
+    if (there) return;
+    const watcher = new IntersectionObserver(
+      (seen) => {
+        if (seen.some(({ isIntersecting }) => isIntersecting)) setNear(true);
+      },
+      { root: room.current!.closest("[role=region]"), rootMargin: "1500px" },
+    );
+    watcher.observe(room.current!);
+    return () => watcher.disconnect();
+  }, [there]);
+  return there ? children() : <li ref={room} aria-hidden style={{ height: count * ROW_HEIGHT }} />;
+}
+
 function Idea({
   node,
   links,
@@ -188,7 +253,6 @@ function Idea({
     <li
       draggable
       onDragStart={(event) => dragIdeas(event, dragged)}
-      // Rows out of sight cost nothing, even with thousands of them.
       className={clsx(
         "group flex min-h-8 items-center gap-2 rounded-control pr-1 pl-2 [contain-intrinsic-size:auto_32px] [content-visibility:auto]",
         selected || open ? "bg-accent-tint" : "hover:bg-hover",

@@ -21,6 +21,9 @@ export default function ExportDialog() {
   );
 }
 
+/** More than this takes the window seconds to show, and nobody reads it here. */
+const SHOWN = 50_000;
+
 const button = "h-8 rounded-control px-3 text-[13px] font-medium";
 
 function Export() {
@@ -84,8 +87,14 @@ function Export() {
         aria-label="Preview"
         className="mt-3 h-80 max-h-[45vh] overflow-auto rounded-control bg-inset p-3 font-mono text-[12px] wrap-anywhere whitespace-pre-wrap"
       >
-        {preview?.text}
+        {preview?.text.slice(0, SHOWN)}
+        {preview && preview.text.length > SHOWN && "…"}
       </pre>
+      {preview && preview.text.length > SHOWN && (
+        <p className="mt-1.5 text-[12px] text-ink-3">
+          This is only the start. Copy and Save take all of it.
+        </p>
+      )}
       <div className="mt-4 flex items-center gap-2">
         <p
           className="flex-1 text-[12.5px] text-ink-2"
