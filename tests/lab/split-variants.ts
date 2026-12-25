@@ -31,6 +31,5 @@ const FEWER_IDEAS: [string, string][] = [
 
 export const VARIANTS: Record<string, (system: string) => string> = {
   app: change(),
-  todos: change(...FEWER_TODOS),
   both: change(...FEWER_TODOS, ...FEWER_IDEAS),
 };
