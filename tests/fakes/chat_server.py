@@ -139,6 +139,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    request_queue_size = 64
+
     def server_bind(self) -> None:
         # As in the real one, so that no network is needed to start.
         TCPServer.server_bind(self)

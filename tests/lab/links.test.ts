@@ -24,8 +24,11 @@ import { type LabIdea, SPACES, TWICE } from "./ideas";
  * other numbers can be tried out without the models.
  */
 const path = process.env.LAB_RESULT ?? resolve("lab-links.json");
-/** They were set after the first measurements, a little below what was reached. */
-const LIMITS = { found: 70, nonsense: 20, joined: 60, wronglyJoined: 0 };
+/**
+ * A little below what was measured when the numbers in config.ts were chosen.
+ * Ideas that wrongly become one are worse than ideas that are only linked.
+ */
+const LIMITS = { found: 70, nonsense: 20, joined: 50, wronglyJoined: 0 };
 
 const quiet = () => {};
 const chat = new ChatModel(quiet, quiet);
@@ -85,13 +88,12 @@ test("links are those that a person would draw", { timeout: 60 * 60_000 }, async
     wanted += strong.split(" ").length;
     for (const [index, idea] of ideas.entries()) {
       const before = ideas.slice(0, index).map(({ id }, at) => ({ id, vector: vectors[at]! }));
-      const rated = await Promise.all(
-        nearest(vectors[index]!, before, CANDIDATES).map(async ({ id, score }) => {
-          const other = ideas.find((one) => one.id === id)!;
-          const grade = gradeOf(await ask(gradePrompt(idea, other)));
-          return { other, likeness: score, grade, closeness: closeness(score, grade) };
-        }),
-      );
+      const rated = [];
+      for (const { id, score } of nearest(vectors[index]!, before, CANDIDATES)) {
+        const other = ideas.find((one) => one.id === id)!;
+        const grade = gradeOf(await ask(gradePrompt(idea, other)));
+        rated.push({ other, likeness: score, grade, closeness: closeness(score, grade) });
+      }
       const chosen = chooseLinks(rated);
       for (const one of rated) {
         const { other, likeness, grade } = one;

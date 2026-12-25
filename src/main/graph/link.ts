@@ -101,6 +101,8 @@ export function readReason(
   const isName = [idea, other].some((one) => sameTitle(one, { title: text }));
   if (text && !isName && tellingWords(text).every((word) => known.has(stemOf(word)))) return text;
   const both = new Set(there.map(stemOf));
-  const shared = here.find((word) => word.length > 3 && both.has(stemOf(word)));
+  // A word in a name says what an idea is about. One in the notes may be anything.
+  const names = new Set(tellingWords(`${idea.title} ${other.title}`));
+  const shared = here.find((word) => word.length > 3 && names.has(word) && both.has(stemOf(word)));
   return shared ? `both about ${shared}` : "";
 }

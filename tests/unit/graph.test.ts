@@ -92,6 +92,8 @@ FROM: 5`)!;
     expect(due("I need to call the dentist on Monday")).toBe("2026-12-28");
     expect(due("Call Ben tomorrow at 5")).toBe("2026-12-24");
     expect(due("I need to call now, or at 5")).toBeNull();
+    // The first of March would be too early or too late.
+    expect(due("My passport runs out in March")).toBeNull();
     expect(due("Call Mia to thank her for last Friday")).toBeNull();
     const two = "Buy it before Monday, since Mia comes on Tuesday";
     expect(due(two)).toBeNull();

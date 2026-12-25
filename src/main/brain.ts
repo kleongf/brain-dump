@@ -10,6 +10,7 @@ import {
 } from "@shared/types";
 import {
   ANSWER_SAMPLING,
+  AT_ONCE,
   CANDIDATES,
   FOUND,
   FOUND_FROM,
@@ -351,23 +352,19 @@ export class Brain {
       return node && node.kind !== "source" ? [{ id, ...namedOf(node) }] : [];
     });
 
-    const rated = await this.together(signal, (server) =>
-      candidates.map(async (candidate) => {
-        const likeness = alike.get(candidate.id) ?? USUAL_LIKENESS;
-        const grade = gradeOf(await weigh(server, gradePrompt(idea, candidate), signal));
-        const isSame = await this.isSame(server, idea, candidate, likeness, signal);
-        return { candidate, closeness: closeness(likeness, grade), isSame };
-      }),
-    );
+    const rated = await this.forEach(candidates, signal, async (server, candidate) => {
+      const likeness = alike.get(candidate.id) ?? USUAL_LIKENESS;
+      const grade = gradeOf(await weigh(server, gradePrompt(idea, candidate), signal));
+      const isSame = await this.isSame(server, idea, candidate, likeness, signal);
+      return { candidate, closeness: closeness(likeness, grade), isSame };
+    });
     const twin = rated.find(({ isSame }) => isSame);
     const chosen = chooseLinks(rated.filter((one) => one !== twin));
-    const links = await this.together(signal, (server) =>
-      chosen.map(async ({ candidate }) => {
-        const options = { sampling: REASON_SAMPLING, maxTokens: MAX_REASON_TOKENS, signal };
-        const { text } = await write(server, reasonPrompt(idea, candidate), options);
-        return { to: candidate.id, reason: readReason(text, idea, candidate) };
-      }),
-    );
+    const links = await this.forEach(chosen, signal, async (server, { candidate }) => {
+      const options = { sampling: REASON_SAMPLING, maxTokens: MAX_REASON_TOKENS, signal };
+      const { text } = await write(server, reasonPrompt(idea, candidate), options);
+      return { to: candidate.id, reason: readReason(text, idea, candidate) };
+    });
     return { sameAs: twin?.candidate.id ?? null, links };
   }
 
@@ -408,14 +405,22 @@ export class Brain {
     }
   }
 
-  /** Several short requests in one turn. The model can work on them side by side. */
-  private together<T>(
+  /** Ask about each of these in one turn, a few at a time. */
+  private forEach<T, R>(
+    items: T[],
     signal: AbortSignal,
-    ask: (server: ChatServer) => Promise<T>[],
-  ): Promise<T[]> {
-    return this.turns.take(false, signal, async () =>
-      Promise.all(ask(await this.models.chat(signal))),
-    );
+    ask: (server: ChatServer, item: T) => Promise<R>,
+  ): Promise<R[]> {
+    if (!items.length) return Promise.resolve([]);
+    return this.turns.take(false, signal, async () => {
+      const server = await this.models.chat(signal);
+      const results: R[] = [];
+      for (let start = 0; start < items.length; start += AT_ONCE) {
+        const some = items.slice(start, start + AT_ONCE);
+        results.push(...(await Promise.all(some.map((item) => ask(server, item)))));
+      }
+      return results;
+    });
   }
 
   private write(

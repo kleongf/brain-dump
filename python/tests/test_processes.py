@@ -9,6 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -131,6 +132,13 @@ def test_a_longer_chat_reuses_what_was_read(chat: int) -> None:
     later = [system, question, {"role": "assistant", "content": "ok"}, title]
     usage = [c["usage"] for c in chunks(ask(chat, messages=later)) if c.get("usage")]
     assert usage[-1]["prompt_tokens_details"]["cached_tokens"] > 1000
+
+
+def test_answers_many_at_once(chat: int) -> None:
+    message = [{"role": "user", "content": "hello"}]
+    with ThreadPoolExecutor(32) as pool:
+        answers = pool.map(lambda _: ask(chat, messages=message), range(32))
+        assert all(lines[-1] == "data: [DONE]" for lines in answers)
 
 
 def test_refuses_requests_without_the_token(chat: int) -> None:

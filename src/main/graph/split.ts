@@ -1,5 +1,5 @@
 import type { NodeKind } from "@shared/types";
-import { parse, parseDate } from "chrono-node";
+import { parse } from "chrono-node";
 import { DUMP_PART_TOKENS, MAX_IDEAS_PER_PART } from "../config";
 import { estimateTokens, harmless, type PromptMessage } from "../llm";
 import { cutSentences, passagesOf, type Sentence } from "./sentences";
@@ -109,28 +109,23 @@ function localDay(date: Date): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-/** Only if these are really the person's words. The app does the arithmetic. */
-function readDue(when: string, said: string, now: Date): string | null {
-  const words = when.toLowerCase().replace(/[."']/g, "").trim();
-  if (!words || !said.toLowerCase().includes(words)) return null;
-  const date = parseDate(words, now, { forwardDate: true });
-  return date && localDay(date);
-}
-
 /**
- * The model often leaves out the line for it. Then the day counts if it is in
- * what the model wrote about the todo, or else in what the person said, as long
- * as they said only one.
+ * The day that a todo is due. The model says what the person's words for it
+ * are, but often forgets to. Then the day counts if it is in what the model
+ * wrote about the todo, or else in what the person said, as long as there is
+ * only one. The app does the arithmetic.
  */
-function findDue(written: string, said: string, now: Date): string | null {
-  for (const text of [written, said]) {
+function findDue(when: string, written: string, said: string, now: Date): string | null {
+  for (const text of [when, written, said]) {
     const days = parse(text, now, { forwardDate: true })
-      // "At 5" is no day, "now" is mostly a filler, and "last Friday" is over.
+      // "In March" or "at 5" is no day, "now" is mostly a filler, and "last Friday" is over.
       .filter(({ start }) => start.isCertain("day") || start.isCertain("weekday"))
       .filter(({ text }) => !/\b(now|last|ago)\b/i.test(text))
-      .map(({ text }) => readDue(text, said, now))
-      .filter((day) => day && day >= localDay(now));
-    const [day = null, other] = new Set(days);
+      // It has to be the person's own word.
+      .filter(({ text }) => said.toLowerCase().includes(text.toLowerCase()))
+      .map(({ start }) => localDay(start.date()))
+      .filter((day) => day >= localDay(now));
+    const [day, other] = new Set(days);
     if (day && !other) return day;
   }
   return null;
@@ -175,10 +170,7 @@ export function readIdeas(
       kind,
       title,
       notes: [...new Set(notes)],
-      due:
-        kind === "todo"
-          ? (readDue(field("WHEN"), said, now) ?? findDue([title, ...notes].join(". "), said, now))
-          : null,
+      due: kind === "todo" ? findDue(field("WHEN"), [title, ...notes].join(". "), said, now) : null,
       from: numbers,
       passages: passagesOf(all, numbers),
     });

@@ -15,6 +15,8 @@ export const MAX_IDEA_TOKENS = 1_600;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
+/** How many of them the model reads side by side. More takes more memory. */
+export const AT_ONCE = 3;
 /** The most links that may be drawn from a new idea. */
 export const MAX_LINKS = 3;
 export const MAX_REASON_TOKENS = 32;

@@ -65,6 +65,10 @@ def main() -> None:
     mx.set_cache_limit(common.MLX_CACHE_LIMIT)
 
     class Server(ThreadingHTTPServer):
+        # The app asks several things at once. macOS turns away what does not
+        # fit in the line, and the stock line is 5 long.
+        request_queue_size = 64
+
         def server_bind(self) -> None:
             # The stock one asks the network for the name of this Mac, which can
             # take half a minute when there is none.
