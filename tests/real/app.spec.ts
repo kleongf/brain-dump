@@ -76,6 +76,24 @@ test("dumps become linked ideas, and a question finds them again", async ({ app 
   await expect(app.page.locator("[data-lit=true]").first()).toBeVisible();
 });
 
+test("a page on the real web becomes ideas", async ({ app }) => {
+  await open(app);
+  const address = "https://en.wikipedia.org/wiki/Tomato_sauce";
+  await app.dump(address);
+  const { nodes } = await app.graph();
+  console.log(nodes.map(({ title, notes }) => `${title} (${notes.length})`).join("\n"));
+  expect(nodes.find(({ kind }) => kind === "source")).toMatchObject({
+    title: "Tomato sauce",
+    address,
+  });
+  expect(nodes.length).toBeGreaterThanOrEqual(6);
+  const entry = app.entries.last();
+  await entry.getByRole("button", { name: "Show its text" }).click();
+  await expect(entry).toContainText(/tomatoes/i);
+  // From the page's menus.
+  await expect(entry).not.toContainText(/Jump to content|Create account/);
+});
+
 test("seven minutes of talking are written down, and no part is lost", async ({ app }) => {
   test.skip(process.platform !== "darwin", "The Mac reads the text out loud.");
   // Numbers are written in more than one way, so they would count as mistakes.
