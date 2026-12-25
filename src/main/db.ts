@@ -9,6 +9,7 @@ import type {
   Graph,
   GraphEdge,
   GraphNode,
+  Moved,
   NodeChanges,
   NodeKind,
   Passage,
@@ -135,6 +136,15 @@ export interface PlannedIdea {
 
 type Row = Record<string, SQLInputValue>;
 
+/** What it takes to undo a move. */
+interface Move {
+  id: string;
+  to: SpaceId;
+  /** As they were before it. */
+  nodes: Row[];
+  edges: Row[];
+}
+
 const toSpace = (row: Row): Space => ({
   id: row.id as string,
   name: row.name as string,
@@ -191,6 +201,7 @@ const inOrder = (one: string, other: string): [string, string] =>
 /** Everything that is saved: spaces, what was put into them, and their graphs. */
 export class BrainStore {
   private readonly db: DatabaseSync;
+  private lastMove: Move | null = null;
 
   constructor(path: string) {
     const isNew = path === ":memory:" || !existsSync(path);
@@ -508,24 +519,75 @@ export class BrainStore {
     });
   }
 
-  /** Links to ideas that stay behind are dropped. Returns the spaces they left. */
-  moveNodes(ids: string[], spaceId: SpaceId): Set<SpaceId> {
+  /** Links to ideas that stay behind are dropped. Also returns the spaces they left. */
+  moveNodes(ids: string[], spaceId: SpaceId): Moved & { left: Set<SpaceId> } {
     return this.together(() => {
-      const left = new Set(this.getNodes(ids).map((node) => node.spaceId));
-      for (const id of ids) {
+      const nodes = [...new Set(ids)].flatMap((id): Row[] => {
+        const row = this.get("SELECT * FROM nodes WHERE id = ? AND space_id IS NOT ?", id, spaceId);
+        return row ? [row] : [];
+      });
+      for (const { id } of nodes) {
         this.run(
-          "UPDATE nodes SET space_id = ?, x = NULL, y = NULL, z = NULL WHERE id = ? AND space_id IS NOT ?",
+          "UPDATE nodes SET space_id = ?, x = NULL, y = NULL, z = NULL WHERE id = ?",
           spaceId,
-          id,
-          spaceId,
+          id!,
         );
       }
-      this.run(
-        `DELETE FROM edges WHERE (SELECT space_id FROM nodes WHERE id = a)
-         IS NOT (SELECT space_id FROM nodes WHERE id = b)`,
-      );
-      return left;
+      const move = { id: randomUUID(), to: spaceId, nodes, edges: this.cutBetweenSpaces() };
+      this.lastMove = move;
+      return {
+        id: move.id,
+        ideas: nodes.length,
+        links: move.edges.length,
+        left: new Set(nodes.map((node) => node.space_id as SpaceId)),
+      };
     });
+  }
+
+  /**
+   * Leaves out what was deleted or moved again in the meantime. Returns the
+   * spaces that changed.
+   */
+  undoMove(id: string): Set<SpaceId> {
+    const move = this.lastMove;
+    if (move?.id !== id) throw new Error("This move can’t be undone any more.");
+    return this.together(() => {
+      this.lastMove = null;
+      const changed = new Set([move.to]);
+      for (const { id, space_id, x, y, z } of move.nodes) {
+        const from = space_id as SpaceId;
+        const home = from && this.getSpace(from) ? from : null;
+        this.run(
+          "UPDATE nodes SET space_id = ?, x = ?, y = ?, z = ? WHERE id = ? AND space_id IS ?",
+          home,
+          x!,
+          y!,
+          z!,
+          id!,
+          move.to,
+        );
+        changed.add(home);
+      }
+      for (const { a, b, reason, by, entry_id } of move.edges) {
+        this.link(
+          a as string,
+          b as string,
+          reason as string,
+          by as GraphEdge["by"],
+          entry_id as string | null,
+        );
+      }
+      this.cutBetweenSpaces();
+      return changed;
+    });
+  }
+
+  countDue(day: string): { spaceId: SpaceId; count: number }[] {
+    return this.all(
+      `SELECT space_id, COUNT(*) AS count FROM nodes
+       WHERE kind = 'todo' AND done = 0 AND due <= ? GROUP BY space_id`,
+      day,
+    ).map((row) => ({ spaceId: row.space_id as SpaceId, count: row.count as number }));
   }
 
   savePlaces(places: Record<string, [number, number, number]>): void {
@@ -597,6 +659,14 @@ export class BrainStore {
       entryId,
       position,
       text,
+    );
+  }
+
+  /** Drops the links whose ideas are no longer in the same space, and returns them. */
+  private cutBetweenSpaces(): Row[] {
+    return this.all(
+      `DELETE FROM edges WHERE (SELECT space_id FROM nodes WHERE id = a)
+       IS NOT (SELECT space_id FROM nodes WHERE id = b) RETURNING *`,
     );
   }
 

@@ -14,6 +14,8 @@ export const REQUESTS = [
   "addEdge",
   "deleteEdge",
   "moveNodes",
+  "undoMove",
+  "countDue",
   "savePlaces",
   "getPassages",
   "listEntries",

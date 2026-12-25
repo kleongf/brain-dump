@@ -4,6 +4,13 @@ export function dayOf(date: Date): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/** A day some days after another. */
+export function addDays(day: string, count: number): string {
+  const date = new Date(`${day}T12:00`);
+  date.setDate(date.getDate() + count);
+  return dayOf(date);
+}
+
 /** The last days up to today, oldest first. */
 export function lastDays(count: number, today = new Date()): string[] {
   return Array.from({ length: count }, (_, index) =>

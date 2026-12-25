@@ -135,6 +135,20 @@ export class App {
     await expect(this.entries.last()).toHaveAttribute("data-entry", "done");
   }
 
+  /** Make a space and open it. */
+  async newSpace(name: string): Promise<void> {
+    await this.page.getByRole("button", { name: "New space" }).click();
+    await this.page.getByRole("textbox", { name: "Name of the space" }).fill(name);
+    await this.page.keyboard.press("Enter");
+    await expect(this.space(name)).toHaveAttribute("aria-current", "page");
+  }
+
+  /** Switch from the graph to the list. */
+  async openList(): Promise<Locator> {
+    await this.page.getByRole("radio", { name: "List" }).click();
+    return this.page.getByRole("region", { name: "List" });
+  }
+
   // ── what is behind it ───────────────────────────────
 
   graph(spaceId: SpaceId = null): Promise<Graph> {

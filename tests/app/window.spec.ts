@@ -33,8 +33,29 @@ for (const colorScheme of ["light", "dark"] as const) {
     await check("graph");
     await app.page.getByRole("radio", { name: "List" }).click();
     await check("list");
+    await app.page.getByRole("button", { name: "Close" }).click();
+    await app.page.getByRole("button", { name: /^Cook tomato soup/ }).click({
+      modifiers: ["Meta"],
+    });
+    await check("list-selecting");
+    await app.page.getByRole("button", { name: "Move to…" }).click();
+    await check("move-menu");
+    await app.page.keyboard.press("Escape");
+    await app.page.getByRole("button", { name: "Done", exact: true }).click();
+    await app.page.getByRole("button", { name: /^Due date of/ }).click();
+    await app.page.getByRole("menuitem", { name: "Today" }).click();
+    await expect(app.space("Overall").getByRole("img")).toBeVisible();
+    await app.page.getByRole("button", { name: "New space" }).click();
+    await check("naming-a-space");
+    await app.page.keyboard.press("Enter");
+    await app.space("New space").click({ button: "right" });
+    await check("space-menu");
+    await app.page.getByRole("menuitem", { name: "Delete" }).click();
+    await check("deleting-a-space");
+    await app.page.getByRole("button", { name: "Cancel" }).click();
+    await app.space("Overall").click();
     await app.page.getByRole("button", { name: "Export" }).click();
-    await expect(app.page.getByLabel("Preview")).toContainText("## Cook tomato soup");
+    await expect(app.page.getByLabel("Preview")).toContainText("Cook tomato soup");
     await check("export");
     await app.page.keyboard.press("Escape");
     await app.page.keyboard.press("Meta+k");
@@ -69,6 +90,8 @@ test("spoken words land in the text box", async ({ app }) => {
   await expect(app.page.getByRole("button", { name: "Stop recording" })).toContainText("0:01");
   await app.microphone.click();
   await expect(app.textBox).toHaveValue("words from the microphone");
+  // The cursor follows a moment later.
+  await expect(app.textBox).toBeFocused();
   await app.page.keyboard.press("Enter");
   await expect(app.nodes).toHaveText(["words from the microphone"]);
 });

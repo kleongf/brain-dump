@@ -61,8 +61,7 @@ test("a question lights up ideas, and its answer leads to them", async ({ app })
 test("spaces keep their ideas apart, and search finds them all", async ({ app }) => {
   await app.open();
   await app.dump("Read more poetry.");
-  await app.page.getByRole("button", { name: "New space" }).click();
-  await expect(app.space("New space")).toHaveAttribute("aria-current", "page");
+  await app.newSpace("Writing");
   await expect(app.nodes).toHaveCount(0);
   await app.dump("Write a poetry newsletter.");
   await expect(app.nodes).toHaveText(["Write a poetry newsletter"]);
@@ -78,7 +77,7 @@ test("spaces keep their ideas apart, and search finds them all", async ({ app })
   await app.close();
   await app.open();
   await expect(app.nodes).toHaveText(["Read more poetry"]);
-  await expect(app.space("New space")).toBeVisible();
+  await expect(app.space("Writing")).toBeVisible();
 });
 
 test("a file becomes a node with its ideas around it", async ({ app }) => {

@@ -1,0 +1,60 @@
+import { expect, test } from "./app";
+
+test("search works with the keyboard alone", async ({ app }) => {
+  await app.open();
+  await app.dump("Read more poetry. Learn a poetry poem by heart.");
+  await app.newSpace("Writing");
+  await app.dump("Write a poetry newsletter. Buy stamps for all the letters to my old friends.");
+
+  await app.page.keyboard.press("Meta+k");
+  const box = app.page.getByRole("searchbox", { name: "Find ideas" });
+  const found = app.page.getByRole("list", { name: "Found ideas" }).getByRole("button");
+  await expect(box).toBeFocused();
+  await app.page.keyboard.type("poet");
+  await expect(found).toHaveCount(3);
+  await app.page.keyboard.press("ArrowDown");
+  await expect(found.nth(1)).toBeFocused();
+  await app.page.keyboard.press("ArrowDown");
+  await app.page.keyboard.press("ArrowDown");
+  await expect(found.nth(2)).toBeFocused();
+  await app.page.keyboard.press("ArrowUp");
+  await app.page.keyboard.press("ArrowUp");
+  await expect(found.first()).toBeFocused();
+  await app.page.keyboard.press("ArrowUp");
+  await expect(box).toBeFocused();
+
+  // Typing goes on in the text, wherever the focus is.
+  await app.page.keyboard.press("ArrowDown");
+  await app.page.keyboard.type("ry news");
+  await expect(box).toHaveValue("poetry news");
+  await expect(found.first()).toContainText("Write a poetry newsletter");
+  await app.page.keyboard.press("Enter");
+  await expect(app.page.getByRole("dialog")).toHaveCount(0);
+  await expect(app.panel).toHaveAccessibleName("Write a poetry newsletter");
+});
+
+test("search can stay in one space, and says when it finds nothing", async ({ app }) => {
+  await app.open();
+  await app.dump("Read more poetry.");
+  await app.newSpace("Writing");
+  await app.dump("Buy stamps for all the letters to my old friends.");
+  await app.page.keyboard.press("Meta+k");
+  const found = app.page.getByRole("list", { name: "Found ideas" }).getByRole("button");
+  await app.page.keyboard.type("poetry");
+  await expect(found).toHaveText([/Read more poetry.*Overall/]);
+  await app.page.getByRole("radio", { name: "Here", exact: true }).click();
+  await expect(app.page.getByText("Nothing found in Writing.")).toBeVisible();
+
+  // The note explains why an idea was found.
+  await app.page.getByRole("searchbox", { name: "Find ideas" }).fill("friends");
+  await expect(found).toHaveText([/Buy stamps.*old friends/]);
+});
+
+test("Enter that comes before the results waits for them", async ({ app }) => {
+  await app.open();
+  await app.dump("Read more poetry. Paint the kitchen blue.");
+  await app.page.keyboard.press("Meta+k");
+  await app.page.keyboard.insertText("kitchen");
+  await app.page.keyboard.press("Enter");
+  await expect(app.panel).toHaveAccessibleName("Paint the kitchen blue");
+});
