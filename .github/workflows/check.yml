@@ -1,10 +1,8 @@
 name: Check
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+# Only by hand for now: the account cannot run jobs until its billing is sorted
+# out, and every push would send a failure by mail. Then also on push to main.
+on: workflow_dispatch
 
 permissions:
   contents: read
