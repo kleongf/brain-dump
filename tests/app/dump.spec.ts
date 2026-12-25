@@ -46,10 +46,11 @@ const THINGS =
 /** More ideas than the model may name in one answer and its second look. */
 const MANY = THINGS.split(" ").map((thing) => `The ${thing} could look much nicer`);
 
-/** Comparing that many ideas takes some seconds, even with pretend models. */
-const LONG = { timeout: 25_000 };
+/** Comparing that many ideas takes a while, even with pretend models: up to 35 seconds on a busy Mac. */
+const LONG = { timeout: 80_000 };
 
 test("a long dump keeps every idea", async ({ app }) => {
+  test.slow();
   await app.open();
   await app.dump(
     MANY.map((title) => `${title} once somebody takes the time for it.`).join(" "),
@@ -59,6 +60,7 @@ test("a long dump keeps every idea", async ({ app }) => {
 });
 
 test("a file that is full of ideas keeps every one", async ({ app }) => {
+  test.slow();
   await app.open();
   const buffer = Buffer.from(MANY.join(".\n"));
   await app.page
