@@ -53,17 +53,23 @@ function mistakes(said: string[], heard: string[]): number {
   return row.at(-1)! / said.length;
 }
 
-test("a dump becomes ideas, and a question finds them again", async ({ app }) => {
+test("dumps become linked ideas, and a question finds them again", async ({ app }) => {
   await open(app);
   await app.dump(
-    "The balcony gets six hours of sun, so I could grow tomatoes there. I have to call the dentist on Monday. Homemade tomato sauce would be nice for winter.",
+    "The balcony gets six hours of sun, so I could grow tomatoes there. I have to call the dentist on Monday.",
   );
   const { nodes } = await app.graph();
-  expect(nodes.length).toBeGreaterThanOrEqual(3);
+  expect(nodes).toHaveLength(2);
   const todo = nodes.find(({ title }) => /dentist/i.test(title));
   expect(todo).toMatchObject({ kind: "todo" });
   expect(new Date(`${todo!.due}T12:00`).getDay()).toBe(1);
-  expect((await app.links()).some((link) => /tomato.* - .*tomato/i.test(link))).toBe(true);
+
+  // Another day, another thought that has to do with one of them.
+  await app.dump("Homemade tomato sauce would be nice for winter, in big jars.");
+  await expect(app.nodes).toHaveCount(3);
+  const links = await app.links();
+  expect(links).toHaveLength(1);
+  expect(links[0]).toMatch(/tomato.* - .*(tomato|sauce)|sauce.* - .*tomato/i);
 
   await app.ask("What could I do with the tomatoes?");
   await expect(app.entries.last()).toContainText(/sauce/i);

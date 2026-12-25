@@ -13,8 +13,9 @@ export const DUMP_PART_TOKENS = 1_200;
 export const MAX_IDEAS_PER_PART = 12;
 export const MAX_IDEA_TOKENS = 1_600;
 
-/** How sure the model has to be that something is a todo. */
-export const TODO_LIKELY = 0.5;
+/** How sure the model has to be that something is a todo. Most that are none
+ * stay below 0.15, and the real ones are far above. */
+export const TODO_LIKELY = 0.2;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
@@ -50,10 +51,22 @@ export const RELATED_FROM = 0.25;
 export const SAME_FROM = 0.67;
 export const SAME_LIKELY = 0.25;
 
-/** How many ideas a question gets, and how alike they have to be to it. A
+/** How many ideas a search finds, and how alike they have to be to it. A
  * question is never very much like its answer. Next to one that fits well, those
  * that fit much worse only distract. Also from tests/lab, with 58 questions. */
 export const FOUND = 8;
 export const FOUND_FROM = 0.25;
 export const FOUND_BESIDE_BEST = 0.65;
+/**
+ * For an answer, the model also looks at each idea that is somewhat alike, and
+ * says whether the person would want to see it. How sure it is counts beside
+ * how alike they are. That finds more than likeness alone, and a third fewer
+ * that do not fit.
+ */
+export const LOOKED_AT = 10;
+export const LOOKED_AT_FROM = 0.15;
+export const SURE_COUNTS = 0.06;
+export const ANSWER_FROM = 0.3;
+/** Those that fit this much worse than the best one are left out. */
+export const ANSWER_BESIDE_BEST = 0.2;
 export const MAX_ANSWER_TOKENS = 700;

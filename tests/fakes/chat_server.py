@@ -58,6 +58,12 @@ def judge(system: str, prompt: str) -> str:
     return shared[0]
 
 
+def fits(prompt: str) -> str:
+    """Whether an idea has to do with a question: they share a telling word."""
+    question, idea = re.findall(r"^(?:They look for|The idea): (.+)$", prompt, re.M)
+    return "yes" if set(telling(question)) & set(telling(idea)) else "no"
+
+
 def is_todo(prompt: str) -> str:
     """Asked about each todo alone. It finds a "dream" no task after all."""
     return "no" if "dream" in prompt else "yes"
@@ -104,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             text = (
                 sort(prompt) if prompt.startswith("The dump:")
                 else sort(prompt, again=True) if prompt.startswith("Some of what")
+                else fits(prompt) if prompt.startswith("They look for:")
                 else is_todo(prompt) if prompt.startswith("They said:")
                 else judge(system, prompt) if prompt.startswith("Idea A:")
                 else answer(prompt)

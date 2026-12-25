@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { answersTo, merge, nearest } from "../../src/main/graph/find";
+import { answersTo, chooseAnswers, merge, nearest } from "../../src/main/graph/find";
 import {
   chooseLinks,
   closeness,
@@ -328,6 +328,19 @@ test("next to an idea that fits a question well, others that hardly do are left 
   ]);
   expect(answersTo(question, [at("poor", 0.3), at("no", 0.2)], 5)).toEqual(["poor"]);
   expect(answersTo(question, [], 5)).toEqual([]);
+});
+
+test("an answer gets the ideas that the model finds fitting, and not only the likest", () => {
+  const rated = [
+    { id: "alike, but no", likeness: 0.5, likely: 0.01 },
+    { id: "less alike, but yes", likeness: 0.3, likely: 0.95 },
+    { id: "both", likeness: 0.45, likely: 0.9 },
+    { id: "neither", likeness: 0.2, likely: 0.1 },
+  ];
+  const ids = (some: typeof rated) => chooseAnswers(some).map(({ id }) => id);
+  expect(ids(rated)).toEqual(["both", "less alike, but yes"]);
+  expect(ids(rated.slice(3))).toEqual([]);
+  expect(ids([])).toEqual([]);
 });
 
 test("what is on more than one list comes first", () => {

@@ -20,7 +20,7 @@ export interface Found extends Idea {
 
 const SYSTEM = `You sort a person's brain dump into separate ideas. Each idea becomes one point in a graph, where they later find and connect what they thought.
 
-The dump comes as numbered sentences. Answer with JSON: first "things", which names every separate thing that they talk about or have to do, and then "ideas", a list of ideas, each with
+The dump comes as numbered sentences. Answer with JSON: first "things", which names every separate thing that they talk about, and then "ideas", a list of ideas, each with
 - "sentences": the numbers of all the sentences it comes from
 - "title": a short name for it, 2 to 7 words
 - "kind": "idea", "question", or "todo"
@@ -29,9 +29,9 @@ The dump comes as numbered sentences. Answer with JSON: first "things", which na
 
 What an idea is:
 - One idea is one thing that they could come back to later on its own. Sentences that say more about the same thing belong to the same idea.
-- People jump from one thing to the next. Each new thing is an idea of its own, even if all of them belong to the same project.
-- Something that they have to do, buy, test, or ask somebody is always an idea of its own, with the kind "todo", even if it is only half a sentence in the middle of something else. That sentence is then in two ideas.
-- What they only might do, a wish, or a plan is an "idea" and not a "todo".
+- People jump from one thing to the next. Each new thing is an idea of its own, even if all of them belong to the same project. But what a thing looks like, costs, or needs is a note on it, and no idea of its own.
+- What they say they have to do or will do, such as calling, buying, or asking somebody, is always an idea of its own, with the kind "todo", even if it is only half a sentence in the middle of something else. That sentence is then in two ideas.
+- A price, a rule, a wish, a plan, or what they only might do is an "idea" and not a "todo".
 - Use "question" only if they are wondering about it and have no answer.
 
 What to write:

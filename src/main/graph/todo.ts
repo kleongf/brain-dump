@@ -4,7 +4,10 @@ import { stemOf, tellingWords } from "../words";
 import type { Sentence } from "./sentences";
 import type { Found } from "./split";
 
-const SYSTEM = `You get what a person said, and one thing out of it. Is this thing a task that they gave themselves? A task is something that they have to do or said they will do, and can tick off a list once it is done. These are no tasks: what something costs, needs, or should be like, a rule, a wish, and what they or others only might do. Answer only yes or no.`;
+const SYSTEM = `A person talks into a notes app. Should this one thing go on their todo list?
+Yes, if they said that they have to, should, or will do it, that somebody has to do it, or if they tell themselves to do it: "I have to call Ben", "I'll ask Dana", "ask Lee if he has time", "get the roof checked", "order new filters", "somebody has to mow the lawn", "sign up before June".
+No, if they only tell something, wish for something, might do something, or say what it is, costs, needs, or has to be like: "we could write about it", "maybe a swim every day", "it's 12 euros a month", "it needs its own room", "no phones at dinner", "I'd love to live there".
+Answer only yes or no.`;
 
 export function todoPrompt({ title, notes, from }: Found, all: Sentence[]): PromptMessage[] {
   const said = from.map((number) => all[number - 1]!.text).join(" ");
