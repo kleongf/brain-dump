@@ -7,6 +7,7 @@ export interface LabIdea {
   id: string;
   title: string;
   notes: string[];
+  about?: string;
 }
 
 export interface LabSpace {
@@ -19,14 +20,38 @@ export interface LabSpace {
   same: string;
 }
 
+interface Judged extends LabSpace {
+  /** What each idea is about, as the model said when it got the whole dump. */
+  about: string[];
+}
+
 const idea = (id: number, title: string, ...notes: string[]): LabIdea => ({
   id: String(id),
   title,
   notes,
 });
 
-export const SPACES: Record<string, LabSpace> = {
+const JUDGED: Record<string, Judged> = {
   clay: {
+    about: [
+      "Pottery studio",
+      "Pottery studio",
+      "Pottery studio",
+      "Studio name",
+      "Date nights",
+      "Date nights",
+      "Date nights",
+      "Harbour Street space",
+      "Plumbing",
+      "Plumbing",
+      "Summer workshops",
+      "Membership thing",
+      "Membership thing",
+      "Clay scraps",
+      "Door sign",
+      "Kiln schedule",
+      "Kiln schedule",
+    ],
     ideas: [
       idea(
         1,
@@ -127,6 +152,20 @@ export const SPACES: Record<string, LabSpace> = {
     same: "1-12",
   },
   app: {
+    about: [
+      "Remembering people",
+      "Meeting someone",
+      "Website privacy",
+      "App features",
+      "App name and designer",
+      "Pricing model",
+      "App design",
+      "App design",
+      "Speech recognition",
+      "Speech recognition",
+      "Meeting someone",
+      "Meeting someone",
+    ],
     ideas: [
       idea(
         1,
@@ -204,6 +243,19 @@ export const SPACES: Record<string, LabSpace> = {
     same: "",
   },
   home: {
+    about: [
+      "Kitchen",
+      "Kitchen",
+      "Kitchen",
+      "Bedroom window",
+      "Bedroom window",
+      "Bedroom window",
+      "Hallway lighting",
+      "Book storage",
+      "Living room lighting",
+      "Kitchen renovation",
+      "Kitchen renovation",
+    ],
     ideas: [
       idea(
         1,
@@ -256,6 +308,26 @@ export const SPACES: Record<string, LabSpace> = {
     same: "1-11",
   },
   life: {
+    about: [
+      "Passport renewal",
+      "Dentist appointment",
+      "Mum's birthday",
+      "Walking",
+      "New projects",
+      "Habits book",
+      "Habits book",
+      "Valencia trip",
+      "Valencia trip",
+      "Language cafe",
+      "Free evenings",
+      "Monthly eating costs",
+      "Monthly eating costs",
+      "Nina",
+      "Long calls",
+      "People to call",
+      "Soup recipe",
+      "Walking phone club",
+    ],
     ideas: [
       idea(1, "Renew passport", "Runs out in March"),
       idea(2, "Call dentist", "Call on Monday"),
@@ -357,6 +429,13 @@ export const SPACES: Record<string, LabSpace> = {
     same: "",
   },
 };
+
+export const SPACES = Object.fromEntries(
+  Object.entries(JUDGED).map(([name, { about, ideas, ...judged }]): [string, LabSpace] => [
+    name,
+    { ...judged, ideas: ideas.map((idea, index) => ({ ...idea, about: about[index]! })) },
+  ]),
+);
 
 /** One idea said twice, and two ideas that only sound alike. */
 export const TWICE: [LabIdea, LabIdea, boolean][] = [

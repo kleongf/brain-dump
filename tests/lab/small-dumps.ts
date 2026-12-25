@@ -195,3 +195,23 @@ export const SMALL_DUMPS: [subject: string | null, sentence: string][][] = [
     ["christmas", "And I cook, but only one thing."],
   ],
 ];
+
+/** What somebody might type to see all of one subject. */
+export const SMALL_QUESTIONS: [question: string, subject: string][] = [
+  ["podcast", "podcast"],
+  ["What do we still need for the kayak trip?", "kayak"],
+  ["ideas for the café", "café"],
+  ["What do I have to do for the new apartment?", "moving"],
+  ["puppy", "puppy"],
+  ["mom's birthday", "birthday"],
+  ["What did I want to do for my talk?", "talk"],
+  ["street party", "party"],
+  ["How can the newsletter get better?", "newsletter"],
+  ["repair evening", "repair"],
+  ["Christmas", "christmas"],
+  ["half marathon", "running"],
+  ["What is missing in my thesis?", "thesis"],
+  ["rules of the game", "game"],
+  ["the new kitchen", "kitchen"],
+  ["learning Portuguese", "portuguese"],
+];

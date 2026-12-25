@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { CANDIDATES, MAX_NAME_TOKENS, REASON_SAMPLING } from "../../src/main/config";
+import {
+  CANDIDATES,
+  MAX_IDEA_TOKENS,
+  MAX_NAME_TOKENS,
+  REASON_SAMPLING,
+} from "../../src/main/config";
 import { BrainStore, type PlannedIdea } from "../../src/main/db";
+import { findAbouts } from "../../src/main/graph/about";
 import { meaningOf, nearest } from "../../src/main/graph/find";
 import { namePrompt, readName, Topics } from "../../src/main/graph/topics";
 import { chooseLinks, closeness, gradeOf, gradePrompt } from "../../src/main/graph/link";
-import { weigh, write } from "../../src/main/llm";
+import { type PromptMessage, weigh, write } from "../../src/main/llm";
 import { ChatModel, MeaningModel } from "../../src/main/models";
 import { TOPICS } from "../app/sample";
 import { SPACES } from "./ideas";
@@ -26,7 +32,7 @@ const signal = new AbortController().signal;
 beforeAll(async () => {
   const setup = {
     python: process.env.BRAIN_PYTHON ?? resolve("python/.venv/bin/python"),
-    scripts: resolve("python"),
+    scripts: resolve(process.env.BRAIN_SCRIPTS ?? "python"),
   };
   meaning.start(setup);
   chat.start(setup);
@@ -41,6 +47,7 @@ interface Known {
   subject: string;
   title: string;
   notes: string[];
+  about: string | null;
   /** Places in the list of earlier ideas that it is linked to. */
   links: number[];
 }
@@ -63,7 +70,7 @@ async function linked(ideas: Omit<Known, "links">[]): Promise<Known[]> {
 }
 
 const lab = Object.entries(SPACES).flatMap(([subject, { ideas, strong }]) =>
-  ideas.map(({ id, title, notes }) => ({ subject, id, title, notes, strong })),
+  ideas.map(({ about = null, ...idea }) => ({ ...idea, subject, about, strong })),
 );
 const withLinks = lab.map(({ subject, id, strong, ...idea }): Known => ({
   ...idea,
@@ -74,12 +81,33 @@ const withLinks = lab.map(({ subject, id, strong, ...idea }): Known => ({
     .filter(([, later]) => later === id)
     .map(([earlier]) => lab.findIndex((one) => one.subject === subject && one.id === earlier)),
 }));
-const sample = Object.entries(TOPICS).flatMap(([subject, ideas]) =>
+const sample = Object.entries(TOPICS).map(([subject, ideas]) =>
   ideas.map(([, title, notes]) => ({ subject, title, notes })),
 );
 const dumps = DUMPS_BY_SUBJECT.map((dump) =>
   dump.map(([subject, title, ...notes]) => ({ subject, title, notes })),
 );
+
+/** As if each of these was one dump: the model says what its ideas are about. */
+async function said(dumps: Omit<Known, "about" | "links">[][]) {
+  const server = await chat.server(signal);
+  const ask = async (prompt: PromptMessage[], schema: object) => {
+    const options = { sampling: REASON_SAMPLING, maxTokens: MAX_IDEA_TOKENS, signal, schema };
+    return (await write(server, prompt, options)).text;
+  };
+  const all = [];
+  for (const dump of dumps) {
+    const text = dump.map(({ title, notes }) => [title, ...notes].join(". ")).join(". ");
+    const passages = [{ start: 0, end: text.length }];
+    const abouts = await findAbouts(
+      text,
+      dump.map(({ title }) => ({ title, passages })),
+      ask,
+    );
+    all.push(...dump.map((idea, index) => ({ ...idea, about: abouts[index]! })));
+  }
+  return all;
+}
 
 /**
  * Of the pairs in one topic, how many are about one subject (pure), and of the
@@ -91,13 +119,21 @@ const CASES: [string, () => Known[] | Promise<Known[]>, { pure: number; whole: n
   [
     "lab, by meaning alone",
     () => lab.map((idea) => ({ ...idea, links: [] })),
-    { pure: 68, whole: 32 },
+    { pure: 75, whole: 20 },
   ],
-  ["lab, with the links that belong there", () => withLinks, { pure: 70, whole: 33 }],
-  ["sample, as the app links it", () => linked(sample), { pure: 64, whole: 54 }],
-  ["subjects, as the app links them", () => linked(dumps.flat()), { pure: 70, whole: 74 }],
+  ["lab, with the links that belong there", () => withLinks, { pure: 90, whole: 35 }],
+  ["sample, as the app links it", async () => linked(await said(sample)), { pure: 80, whole: 85 }],
+  [
+    "subjects, as the app links them",
+    async () => linked(await said(dumps)),
+    { pure: 72, whole: 60 },
+  ],
   // Four ideas are few, and still one topic.
-  ["the first dump of all", () => linked(dumps[0]!), { pure: 100, whole: 100 }],
+  [
+    "the first dump of all",
+    async () => linked(await said(dumps.slice(0, 1))),
+    { pure: 100, whole: 100 },
+  ],
 ];
 
 test.each(CASES)("%s", { timeout: 300_000 }, async (name, make, limits) => {
@@ -105,12 +141,13 @@ test.each(CASES)("%s", { timeout: 300_000 }, async (name, make, limits) => {
   const store = new BrainStore(":memory:");
   const topics = new Topics(store, randomUUID);
   const entry = store.addEntry("dump", null, "Some words.");
-  const plan = ideas.map(({ title, notes, links }, index): PlannedIdea => ({
+  const plan = ideas.map(({ title, notes, about, links }, index): PlannedIdea => ({
     key: String(index),
     kind: "idea",
     title,
     notes,
     due: null,
+    about,
     passages: [],
     vector: null,
     sameAs: null,

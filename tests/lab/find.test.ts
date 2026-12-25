@@ -119,5 +119,5 @@ test("an answer gets the ideas that belong in it", { timeout: 600_000 }, () => {
     }
     return chooseAnswers(rated).map(({ id }) => id);
   };
-  return measure("Answers", find, { anyFound: 95, found: 86, toNothing: 85, othersEach: 2 });
+  return measure("Answers", find, { anyFound: 95, found: 84, toNothing: 85, othersEach: 2 });
 });

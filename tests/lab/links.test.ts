@@ -28,7 +28,7 @@ const path = process.env.LAB_RESULT ?? resolve("lab-links.json");
  * A little below what was measured when the numbers in config.ts were chosen.
  * Ideas that wrongly become one are worse than ideas that are only linked.
  */
-const LIMITS = { found: 70, nonsense: 20, joined: 50, wronglyJoined: 0 };
+const LIMITS = { found: 80, nonsense: 11, joined: 50, wronglyJoined: 0 };
 
 const quiet = () => {};
 const chat = new ChatModel(quiet, quiet);
@@ -38,7 +38,7 @@ const signal = new AbortController().signal;
 beforeAll(async () => {
   const setup = {
     python: process.env.BRAIN_PYTHON ?? resolve("python/.venv/bin/python"),
-    scripts: resolve("python"),
+    scripts: resolve(process.env.BRAIN_SCRIPTS ?? "python"),
   };
   meaning.start(setup);
   chat.start(setup);
