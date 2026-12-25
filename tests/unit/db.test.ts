@@ -236,7 +236,7 @@ test("ideas from the first version stay, and get topics and new places", () => {
   const db = new DatabaseSync(path);
   // As it was in 0.1.1.
   db.exec(
-    `DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics;
+    `DROP TABLE alike; DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics;
      ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 2`,
   );
   db.close();
@@ -260,7 +260,7 @@ test("ideas from version 0.1.2 stay in their topics, and new ones say what they 
   store.savePlaces({ [ids[0]!]: [1, 2, 3] });
   store.close();
   const db = new DatabaseSync(path);
-  db.exec("ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 3");
+  db.exec("DROP TABLE alike; ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 3");
   db.close();
   store = new BrainStore(path);
   // Nobody asked yet what the old ones are about.

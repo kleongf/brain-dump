@@ -148,6 +148,21 @@ const MIGRATIONS = [
   -- Topics are found by that now, so the old names may no longer fit.
   UPDATE topics SET name = NULL, named_for = 0;
   `,
+  `
+  -- Which earlier ideas of its space an idea is alike. With thousands of ideas it
+  -- takes a while to find out, so that happens only once.
+  CREATE TABLE alike (
+    -- Never used twice. An idea that is compared again gets a new one, and what
+    -- others have saved about the old one no longer counts.
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id TEXT NOT NULL UNIQUE REFERENCES nodes (id) ON DELETE CASCADE,
+    -- Where it was compared. After a move, that has to happen again.
+    space_id TEXT,
+    -- The number of another idea, how alike they are, the next number, and so
+    -- on, as 32-bit floats. Null if there are none.
+    others BLOB
+  ) STRICT;
+  `,
 ];
 
 /** An idea that a dump adds to the graph. */
@@ -261,6 +276,12 @@ const NODES = `
     (SELECT address FROM entries WHERE id = nodes.entry_id AND nodes.kind = 'source') AS address
   FROM nodes`;
 
+/** Ideas of a space whose topic was read. Those that were compared in it have a number. */
+const COMPARED = `
+  FROM nodes JOIN topic_vectors ON topic_vectors.node_id = nodes.id
+  LEFT JOIN alike ON alike.node_id = nodes.id AND alike.space_id IS nodes.space_id
+  WHERE nodes.space_id IS ?`;
+
 const inOrder = (one: string, other: string): [string, string] =>
   one < other ? [one, other] : [other, one];
 
@@ -317,7 +338,7 @@ export class BrainStore {
   }
 
   /** All of it is saved, or nothing. */
-  private together<T>(change: () => T): T {
+  together<T>(change: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const result = change();
@@ -684,22 +705,51 @@ export class BrainStore {
 
   saveTopicVector(nodeId: string, vector: Float32Array): void {
     this.run("INSERT OR REPLACE INTO topic_vectors VALUES (?, ?)", nodeId, toBytes(vector));
+    this.run("DELETE FROM alike WHERE node_id = ?", nodeId);
   }
 
-  getTopicVectors(spaceId: SpaceId): { id: string; vector: Float32Array }[] {
-    return this.all(
+  /** Null if the idea has left the space. */
+  getTopicVector(nodeId: string, spaceId: SpaceId): Float32Array | null {
+    const row = this.get(
       `SELECT node_id, vector FROM topic_vectors JOIN nodes ON nodes.id = node_id
-       WHERE nodes.space_id IS ? ORDER BY nodes.rowid`,
+       WHERE node_id = ? AND nodes.space_id IS ?`,
+      nodeId,
       spaceId,
-    ).map(toVector);
+    );
+    return row ? toVector(row).vector : null;
   }
 
-  /** IDs of the ideas in a space whose topic was read. */
-  listTopicVectors(spaceId: SpaceId): string[] {
+  /** IDs of the ideas in a space that have yet to be compared with the others. */
+  listNotCompared(spaceId: SpaceId): string[] {
     return this.all(
-      "SELECT node_id FROM topic_vectors JOIN nodes ON nodes.id = node_id WHERE nodes.space_id IS ?",
+      `SELECT nodes.id ${COMPARED} AND number IS NULL ORDER BY nodes.rowid`,
       spaceId,
-    ).map((row) => row.node_id as string);
+    ).map(({ id }) => id as string);
+  }
+
+  /** What the ideas that were compared are about, by the number that they got. */
+  listCompared(spaceId: SpaceId): { number: number; vector: Float32Array }[] {
+    return this.all(
+      `SELECT nodes.id AS node_id, number, vector ${COMPARED} AND number IS NOT NULL`,
+      spaceId,
+    ).map((row) => ({ number: row.number as number, vector: toVector(row).vector }));
+  }
+
+  /** Returns the number that the idea has from now on. */
+  saveAlike(nodeId: string, spaceId: SpaceId, others: Float32Array): number {
+    const sql = "INSERT OR REPLACE INTO alike (node_id, space_id, others) VALUES (?, ?, ?)";
+    return this.get(`${sql} RETURNING number`, nodeId, spaceId, toBytes(others))!.number as number;
+  }
+
+  getAlike(spaceId: SpaceId): { id: string; number: number; others: Float32Array }[] {
+    return this.all(
+      `SELECT nodes.id AS node_id, number, others AS vector ${COMPARED} AND number IS NOT NULL
+       ORDER BY nodes.rowid`,
+      spaceId,
+    ).map((row) => {
+      const { id, vector: others } = toVector(row);
+      return { id, number: row.number as number, others };
+    });
   }
 
   withoutTopicVector(limit: number): GraphNode[] {
@@ -731,9 +781,15 @@ export class BrainStore {
       this.run("DELETE FROM topics WHERE space_id IS ?", spaceId);
       for (const { id, name, namedFor, nodeIds } of topics) {
         this.run("INSERT INTO topics VALUES (?, ?, ?, ?)", id, spaceId, name, namedFor);
-        nodeIds.forEach((node, position) => {
-          this.run("INSERT OR REPLACE INTO topic_nodes VALUES (?, ?, ?)", node, id, position);
-        });
+        // By now, some may be gone or in another space.
+        this.run(
+          `INSERT OR REPLACE INTO topic_nodes
+           SELECT nodes.id, ?, key FROM json_each(?) CROSS JOIN nodes ON nodes.id = value
+           WHERE nodes.space_id IS ?`,
+          id,
+          JSON.stringify(nodeIds),
+          spaceId,
+        );
       }
     });
   }
@@ -912,6 +968,7 @@ export class BrainStore {
   private forgetMeaning(id: string): void {
     this.run("DELETE FROM vectors WHERE node_id = ?", id);
     this.run("DELETE FROM topic_vectors WHERE node_id = ?", id);
+    this.run("DELETE FROM alike WHERE node_id = ?", id);
     this.index(id);
   }
 

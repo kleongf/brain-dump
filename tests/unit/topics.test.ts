@@ -67,10 +67,10 @@ const namesIn = (store: BrainStore, spaceId: string | null = null) => {
 };
 
 describe("finding topics", () => {
-  test("ideas that hang together become a topic, with its center first", () => {
+  test("ideas that hang together become a topic, with its center first", async () => {
     const graph = sample();
     const { nodes } = graph;
-    const topics = findTopics(nodes, pullsOf(graph));
+    const topics = await findTopics(nodes, pullsOf(graph));
     const title = (id: string) => nodes.find((node) => node.id === id)!.title;
     const centers = topics.map(([center]) => title(center!));
     expect(centers).toContain("One new recipe every Sunday");
@@ -83,23 +83,23 @@ describe("finding topics", () => {
     expect(topics.flat().sort()).toEqual(nodes.map(({ id }) => id).sort());
     const sizes = topics.map(({ length }) => length);
     expect(sizes).toEqual(sizes.toSorted((one, other) => other - one));
-    expect(findTopics(nodes, pullsOf(graph))).toEqual(topics);
+    expect(await findTopics(nodes, pullsOf(graph))).toEqual(topics);
   });
 
-  test("an idea that nothing pulls is in no topic", () => {
+  test("an idea that nothing pulls is in no topic", async () => {
     const { nodes, edges } = sample();
     const [first] = nodes;
     const left = edges.filter(({ a, b }) => a !== first!.id && b !== first!.id);
-    expect(findTopics(nodes, pullsOf({ edges: left })).flat()).not.toContain(first!.id);
-    expect(findTopics(nodes, [])).toEqual([]);
-    expect(findTopics([], [])).toEqual([]);
+    expect((await findTopics(nodes, pullsOf({ edges: left }))).flat()).not.toContain(first!.id);
+    expect(await findTopics(nodes, [])).toEqual([]);
+    expect(await findTopics([], [])).toEqual([]);
   });
 
   // Saving the sample takes most of the time.
-  test("a large graph is sorted quickly", { timeout: 30_000 }, () => {
+  test("a large graph is sorted quickly", { timeout: 30_000 }, async () => {
     const graph = sample(2000);
     const start = performance.now();
-    expect(findTopics(graph.nodes, pullsOf(graph)).length).toBeGreaterThan(50);
+    expect((await findTopics(graph.nodes, pullsOf(graph))).length).toBeGreaterThan(50);
     expect(performance.now() - start).toBeLessThan(500);
   });
 
@@ -155,6 +155,42 @@ describe("the topics of a space", () => {
     store.deleteSpace(space.id);
     await topics.sort(null);
     expect(namesIn(store)[0]).toBe("a1 b1 b2 b7 b8");
+  });
+
+  test("ideas are compared only once, also after a restart", async () => {
+    const store = new BrainStore(":memory:");
+    meant(store, ["a1", "b1", "a2", "b2", "a3"]);
+    await new Topics(store, randomUUID).sort(null);
+    expect(store.listNotCompared(null)).toEqual([]);
+    const alike = store.getAlike(null);
+    expect(alike.map(({ others }) => others.length / 2)).toEqual([0, 0, 1, 1, 2]);
+
+    const topics = new Topics(store, randomUUID);
+    meant(store, ["a4"], null, 100);
+    await topics.sort(null);
+    expect(namesIn(store)).toEqual(["a1 a2 a3 a4", "b1 b2"]);
+    expect(store.getAlike(null).slice(0, 5)).toEqual(alike);
+  });
+
+  test("ideas can change or go while they are sorted", async () => {
+    const store = new BrainStore(":memory:");
+    const topics = new Topics(store, randomUUID);
+    const names = Array.from({ length: 300 }, (_, index) => `${"abc"[index % 3]}${index}`);
+    meant(store, names);
+    const sorting = topics.sort(null);
+    const idOf = (name: string) =>
+      store.getGraph(null).nodes.find(({ title }) => title === name)!.id;
+    const [gone, changed, moved] = ["a0", "a3", "a6"].map(idOf);
+    const space = store.createSpace("Other");
+    await new Promise((resolve) => setImmediate(resolve));
+    store.deleteNode(gone!);
+    topics.learn(changed!, pointing(1, 400));
+    store.moveNodes([moved!], space.id);
+    await sorting;
+    await topics.sort(null);
+    const sizes = namesIn(store).map((names) => names.split(" ").length);
+    expect(sizes).toEqual([101, 100, 97]);
+    expect(namesIn(store)[0]).toMatch(/^a3 b1 /);
   });
 
   test("two thousand ideas are compared while the app goes on", { timeout: 30_000 }, async () => {

@@ -30,105 +30,186 @@ export interface Pull {
  * compares with chance, and then small subjects run into each other as the
  * graph grows.
  */
-export function findTopics(nodes: Pick<GraphNode, "id" | "mentions">[], pulls: Pull[]): string[][] {
-  const indexOf = new Map(nodes.map(({ id }, index) => [id, index]));
-  let links: Links = nodes.map(() => new Map<number, number>());
-  let sizes = nodes.map(() => 1);
-  for (const { a, b, strength } of pulls) {
-    const [one, other] = [indexOf.get(a), indexOf.get(b)];
-    if (one === undefined || other === undefined) continue;
-    addTo(links[one]!, other, strength);
-    addTo(links[other]!, one, strength);
-  }
-
-  const neighbours = links;
-  let groupOf = nodes.map((_, index) => index);
+export async function findTopics(
+  nodes: Pick<GraphNode, "id" | "mentions">[],
+  pulls: Pull[],
+): Promise<string[][]> {
+  const all = linksOf(nodes, pulls);
+  let links = all;
+  let sizes = new Float64Array(nodes.length).fill(1);
+  let groupOf = Int32Array.from(nodes.keys());
   for (;;) {
-    const joined = joinNeighbours(links, sizes);
-    const count = new Set(joined).size;
-    if (count === links.length) break;
-    groupOf = groupOf.map((group) => joined[group]!);
-    links = asOne(links, joined, count);
+    const joined = await joinNeighbours(links, sizes);
+    if (joined.count === sizes.length) break;
+    groupOf = groupOf.map((group) => joined.groupOf[group]!);
+    links = asOne(links, joined);
     sizes = sumsOf(sizes, joined);
   }
 
   const groups = new Map<number, number[]>();
   for (const [index, group] of groupOf.entries()) {
-    groups.set(group, [...(groups.get(group) ?? []), index]);
+    const members = groups.get(group);
+    if (members) members.push(index);
+    else groups.set(group, [index]);
   }
+  /** How much an idea hangs on the others in its group. */
+  const weight = (index: number) => {
+    let total = 0;
+    for (let at = all.starts[index]!; at < all.starts[index + 1]!; at++) {
+      if (groupOf[all.to[at]!] === groupOf[index]) total += all.strengths[at]!;
+    }
+    return total + nodes[index]!.mentions / 1000;
+  };
   return [...groups.values()]
     .filter((members) => members.length > 1)
     .sort((one, other) => other.length - one.length || one[0]! - other[0]!)
     .map((members) => {
-      const inside = ([other]: [number, number]) => groupOf[other] === groupOf[members[0]!];
-      const weight = (index: number) =>
-        sum([...neighbours[index]!].filter(inside).map(([, strength]) => strength)) +
-        nodes[index]!.mentions / 1000;
-      const center = members.reduce((best, index) => (weight(index) > weight(best) ? index : best));
+      const weights = members.map(weight);
+      const center = members[weights.indexOf(Math.max(...weights))]!;
       const others = members.filter((index) => index !== center);
       return [center, ...others].map((index) => nodes[index]!.id);
     });
 }
 
-/** For each group, how strongly it is linked to others, and to itself. */
-type Links = Map<number, number>[];
-
-function addTo(sums: Map<number, number>, key: number, amount: number): void {
-  sums.set(key, (sums.get(key) ?? 0) + amount);
+/**
+ * Who pulls whom. Those that pull number `n` are in `to`, from `starts[n]` up to
+ * `starts[n + 1]`. Plain lists of numbers, because there can be a million.
+ */
+interface Links {
+  starts: Int32Array;
+  to: Int32Array;
+  strengths: Float64Array;
 }
 
-const sum = (numbers: Iterable<number>) => {
-  let total = 0;
-  for (const number of numbers) total += number;
-  return total;
-};
+/** Which group each one is in. Groups are numbered from 0. */
+interface Groups {
+  groupOf: Int32Array;
+  count: number;
+}
 
-/** Which group each one ends up in, numbered from 0. */
-function joinNeighbours(links: Links, sizes: number[]): number[] {
-  const groupOf = links.map((_, index) => index);
-  const groupSizes = [...sizes];
+/** Adds up amounts by number. Much faster than a map, because it is used again and again. */
+class Sums {
+  readonly of: Float64Array;
+  /** The numbers that something was added to, in that order. */
+  readonly keys: Int32Array;
+  size = 0;
+  private readonly has: Uint8Array;
+
+  constructor(count: number) {
+    this.of = new Float64Array(count);
+    this.keys = new Int32Array(count);
+    this.has = new Uint8Array(count);
+  }
+
+  add(key: number, amount: number): void {
+    if (!this.has[key]) {
+      this.has[key] = 1;
+      this.keys[this.size++] = key;
+    }
+    this.of[key]! += amount;
+  }
+
+  clear(): void {
+    for (let at = 0; at < this.size; at++) {
+      const key = this.keys[at]!;
+      this.of[key] = 0;
+      this.has[key] = 0;
+    }
+    this.size = 0;
+  }
+}
+
+function linksOf(nodes: Pick<GraphNode, "id">[], pulls: Pull[]): Links {
+  const indexOf = new Map(nodes.map(({ id }, index) => [id, index]));
+  const starts = new Int32Array(nodes.length + 1);
+  const pairs = new Int32Array(pulls.length * 2);
+  const amounts = new Float64Array(pulls.length);
+  let count = 0;
+  for (const { a, b, strength } of pulls) {
+    const [one, other] = [indexOf.get(a), indexOf.get(b)];
+    if (one === undefined || other === undefined) continue;
+    pairs[count * 2] = one;
+    pairs[count * 2 + 1] = other;
+    amounts[count++] = strength;
+    starts[one + 1]!++;
+    starts[other + 1]!++;
+  }
+  for (let index = 0; index < nodes.length; index++) starts[index + 1]! += starts[index]!;
+  const next = starts.slice();
+  const to = new Int32Array(count * 2);
+  const strengths = new Float64Array(count * 2);
+  for (let at = 0; at < count * 2; at++) {
+    const place = next[pairs[at]!]!++;
+    to[place] = pairs[at ^ 1]!;
+    strengths[place] = amounts[at >> 1]!;
+  }
+  return { starts, to, strengths };
+}
+
+async function joinNeighbours(
+  { starts, to, strengths }: Links,
+  sizes: Float64Array,
+): Promise<Groups> {
+  const groupOf = Int32Array.from(sizes.keys());
+  const groupSizes = sizes.slice();
+  const pulled = new Sums(sizes.length);
   let moved = true;
   while (moved) {
+    await pause();
     moved = false;
-    for (const [index, to] of links.entries()) {
+    for (let index = 0; index < sizes.length; index++) {
       const own = groupOf[index]!;
-      groupSizes[own]! -= sizes[index]!;
-      const strengths = new Map([[own, 0]]);
-      for (const [other, strength] of to) {
-        if (other !== index) addTo(strengths, groupOf[other]!, strength);
+      const size = sizes[index]!;
+      groupSizes[own]! -= size;
+      pulled.clear();
+      pulled.add(own, 0);
+      for (let at = starts[index]!; at < starts[index + 1]!; at++) {
+        if (to[at] !== index) pulled.add(groupOf[to[at]!]!, strengths[at]!);
       }
-      const gain = (group: number) =>
-        strengths.get(group)! - HOLDS_FROM * groupSizes[group]! * sizes[index]!;
+      const gain = (group: number) => pulled.of[group]! - HOLDS_FROM * groupSizes[group]! * size;
       let best = own;
-      for (const group of strengths.keys()) {
+      for (let at = 1; at < pulled.size; at++) {
+        const group = pulled.keys[at]!;
         // Clearly better, so that rounding cannot make it go back and forth.
         if (gain(group) > gain(best) + 1e-9) best = group;
       }
-      groupSizes[best]! += sizes[index]!;
+      groupSizes[best]! += size;
       groupOf[index] = best;
       if (best !== own) moved = true;
     }
   }
   const numbers = new Map([...new Set(groupOf)].map((group, number) => [group, number]));
-  return groupOf.map((group) => numbers.get(group)!);
+  return { groupOf: groupOf.map((group) => numbers.get(group)!), count: numbers.size };
 }
 
-function sumsOf(sizes: number[], groupOf: number[]): number[] {
-  const sums: number[] = [];
-  for (const [index, group] of groupOf.entries()) {
-    sums[group] = (sums[group] ?? 0) + sizes[index]!;
-  }
+function sumsOf(sizes: Float64Array, { groupOf, count }: Groups): Float64Array<ArrayBuffer> {
+  const sums = new Float64Array(count);
+  for (const [index, group] of groupOf.entries()) sums[group]! += sizes[index]!;
   return sums;
 }
 
-function asOne(links: Links, groupOf: number[], count: number): Links {
-  const merged: Links = Array.from({ length: count }, () => new Map<number, number>());
-  for (const [index, to] of links.entries()) {
-    for (const [other, strength] of to) {
-      addTo(merged[groupOf[index]!]!, groupOf[other]!, strength);
+/** Each group as if it was one idea. */
+function asOne(links: Links, { groupOf, count }: Groups): Links {
+  const members: number[][] = Array.from({ length: count }, () => []);
+  for (const [index, group] of groupOf.entries()) members[group]!.push(index);
+  const starts = new Int32Array(count + 1);
+  const to: number[] = [];
+  const strengths: number[] = [];
+  const sums = new Sums(count);
+  for (const [group, indexes] of members.entries()) {
+    sums.clear();
+    for (const index of indexes) {
+      for (let at = links.starts[index]!; at < links.starts[index + 1]!; at++) {
+        sums.add(groupOf[links.to[at]!]!, links.strengths[at]!);
+      }
     }
+    for (let at = 0; at < sums.size; at++) {
+      to.push(sums.keys[at]!);
+      strengths.push(sums.of[sums.keys[at]!]!);
+    }
+    starts[group + 1] = to.length;
   }
-  return merged;
+  return { starts, to: Int32Array.from(to), strengths: Float64Array.from(strengths) };
 }
 
 /** Topics that are still much the same keep their ID, and with it their name and color. */
@@ -138,7 +219,7 @@ export function keepTopics(found: string[][], before: SavedTopic[], newId: () =>
     const shared = new Map<number, number>();
     for (const id of old.nodeIds) {
       const index = topicOf.get(id);
-      if (index !== undefined) addTo(shared, index, 1);
+      if (index !== undefined) shared.set(index, (shared.get(index) ?? 0) + 1);
     }
     return [...shared]
       .filter(([, count]) => count * 2 >= old.nodeIds.length)
@@ -160,13 +241,14 @@ export function keepTopics(found: string[][], before: SavedTopic[], newId: () =>
 /** For how long the app may be held up in one go, in milliseconds. */
 const AT_A_TIME = 12;
 
+/** Lets the app do something else for a moment. */
+const pause = () => new Promise((resolve) => setImmediate(resolve));
+
 /**
  * Keeps the topics of each space up to date. Two things pull ideas together:
  * the links between them, and how alike their topics are to the model for meaning.
  */
 export class Topics {
-  /** For each idea that was compared, the few that are most alike. */
-  private readonly alike = new Map<string, { spaceId: SpaceId; near: Map<string, number> }>();
   private last: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -177,13 +259,6 @@ export class Topics {
   /** What an idea is about, from the model for meaning. */
   learn(id: string, vector: Float32Array): void {
     this.store.saveTopicVector(id, shorten(vector));
-    this.forget(id);
-  }
-
-  private forget(id: string): void {
-    for (const other of this.alike.get(id)?.near.keys() ?? [])
-      this.alike.get(other)?.near.delete(id);
-    this.alike.delete(id);
   }
 
   /**
@@ -194,8 +269,11 @@ export class Topics {
     const sorting = this.last.then(async () => {
       await this.compare(spaceId);
       const { nodes, edges } = this.store.getGraph(spaceId);
+      await pause();
+      const alike = this.pullsOfAlike(spaceId);
+      await pause();
+      const found = await findTopics(nodes, pullsOfLinks(nodes, edges).concat(alike));
       const before = this.store.getTopics(spaceId);
-      const found = findTopics(nodes, [...pullsOfLinks(nodes, edges), ...this.pulls(nodes)]);
       const topics = keepTopics(found, before, this.newId);
       const isNew = JSON.stringify(topics) !== JSON.stringify(before);
       if (isNew) this.store.saveTopics(spaceId, topics);
@@ -205,50 +283,54 @@ export class Topics {
     return sorting;
   }
 
-  private pulls(nodes: GraphNode[]): Pull[] {
-    return nodes.flatMap(({ id: a }) =>
-      [...(this.alike.get(a)?.near ?? [])]
-        // Both may have each other on their lists.
-        .filter(([b]) => a < b || !this.alike.get(b)?.near.has(a))
-        .map(([b, score]) => ({
-          a,
-          b,
-          strength: (score - ALIKE_FROM) / (1 - ALIKE_FROM),
-        })),
-    );
-  }
-
-  /** Each idea is compared with all others only once, because that takes a while. */
+  /** Each idea is compared with those before it only once, because that takes a while. */
   private async compare(spaceId: SpaceId): Promise<void> {
-    const isNew = (id: string) => this.alike.get(id)?.spaceId !== spaceId;
-    if (!this.store.listTopicVectors(spaceId).some(isNew)) return;
-    const vectors = this.store.getTopicVectors(spaceId);
-    const known = vectors.filter(({ id }) => !isNew(id));
-    let start = performance.now();
-    for (const one of vectors.filter(({ id }) => isNew(id))) {
-      this.forget(one.id);
-      this.alike.set(one.id, { spaceId, near: new Map() });
-      for (const other of known) {
-        const score = likeness(one.vector, other.vector);
-        if (score <= ALIKE_FROM) continue;
-        this.note(one.id, other.id, score);
-        this.note(other.id, one.id, score);
-      }
-      known.push(one);
-      if (performance.now() - start < AT_A_TIME) continue;
-      await new Promise((resolve) => setImmediate(resolve));
-      start = performance.now();
+    const left = this.store.listNotCompared(spaceId).values();
+    let next = left.next();
+    if (next.done) return;
+    const known = this.store.listCompared(spaceId);
+    while (!next.done) {
+      await pause();
+      // Many at once, because each change that is saved takes a while, too.
+      this.store.together(() => {
+        const start = performance.now();
+        for (; !next.done && performance.now() - start < AT_A_TIME; next = left.next()) {
+          const vector = this.store.getTopicVector(next.value, spaceId);
+          if (!vector) continue;
+          const number = this.store.saveAlike(next.value, spaceId, mostAlike(vector, known));
+          known.push({ number, vector });
+        }
+      });
     }
   }
 
-  private note(id: string, other: string, score: number): void {
-    const near = this.alike.get(id)?.near;
-    if (!near) return;
-    near.set(other, score);
-    if (near.size <= MOST_ALIKE) return;
-    const [least] = [...near].reduce((low, one) => (one[1] < low[1] ? one : low));
-    near.delete(least);
+  private pullsOfAlike(spaceId: SpaceId): Pull[] {
+    const alike = this.store.getAlike(spaceId);
+    const idOf = new Map(alike.map(({ id, number }) => [number, id]));
+    return alike.flatMap(({ id: a, others }) => {
+      const pulls: Pull[] = [];
+      for (let at = 0; at < others.length; at += 2) {
+        const b = idOf.get(others[at]!);
+        const strength = (others[at + 1]! - ALIKE_FROM) / (1 - ALIKE_FROM);
+        if (b) pulls.push({ a, b, strength });
+      }
+      return pulls;
+    });
   }
+}
+
+/** The number of each and how alike it is, one after the other. */
+function mostAlike(
+  vector: Float32Array,
+  among: { number: number; vector: Float32Array }[],
+): Float32Array {
+  const alike: [number: number, score: number][] = [];
+  for (const other of among) {
+    const score = likeness(vector, other.vector);
+    if (score > ALIKE_FROM) alike.push([other.number, score]);
+  }
+  alike.sort(([, one], [, other]) => other - one);
+  return Float32Array.from(alike.slice(0, MOST_ALIKE).flat());
 }
 
 export function shorten(vector: Float32Array): Float32Array {
