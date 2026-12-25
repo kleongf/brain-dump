@@ -221,7 +221,9 @@ export class Brain {
       const [vector] = await this.models.meaning([text], "question");
       lists.push(answersTo(vector!, this.store.getVectors(spaceId), limit * 2));
     }
-    return this.store.getNodes(merge(lists, limit));
+    const called = this.store.withTitle(text.trim(), spaceId);
+    const ids = new Set([...called, ...merge(lists, limit)]);
+    return this.store.getNodes([...ids].slice(0, limit));
   }
 
   async search(text: string, where: { spaceId: SpaceId } | null): Promise<SearchResult[]> {

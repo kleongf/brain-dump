@@ -1,4 +1,5 @@
 import { expect, test } from "./app";
+import { seed } from "./sample";
 
 test("search works with the keyboard alone", async ({ app }) => {
   await app.open();
@@ -75,4 +76,18 @@ test("Enter that comes before the results waits for them", async ({ app }) => {
   await app.page.keyboard.insertText("kitchen");
   await app.page.keyboard.press("Enter");
   await expect(app.panel).toHaveAccessibleName("Paint the kitchen blue");
+});
+
+test("among many ideas that are alike, the one with that name comes first", async ({ app }) => {
+  seed(app.dataFolder, 1000);
+  await app.open();
+  await app.page.keyboard.press("Meta+k");
+  const found = app.page.getByRole("list", { name: "Found ideas" }).getByRole("button");
+  for (const title of [
+    "Tomato soup from roasted tomatoes 2",
+    "Swap seedlings with the neighbours 13",
+  ]) {
+    await app.page.getByRole("searchbox", { name: "Find ideas" }).fill(title.toLowerCase());
+    await expect(found.first().getByText(title, { exact: true })).toBeVisible();
+  }
 });

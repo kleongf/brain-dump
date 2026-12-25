@@ -183,6 +183,15 @@ describe("finding", () => {
     expect(store.searchWords(['"', "NEAR("])).toEqual([]);
   });
 
+  test("a whole word is found before the start of a longer one", () => {
+    const titles = Array.from({ length: 200 }, (_, index) => `Swap seedlings ${199 - index}`);
+    dump(titles.map((title) => plan(title)));
+    expect(store.searchWords(["swap", "seedlings", "1"])[0]).toBe(idOf("Swap seedlings 1"));
+    const space = store.createSpace("Garden");
+    expect(store.withTitle("swap SEEDLINGS 19")).toEqual([idOf("Swap seedlings 19")]);
+    expect(store.withTitle("Swap seedlings 19", space.id)).toEqual([]);
+  });
+
   test("vectors survive being saved, and go when an idea is rewritten", () => {
     dump([plan("one", { vector: Float32Array.of(0.6, 0.8) }), plan("two")]);
     const vector = store.getVectors(null)[0]!.vector;

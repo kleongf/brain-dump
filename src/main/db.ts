@@ -897,13 +897,27 @@ export class BrainStore {
   searchWords(words: string[], spaceId?: SpaceId, limit = 30): string[] {
     if (!words.length) return [];
     const where = spaceId === undefined ? "" : "AND nodes.space_id IS ?";
-    const query = words.map((word) => `"${word.replaceAll('"', "")}"*`).join(" OR ");
+    // The whole word counts beside its start. Otherwise "5" would find "57" just as well.
+    const query = words
+      .map((word) => `"${word.replaceAll('"', "")}"`)
+      .map((word) => `${word} OR ${word}*`)
+      .join(" OR ");
     return this.all(
       `SELECT nodes.id FROM nodes_fts JOIN nodes ON nodes.rowid = nodes_fts.rowid
        WHERE nodes_fts MATCH ? ${where} ORDER BY bm25(nodes_fts) LIMIT ?`,
       query,
       ...(spaceId === undefined ? [] : [spaceId]),
       limit,
+    ).map((row) => row.id as string);
+  }
+
+  /** IDs of the ideas that are called exactly this. */
+  withTitle(title: string, spaceId?: SpaceId): string[] {
+    const where = spaceId === undefined ? "" : "AND space_id IS ?";
+    return this.all(
+      `SELECT id FROM nodes WHERE title = ? COLLATE NOCASE ${where} ORDER BY rowid DESC LIMIT 9`,
+      title,
+      ...(spaceId === undefined ? [] : [spaceId]),
     ).map((row) => row.id as string);
   }
 
