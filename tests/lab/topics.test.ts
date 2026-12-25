@@ -111,6 +111,7 @@ test.each(CASES)("%s", { timeout: 300_000 }, async (name, make, limits) => {
     title,
     notes,
     due: null,
+    about: null,
     passages: [],
     vector: null,
     sameAs: null,

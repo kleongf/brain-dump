@@ -95,7 +95,7 @@ async function linked(ideas: Known[]): Promise<PlannedIdea[]> {
       rated.push({ to: id, reason: "", closeness: closeness(score, grade) });
     }
     const links = chooseLinks(rated);
-    plan.push({ ...idea, key: String(index), vector: null, sameAs: null, links });
+    plan.push({ ...idea, key: String(index), about: null, vector: null, sameAs: null, links });
   }
   return plan;
 }

@@ -141,6 +141,8 @@ const MIGRATIONS = [
   -- Topics now have places of their own, so everything is arranged once more.
   UPDATE nodes SET x = NULL, y = NULL, z = NULL;
   `,
+  // What the person was talking about when an idea came up, to find its topic.
+  "ALTER TABLE nodes ADD COLUMN about TEXT;",
 ];
 
 /** An idea that a dump adds to the graph. */
@@ -151,6 +153,8 @@ export interface PlannedIdea {
   title: string;
   notes: string[];
   due: string | null;
+  /** What the person was talking about when it came up. */
+  about: string | null;
   passages: { start: number; end: number }[];
   vector: Float32Array | null;
   /** The node that already holds this idea, which then grows instead. */
@@ -459,17 +463,22 @@ export class BrainStore {
           this.run("UPDATE nodes SET updated_at = ? WHERE id = ?", now, id);
           if (idea.due && !same.due)
             this.run("UPDATE nodes SET due = ? WHERE id = ?", idea.due, id);
+          if (idea.about && !this.getAbout(id)) {
+            this.run("UPDATE nodes SET about = ? WHERE id = ?", idea.about, id);
+            this.run("DELETE FROM topic_vectors WHERE node_id = ?", id);
+          }
         } else {
           result.added++;
           this.run(
-            `INSERT INTO nodes (id, space_id, entry_id, kind, title, due, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO nodes (id, space_id, entry_id, kind, title, due, about, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             id,
             entry.spaceId,
             entryId,
             idea.kind,
             idea.title,
             idea.due,
+            idea.about,
             now,
             now,
           );
@@ -661,6 +670,11 @@ export class BrainStore {
   }
 
   // ── topics ──────────────────────────────────────────
+
+  getAbout(nodeId: string): string | null {
+    return (this.get("SELECT about FROM nodes WHERE id = ?", nodeId)?.about ?? null) as
+      string | null;
+  }
 
   saveTopicVector(nodeId: string, vector: Float32Array): void {
     this.run("INSERT OR REPLACE INTO topic_vectors VALUES (?, ?)", nodeId, toBytes(vector));

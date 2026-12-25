@@ -30,6 +30,9 @@ export function aboutPrompt(said: string, ideas: Idea[]): PromptMessage[] {
   ];
 }
 
+/** What the model for meaning gets to read of an idea, to tell its topic. */
+export const topicOf = (idea: string, about: string | null) => (about ? `${about}\n${idea}` : idea);
+
 /** One answer for each idea, under its number. */
 export function aboutSchema(count: number): object {
   const numbers = Array.from({ length: count }, (_, index) => String(index + 1));

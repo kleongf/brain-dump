@@ -105,7 +105,7 @@ export function seed(dataFolder: string, ideas = 36, spaceId: SpaceId = null): v
           if (title === one && ids.has(other)) links.push({ to: ids.get(other)!, reason });
         }
         const passages = [{ start, end: end - 1 }];
-        const more = { due: null, passages, vector: null, sameAs: null };
+        const more = { due: null, about: null, passages, vector: null, sameAs: null };
         return { key: title, kind, title: name(title), notes, links, ...more };
       });
       const entry = store.addEntry("dump", spaceId, text);

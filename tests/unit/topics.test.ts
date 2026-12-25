@@ -41,6 +41,7 @@ function meant(store: BrainStore, titles: string[], spaceId: string | null = nul
       title,
       notes: [],
       due: null,
+      about: null,
       passages: [{ start: 0, end: 4 }],
       vector: null,
       sameAs: null,

@@ -66,6 +66,17 @@ def fits(prompt: str) -> str:
     return "yes" if set(telling(question)) & set(telling(idea)) else "no"
 
 
+def abouts(prompt: str) -> str:
+    """All that comes after "For the podcast" is about the podcast, until "Separately"."""
+    said, ideas = prompt.removeprefix("What they said: ").split("\nThe ideas:\n")
+    about: dict[str, str] = {}
+    for number, title in re.findall(r"^(\d+)\. (.+)$", ideas, re.M):
+        before = said[: said.find(title) + len(title)].split("Separately")[-1]
+        named = re.findall(r"\bFor the (\w+)", before)
+        about[number] = named[-1] if named else title
+    return json.dumps(about)
+
+
 def is_todo(prompt: str) -> str:
     """Asked about each todo alone. It finds a "dream" no task after all."""
     return "no" if "dream" in prompt else "yes"
@@ -123,6 +134,7 @@ class Handler(BaseHTTPRequestHandler):
                 else sort(prompt, most, again=True) if prompt.startswith("Some of what")
                 else fits(prompt) if prompt.startswith("They look for:")
                 else is_todo(prompt) if prompt.startswith("They said:")
+                else abouts(prompt) if prompt.startswith("What they said:")
                 else name(prompt) if prompt.startswith("The group:")
                 else judge(system, prompt) if prompt.startswith("Idea A:")
                 else answer(prompt)

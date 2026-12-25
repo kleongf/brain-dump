@@ -32,6 +32,7 @@ import {
   USUAL_LIKENESS,
 } from "./config";
 import type { BrainStore, PlannedIdea } from "./db";
+import { findAbouts, topicOf } from "./graph/about";
 import { askPrompt, fitsPrompt } from "./graph/ask";
 import {
   answersTo,
@@ -58,7 +59,7 @@ import {
 } from "./graph/link";
 import type { Idea } from "./graph/split";
 import { namePrompt, readName, Topics } from "./graph/topics";
-import { type ChatServer, type PromptMessage, weigh, write } from "./llm";
+import { type ChatServer, type PromptMessage, weigh, write, type WriteOptions } from "./llm";
 import type { ReadAs } from "./models";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
@@ -173,16 +174,18 @@ export class Brain {
     as: ReadAs,
     next: () => GraphNode[],
     save: (node: GraphNode, vector: Float32Array) => void,
+    read: (node: GraphNode) => string,
   ): Promise<void> {
     for (;;) {
       const nodes = next();
       if (!nodes.length || this.closed) return;
-      const vectors = await this.models.meaning(nodes.map(textOf), as);
+      const texts = nodes.map(read);
+      const vectors = await this.models.meaning(texts, as);
       if (this.closed) return;
       nodes.forEach((node, index) => {
         // It may have changed again in the meantime, or be gone.
         const now = this.store.getNode(node.id);
-        if (now && textOf(now) === textOf(node)) save(now, vectors[index]!);
+        if (now && read(now) === texts[index]) save(now, vectors[index]!);
       });
     }
   }
@@ -241,6 +244,7 @@ export class Brain {
         "idea",
         () => this.store.withoutVector(CATCH_UP),
         ({ id }, vector) => this.store.saveVector(id, vector),
+        textOf,
       );
       await this.readAll(
         "topic",
@@ -249,6 +253,7 @@ export class Brain {
           this.topics.learn(id, vector);
           changed.add(spaceId);
         },
+        (node) => topicOf(textOf(node), this.store.getAbout(node.id)),
       );
     } catch (error) {
       this.events.log(`[meaning] ${String(error)}`);
@@ -369,6 +374,7 @@ export class Brain {
       this.events.log,
       entry.source ? FILE_PART_TOKENS : DUMP_PART_TOKENS,
     );
+    const abouts = await this.abouts(entry.text, ideas, signal);
     const vectors = await this.meanings(ideas);
     signal.throwIfAborted();
     const known = this.store.getVectors(entry.spaceId);
@@ -382,11 +388,29 @@ export class Brain {
         plan,
         signal,
       );
-      plan.push({ ...idea, key: `new-${index}`, vector, sameAs, links });
+      const about = abouts[index] ?? null;
+      plan.push({ ...idea, key: `new-${index}`, about, vector, sameAs, links });
     }
     if (entry.source) plan.unshift(sourceNode(entry.source, entry.address, plan));
     signal.throwIfAborted();
     return this.store.applyDump(entry.id, plan);
+  }
+
+  /** A dump does not fail for this. Its ideas are then only harder to sort into topics. */
+  private async abouts(
+    text: string,
+    ideas: Idea[],
+    signal: AbortSignal,
+  ): Promise<(string | null)[]> {
+    try {
+      return await findAbouts(text, ideas, (prompt, schema) =>
+        this.write(prompt, schema, signal, REASON_SAMPLING),
+      );
+    } catch (error) {
+      signal.throwIfAborted();
+      this.events.log(`[about] ${String(error)}`);
+      return [];
+    }
   }
 
   /** Without the model for it, ideas are still linked by their words. */
@@ -492,10 +516,15 @@ export class Brain {
     });
   }
 
-  private write(prompt: PromptMessage[], schema: object, signal: AbortSignal): Promise<string> {
+  private write(
+    prompt: PromptMessage[],
+    schema: object,
+    signal: AbortSignal,
+    sampling: WriteOptions["sampling"] = GRAPH_SAMPLING,
+  ): Promise<string> {
     return this.turns.take(false, signal, async () => {
       const server = await this.models.chat(signal);
-      const options = { sampling: GRAPH_SAMPLING, maxTokens: MAX_IDEA_TOKENS, schema, signal };
+      const options = { sampling, maxTokens: MAX_IDEA_TOKENS, schema, signal };
       const { text } = await write(server, prompt, options);
       return text;
     });
@@ -590,6 +619,7 @@ function sourceNode(name: string, address: string | null, plan: PlannedIdea[]): 
     title: name,
     notes: [],
     due: null,
+    about: null,
     passages: [],
     vector: null,
     sameAs: null,

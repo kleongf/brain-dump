@@ -363,6 +363,30 @@ test("what is dumped together finds its topic, and the topic gets a name", async
   await expect(list.getByRole("region", { name: "Other ideas" })).toContainText("Paint the fence");
 });
 
+test("ideas that do not name their subject are in its topic as well", async ({ app }) => {
+  await app.open();
+  await app.dump(
+    "For the podcast, hang up blankets. Record grandfather's bakery. Find old photos. Separately, fix that door.",
+  );
+  const topicOf = async () => (await app.graph()).topics.map(({ nodeIds }) => nodeIds.length);
+  await expect.poll(topicOf).toEqual([3]);
+  const list = await app.openList();
+  const others = list.getByRole("region", { name: "Other ideas" });
+  await expect(others.getByRole("button", { name: /door/ })).toBeVisible();
+  await expect(others.getByRole("button", { name: /photos/ })).toHaveCount(0);
+
+  // Its own words change, but not what they were talking about. The next
+  // launch sorts everything again, from what was saved.
+  const { id } = (await app.graph()).nodes.find(({ title }) => title === "Find old photos")!;
+  await app.page.evaluate((id) => window.brain.updateNode(id, { title: "Pictures" }), id);
+  await expect(list.getByRole("button", { name: /Pictures/ })).toBeVisible();
+  await app.close();
+  await app.open();
+  await expect(app.node("Pictures")).toBeVisible();
+  await expect.poll(topicOf).toEqual([3]);
+  expect((await app.graph()).topics[0]!.nodeIds).toContain(id);
+});
+
 test("without a graphics card, the ideas can still be opened", async ({ app }) => {
   seed(app.dataFolder, 5);
   await app.open();
