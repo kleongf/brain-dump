@@ -64,7 +64,7 @@ export function readColors(element: Element): Colors {
 /** How far the glow reaches, as a multiple of the ball's radius. */
 const GLOW = 4;
 
-/** Paints a shaded ball with a glow around it, which stays round at any size. */
+/** Paints a matte ball with a faint glow around it, which stays round at any size. */
 const BALL = `
     varying vec2 at;
     varying vec3 color;
@@ -74,15 +74,13 @@ const BALL = `
       float edge = fwidth(away);
       float ball = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, away);
       vec3 normal = vec3(at, sqrt(max(0.0, 1.0 - away * away)));
-      float day = max(dot(normal, normalize(vec3(-0.45, 0.65, 0.6))), 0.0);
-      float rim = pow(1.0 - normal.z, 2.5);
-      float shine = pow(max(dot(normal, normalize(vec3(-0.35, 0.5, 0.95))), 0.0), 60.0);
-      vec3 lit = color * (0.42 + 0.62 * day) + color * rim * 0.75
-        + mix(color, vec3(1.0), 0.6) * day * day * 0.2 + vec3(shine * 0.55);
+      // Light that wraps around it, as on paper or clay, with no highlight.
+      float day = 0.5 + 0.5 * dot(normal, normalize(vec3(-0.35, 0.6, 0.7)));
+      vec3 lit = color * (0.5 + 0.5 * day);
       lit *= min(bright, 1.0);
       lit += color * max(bright - 1.0, 0.0) * 0.45;
       float reach = max(0.0, 1.0 - max(away - 1.0, 0.0) / ${(GLOW - 1).toFixed(1)});
-      float glow = (0.5 * exp(-(away - 1.0) * 2.2) + 0.13 * exp(-(away - 1.0) * 0.8))
+      float glow = (0.2 * exp(-(away - 1.0) * 2.2) + 0.05 * exp(-(away - 1.0) * 0.8))
         * reach * reach * bright * bright;
       gl_FragColor = vec4(mix(color * glow, lit, ball), ball);
     }`;
