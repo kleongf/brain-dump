@@ -108,7 +108,9 @@ export const MAX_DUMP_LENGTH = 100_000;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 export const SAMPLE_RATE = 16_000;
-export const MAX_RECORDING_SECONDS = 120;
+export const MAX_RECORDING_SECONDS = 60 * 60;
+/** The speech model gets a longer recording in pieces of at most this. */
+export const MAX_PIECE_SECONDS = 120;
 
 export interface AppStatus {
   setup: SetupState;
@@ -206,6 +208,6 @@ export interface BrainApi {
 
   askForMicrophone(): Promise<boolean>;
   openMicrophoneSettings(): Promise<void>;
-  /** 16 kHz mono samples in, text out. */
+  /** 16 kHz mono samples in, text out. At most MAX_PIECE_SECONDS of them. */
   transcribe(samples: Float32Array): Promise<string>;
 }

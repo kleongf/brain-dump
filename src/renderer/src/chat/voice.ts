@@ -1,8 +1,8 @@
 import { MAX_RECORDING_SECONDS, SAMPLE_RATE, type SpaceId } from "@shared/types";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { showError } from "../errors";
 import { getDraft, saveDraft, useStore } from "../store";
+import { Cutter } from "./cut";
 import { PressToTalk } from "./press";
 import { Recorder } from "./recorder";
 
@@ -24,13 +24,29 @@ interface TextBox {
 
 const { getState: get, setState: set } = useVoice;
 const MIN_SAMPLES = 0.3 * SAMPLE_RATE;
+const MAX_SAMPLES = MAX_RECORDING_SECONDS * SAMPLE_RATE;
+/** Throwing away more than this may have been a mistake. */
+const WORTH_KEEPING = 10 * SAMPLE_RATE;
+
+/** A part of a recording, which is written down while the rest is recorded. */
+interface Piece {
+  samples: Float32Array;
+  text: Promise<string | null>;
+}
+
+/** One recording, from the moment that the microphone opens. */
+interface Take {
+  /** The space where it began. */
+  spaceId: SpaceId;
+  cutter: Cutter;
+  length: number;
+  pieces: Piece[];
+}
 
 const button = new PressToTalk();
 const recorder = new Recorder();
 let textBox: TextBox | null = null;
-/** The space where the recording began. */
-let target: SpaceId = null;
-let limit: ReturnType<typeof setTimeout> | undefined;
+let take: Take | null = null;
 /** What to do once the microphone has finished opening. */
 let whenOpen: "record" | "stop" | "discard" = "record";
 
@@ -69,9 +85,14 @@ export function cancel(): void {
   button.reset();
   if (phase === "opening") whenOpen = "discard";
   if (phase !== "recording") return;
-  clearTimeout(limit);
   recorder.stop();
   set({ phase: "idle", level: 0 });
+  const thrown = take!;
+  if (thrown.length < WORTH_KEEPING) return;
+  toast("The recording was thrown away.", {
+    duration: 10_000,
+    action: { label: "Keep it", onClick: () => void collect(thrown.spaceId, all(thrown)) },
+  });
 }
 
 function act(action: "start" | "stop" | null): void {
@@ -85,14 +106,18 @@ async function start(): Promise<void> {
     whenOpen = "record";
     return;
   }
-  target = useStore.getState().spaceId;
+  const current: Take = {
+    spaceId: useStore.getState().spaceId,
+    cutter: new Cutter(),
+    length: 0,
+    pieces: [],
+  };
+  take = current;
   whenOpen = "record";
   set({ phase: "opening" });
   try {
     if (!(await window.brain.askForMicrophone())) throw new DOMException("", "NotAllowedError");
-    await recorder.start((level) => {
-      if (get().phase === "recording") set({ level });
-    });
+    await recorder.start((samples, loudness) => hear(current, samples, loudness));
   } catch (error) {
     button.reset();
     set({ phase: "idle" });
@@ -108,44 +133,95 @@ async function start(): Promise<void> {
     return;
   }
   set({ phase: "recording", startedAt: Date.now() });
-  limit = setTimeout(() => {
+}
+
+function hear(current: Take, samples: Float32Array, loudness: number): void {
+  if (get().phase === "recording") set({ level: Math.min(1, loudness * 8) });
+  current.length += samples.length;
+  const piece = current.cutter.add(samples, loudness);
+  if (piece) current.pieces.push(writeDown(piece));
+  if (current.length >= MAX_SAMPLES && get().phase === "recording") {
     button.reset();
     toast(`Recording stopped after ${MAX_RECORDING_SECONDS / 60} minutes.`);
     void stop();
-  }, MAX_RECORDING_SECONDS * 1000);
+  }
+}
+
+function writeDown(samples: Float32Array): Piece {
+  const text = window.brain.transcribe(samples).then(
+    (words) => {
+      // Not needed any more. An hour of sound takes 230 MB.
+      piece.samples = new Float32Array();
+      return words;
+    },
+    () => null,
+  );
+  const piece: Piece = { samples, text };
+  return piece;
 }
 
 async function stop(): Promise<void> {
   if (get().phase === "opening") whenOpen = "stop";
   if (get().phase !== "recording") return;
-  clearTimeout(limit);
-  const samples = recorder.stop();
-  if (samples.length < MIN_SAMPLES) {
+  recorder.stop();
+  const current = take!;
+  if (current.length < MIN_SAMPLES) {
     set({ phase: "idle", level: 0 });
     return;
   }
   set({ phase: "transcribing", level: 0 });
-  try {
-    const text = await window.brain.transcribe(samples);
-    // Before the words appear, so that Enter can send them at once.
-    set({ phase: "idle" });
-    if (text) deliver(text);
-    else toast("I didn’t hear any words. Try again?");
-  } catch (error) {
-    set({ phase: "idle" });
-    showError(error);
-  }
+  const pieces = all(current);
+  await Promise.all(pieces.map(({ text }) => text));
+  // Before the words appear, so that Enter can send them at once.
+  set({ phase: "idle" });
+  await collect(current.spaceId, pieces);
+}
+
+/** Also writes down what came after the last cut. */
+function all({ cutter, pieces }: Take): Piece[] {
+  return [...pieces, writeDown(cutter.rest())];
+}
+
+/** Put the words of all pieces in the text box. What fails can be tried again. */
+async function collect(spaceId: SpaceId, pieces: Piece[]): Promise<void> {
+  const texts = await Promise.all(pieces.map(({ text }) => text));
+  const failed = pieces.filter((_, index) => texts[index] === null);
+  const words = texts.filter(Boolean).join(" ");
+  if (words) deliver(spaceId, words);
+  else if (!failed.length) toast("I didn’t hear any words. Try again?");
+  if (!failed.length) return;
+  const what = failed.length < pieces.length ? "A part of your recording" : "Your recording";
+  toast.error(`${what} could not be written down.`, {
+    // It is the only copy.
+    duration: Infinity,
+    closeButton: true,
+    action: {
+      label: "Try again",
+      onClick: () =>
+        void collect(
+          spaceId,
+          failed.map(({ samples }) => writeDown(samples)),
+        ),
+    },
+  });
 }
 
 /** Put the text in the space where the recording began. */
-function deliver(text: string): void {
+function deliver(spaceId: SpaceId, text: string): void {
+  const { spaces } = useStore.getState();
+  // The space may have been deleted, and the words belong somewhere.
+  const target = spaces.some(({ id }) => id === spaceId) ? spaceId : null;
   if (textBox?.spaceId === target) {
     textBox.insert(text);
     return;
   }
   const draft = getDraft(target).trimEnd();
   saveDraft(target, draft ? `${draft} ${text}` : text);
-  toast("Your words are waiting in the space where you recorded them.");
+  toast(
+    target === spaceId
+      ? "Your words are waiting in the space where you recorded them."
+      : "Your words are waiting in the overall graph, because their space is gone.",
+  );
 }
 
 function explain(error: unknown): void {

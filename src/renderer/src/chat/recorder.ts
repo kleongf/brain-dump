@@ -1,14 +1,12 @@
 import { SAMPLE_RATE } from "@shared/types";
 
-/** Records the microphone as 16 kHz mono samples, held in memory only. */
+/** Passes on what the microphone hears, as 16 kHz mono samples. */
 export class Recorder {
-  private chunks: Float32Array[] = [];
   private stream: MediaStream | null = null;
   private context: AudioContext | null = null;
 
-  /** Resolves once sound is arriving. */
-  async start(onLevel: (level: number) => void): Promise<void> {
-    this.chunks = [];
+  /** Resolves once sound is arriving. The loudness goes from 0 to 1. */
+  async start(onSound: (samples: Float32Array, loudness: number) => void): Promise<void> {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true },
@@ -21,36 +19,26 @@ export class Recorder {
         channelCount: 1,
         channelCountMode: "explicit",
       });
+      const { context } = this;
       await new Promise<void>((resolve) => {
         recorder.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-          this.chunks.push(data);
+          // Some may still be on its way after stopping.
+          if (this.context !== context) return;
           let sum = 0;
           for (const sample of data) sum += sample * sample;
-          onLevel(Math.min(1, Math.sqrt(sum / data.length) * 8));
+          onSound(data, Math.sqrt(sum / data.length));
           resolve();
         };
         source.connect(recorder);
       });
     } catch (error) {
-      this.release();
+      this.stop();
       throw error;
     }
   }
 
-  /** Turn the microphone off and return the recording. */
-  stop(): Float32Array {
-    this.release();
-    const samples = new Float32Array(this.chunks.reduce((sum, chunk) => sum + chunk.length, 0));
-    let offset = 0;
-    for (const chunk of this.chunks) {
-      samples.set(chunk, offset);
-      offset += chunk.length;
-    }
-    this.chunks = [];
-    return samples;
-  }
-
-  private release(): void {
+  /** Turns the microphone off. */
+  stop(): void {
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     void this.context?.close();
     this.stream = null;

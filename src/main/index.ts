@@ -20,7 +20,7 @@ import {
   type ExportOptions,
   MAX_DUMP_LENGTH,
   MAX_FILE_BYTES,
-  MAX_RECORDING_SECONDS,
+  MAX_PIECE_SECONDS,
   type NodeChanges,
   type NodeKind,
   SAMPLE_RATE,
@@ -444,7 +444,7 @@ function main(): void {
         "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
       ),
     transcribe: (samples) => {
-      const limit = (MAX_RECORDING_SECONDS + 5) * SAMPLE_RATE;
+      const limit = (MAX_PIECE_SECONDS + 5) * SAMPLE_RATE;
       if (!(samples instanceof Float32Array) || samples.length > limit) {
         throw new Error("Invalid recording.");
       }
