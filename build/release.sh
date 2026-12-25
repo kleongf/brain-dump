@@ -34,10 +34,12 @@ echo "Built $zip"
 if [ -n "${CI:-}" ]; then npm run test:packaged -- --trace off; fi
 
 if [ "$publish" = --publish ]; then
-  # What changed, one line for each commit. The app shows these lines.
+  # What changed, one line for each commit. The app shows these lines, so
+  # those that only change tests or texts for developers are left out.
   if [ "$newest" -gt 0 ]; then
     git fetch --quiet origin "refs/tags/v0.1.$newest:refs/tags/v0.1.$newest"
-    notes=$(git log --no-merges --format='* %s' "v0.1.$newest..HEAD")
+    notes=$(git log --no-merges --format='* %s' "v0.1.$newest..HEAD" -- \
+      ':!tests' ':!python/tests' ':!.github' ':!build/release.sh' ':!*.md')
   else
     notes='* The first version'
   fi
