@@ -666,12 +666,21 @@ export class BrainStore {
     this.run("INSERT OR REPLACE INTO topic_vectors VALUES (?, ?)", nodeId, toBytes(vector));
   }
 
-  getTopicVectors(spaceId: SpaceId): { id: string; vector: Float32Array }[] {
+  /** Each with the dump that it came from, and how many ideas came from there. */
+  getTopicVectors(
+    spaceId: SpaceId,
+  ): { id: string; vector: Float32Array; dump: string | null; together: number }[] {
     return this.all(
-      `SELECT node_id, vector FROM topic_vectors JOIN nodes ON nodes.id = node_id
+      `SELECT node_id, vector, entry_id,
+         COUNT(*) OVER (PARTITION BY entry_id) AS together
+       FROM topic_vectors JOIN nodes ON nodes.id = node_id
        WHERE nodes.space_id IS ? ORDER BY nodes.rowid`,
       spaceId,
-    ).map(toVector);
+    ).map((row) => ({
+      ...toVector(row),
+      dump: row.entry_id as string | null,
+      together: row.together as number,
+    }));
   }
 
   /** IDs of the ideas in a space whose topic was read. */

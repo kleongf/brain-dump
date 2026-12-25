@@ -147,6 +147,39 @@ describe("the topics of a space", () => {
     expect(namesIn(store)[0]).toBe("a1 b1 b2 b7 b8");
   });
 
+  test("ideas of one dump need less in common", async () => {
+    // 0.695 alike, which is not enough for ideas of different dumps.
+    const vector = (own: number) => {
+      const numbers = new Float32Array(256);
+      numbers[0] = Math.sqrt(0.695);
+      numbers[1 + own] = Math.sqrt(0.305);
+      return numbers;
+    };
+    const sorted = async (dumps: string[][]) => {
+      const store = new BrainStore(join(mkdtempSync(join(tmpdir(), "topics-")), "ideas.db"));
+      const topics = new Topics(store, randomUUID);
+      for (const titles of dumps) meant(store, titles);
+      const { nodes } = store.getGraph(null);
+      const id = (title: string) => nodes.find((node) => node.title === title)!.id;
+      nodes.forEach((node, at) => topics.learn(node.id, vector(at)));
+      store.addEdge(id("sound"), id("tune"), "");
+      store.addEdge(id("episode"), id("photos"), "");
+      await topics.sort(null);
+      return namesIn(store);
+    };
+    expect(await sorted([["sound", "tune", "episode", "photos"]])).toEqual([
+      "episode photos sound tune",
+    ]);
+    expect(
+      (
+        await sorted([
+          ["sound", "tune"],
+          ["episode", "photos"],
+        ])
+      ).toSorted(),
+    ).toEqual(["episode photos", "sound tune"]);
+  });
+
   test("two thousand ideas are compared while the app goes on", { timeout: 30_000 }, async () => {
     const store = new BrainStore(":memory:");
     const titles = Array.from(

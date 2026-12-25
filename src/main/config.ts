@@ -94,6 +94,15 @@ export const MOST_ALIKE = 8;
 export const TOPICS_APART = 2;
 /** What chance gives is worked out as if there were at least so many pulls, counted from both ends. */
 export const FEW_PULLS = 150;
+/**
+ * Ideas of one dump pull each other a little if their topics have something in
+ * common. That keeps a small space together, and changes little in a large one.
+ */
+export const SAID_TOGETHER_COUNTS = 0.3;
+export const SAID_TOGETHER_FROM = 0.68;
+export const SAID_TOGETHER_SURE = 0.78;
+/** A dump with more ideas than this is about many things. */
+export const MOST_SAID_TOGETHER = 20;
 export const FILE_LINK_COUNTS = 0.3;
 /** The model puts what matters most into the first numbers of a vector. The rest of them change nothing here. */
 export const TOPIC_NUMBERS = 256;

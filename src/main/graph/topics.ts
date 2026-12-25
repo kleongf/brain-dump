@@ -6,6 +6,10 @@ import {
   FILE_LINK_COUNTS,
   LONGEST_TOPIC_NAME,
   MOST_ALIKE,
+  MOST_SAID_TOGETHER,
+  SAID_TOGETHER_COUNTS,
+  SAID_TOGETHER_FROM,
+  SAID_TOGETHER_SURE,
   TOPIC_NUMBERS,
   TOPICS_APART,
 } from "../config";
@@ -149,16 +153,27 @@ export function keepTopics(found: string[][], before: SavedTopic[], newId: () =>
   });
 }
 
+interface Compared {
+  spaceId: SpaceId;
+  near: Map<string, number>;
+  mates: Map<string, number>;
+}
+
+/** From 0 to 1. */
+const between = (score: number, from: number, sure: number) =>
+  Math.min(1, Math.max(0, (score - from) / (sure - from)));
+
 /** For how long the app may be held up in one go, in milliseconds. */
 const AT_A_TIME = 12;
 
 /**
- * Keeps the topics of each space up to date. Two things pull ideas together:
- * the links between them, and how alike their topics are to the model for meaning.
+ * Keeps the topics of each space up to date. What pulls ideas together are the
+ * links between them, and how alike their topics are to the model for meaning.
+ * If they were said together, less is enough.
  */
 export class Topics {
-  /** For each idea that was compared, the few that are most alike. */
-  private readonly alike = new Map<string, { spaceId: SpaceId; near: Map<string, number> }>();
+  /** For each idea that was compared, the few that are most alike, and those of the same dump. */
+  private readonly alike = new Map<string, Compared>();
   private last: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -173,8 +188,11 @@ export class Topics {
   }
 
   private forget(id: string): void {
-    for (const other of this.alike.get(id)?.near.keys() ?? [])
+    const { near, mates } = this.alike.get(id) ?? {};
+    for (const other of [...(near?.keys() ?? []), ...(mates?.keys() ?? [])]) {
       this.alike.get(other)?.near.delete(id);
+      this.alike.get(other)?.mates.delete(id);
+    }
     this.alike.delete(id);
   }
 
@@ -193,16 +211,23 @@ export class Topics {
   }
 
   private pulls(nodes: GraphNode[]): Pull[] {
-    return nodes.flatMap(({ id: a }) =>
-      [...(this.alike.get(a)?.near ?? [])]
-        // Both may have each other on their lists.
-        .filter(([b]) => a < b || !this.alike.get(b)?.near.has(a))
-        .map(([b, score]) => ({
-          a,
-          b,
-          strength: Math.min(1, (score - ALIKE_FROM) / (ALIKE_SURE - ALIKE_FROM)),
-        })),
-    );
+    return nodes.flatMap(({ id: a }) => {
+      const { near = new Map<string, number>(), mates = new Map<string, number>() } =
+        this.alike.get(a) ?? {};
+      return [
+        ...[...near]
+          // Both may have each other on their lists.
+          .filter(([b]) => a < b || !this.alike.get(b)?.near.has(a))
+          .map(([b, score]) => ({ a, b, strength: between(score, ALIKE_FROM, ALIKE_SURE) })),
+        ...[...mates]
+          .filter(([b]) => a < b)
+          .map(([b, score]) => ({
+            a,
+            b,
+            strength: SAID_TOGETHER_COUNTS * between(score, SAID_TOGETHER_FROM, SAID_TOGETHER_SURE),
+          })),
+      ];
+    });
   }
 
   /** Each idea is compared with all others only once, because that takes a while. */
@@ -214,9 +239,14 @@ export class Topics {
     let start = performance.now();
     for (const one of vectors.filter(({ id }) => isNew(id))) {
       this.forget(one.id);
-      this.alike.set(one.id, { spaceId, near: new Map() });
+      this.alike.set(one.id, { spaceId, near: new Map(), mates: new Map() });
       for (const other of known) {
         const score = likeness(one.vector, other.vector);
+        const isMate = one.dump !== null && one.dump === other.dump;
+        if (isMate && one.together <= MOST_SAID_TOGETHER && score > SAID_TOGETHER_FROM) {
+          this.alike.get(one.id)?.mates.set(other.id, score);
+          this.alike.get(other.id)?.mates.set(one.id, score);
+        }
         if (score <= ALIKE_FROM) continue;
         this.note(one.id, other.id, score);
         this.note(other.id, one.id, score);
