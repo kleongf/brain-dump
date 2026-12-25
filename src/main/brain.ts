@@ -23,8 +23,17 @@ import type { BrainStore, PlannedIdea } from "./db";
 import { askPrompt } from "./graph/ask";
 import { likeness, meaningOf, merge, nearest, type Vector } from "./graph/find";
 import { linkPrompt, type Links, readLinks, type Seen } from "./graph/link";
-import { cutSentences } from "./graph/sentences";
-import { cutParts, type Idea, readIdeas, splitPrompt, wholeDump } from "./graph/split";
+import { addMissed, missed, missedPrompt } from "./graph/missed";
+import { cutSentences, type Sentence } from "./graph/sentences";
+import {
+  cutParts,
+  type DumpPart,
+  type Found,
+  type Idea,
+  readIdeas,
+  splitPrompt,
+  wholeDump,
+} from "./graph/split";
 import { type ChatServer, write } from "./llm";
 import { Turns } from "./turns";
 import { searchWords } from "./words";
@@ -244,24 +253,40 @@ export class Brain {
 
   private async split({ text, createdAt }: Entry, signal: AbortSignal): Promise<Idea[]> {
     const sentences = cutSentences(text);
+    const now = new Date(createdAt);
     const ideas: Idea[] = [];
     let understood = false;
     for (const part of cutParts(sentences)) {
       // A second try, because a model that is this small now and then slips.
       for (let attempt = 1; attempt <= 2; attempt++) {
         const answer = await this.write(splitPrompt(part), MAX_IDEA_TOKENS, signal);
-        const found = readIdeas(answer, sentences, part, new Date(createdAt));
+        const found = readIdeas(answer, sentences, part, now);
         if (!found) {
           this.events.log(`[dump] could not read attempt ${attempt}: ${answer.slice(0, 300)}`);
           continue;
         }
         understood = true;
-        ideas.push(...found);
+        ideas.push(...(await this.addMissed(sentences, part, answer, found, now, signal)));
         break;
       }
     }
     if (!ideas.length && understood) this.events.log("[dump] no idea names its sentences");
     return ideas.length ? ideas : [wholeDump(text)];
+  }
+
+  /** Have the model look again at what it left out, if there is anything. */
+  private async addMissed(
+    all: Sentence[],
+    part: DumpPart,
+    answer: string,
+    found: Found[],
+    now: Date,
+    signal: AbortSignal,
+  ): Promise<Found[]> {
+    const numbers = missed(part, found);
+    if (!numbers.length) return found;
+    const more = await this.write(missedPrompt(part, answer, numbers), MAX_IDEA_TOKENS, signal);
+    return addMissed(all, found, readIdeas(more, all, part, now) ?? []);
   }
 
   /** Without the model for it, ideas are still linked by their words. */

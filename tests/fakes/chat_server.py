@@ -2,7 +2,8 @@
 
 It gets the same prompts as the real one, and answers in the same form. Every
 sentence of a dump becomes an idea, "Also" adds a sentence to the idea before
-it, and ideas that share a telling word are related. Some words in a dump or a
+it, and ideas that share a telling word are related. A sentence that is "easy to
+miss" is only sorted when the app asks again. Some words in a dump or a
 question make it do something special; see `special`.
 """
 
@@ -23,9 +24,11 @@ SPEED = float(os.environ.get("FAKE_SECONDS_PER_WORD", "0.003"))
 garbled = 0
 
 
-def sort(prompt: str) -> str:
+def sort(prompt: str, again: bool = False) -> str:
     ideas: list[dict] = []
     for number, text in re.findall(r"^(\d+)\. (.+)$", prompt, re.M):
+        if "easy to miss" in text and not again:
+            continue
         words = text.rstrip(".!?").split()
         if words[0].lower() == "also" and ideas:
             ideas[-1]["from"].append(number)
@@ -47,7 +50,7 @@ def sort(prompt: str) -> str:
         if idea["when"]:
             lines.append(f"WHEN: {idea['when']}")
         blocks.append("\n".join([*lines, *(f"- {note}" for note in idea["notes"])]))
-    return "\n\n".join(blocks)
+    return "\n\n".join(blocks) or "none"
 
 
 def link(prompt: str) -> str:
@@ -97,11 +100,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(401)
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        system, prompt = (message["content"] for message in body["messages"])
+        messages = [message["content"] for message in body["messages"]]
+        system, prompt = messages[0], messages[-1]
         text = special(system, prompt)
         if text is None:
             text = (
                 sort(prompt) if prompt.startswith("The dump:")
+                else sort(prompt, again=True) if prompt.startswith("Some of what")
                 else link(prompt) if prompt.startswith("New idea:")
                 else answer(prompt)
             )  # fmt: skip

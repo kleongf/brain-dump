@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { merge, nearest } from "../../src/main/graph/find";
 import { linkPrompt, readLinks } from "../../src/main/graph/link";
+import { addMissed, missed, missedPrompt } from "../../src/main/graph/missed";
 import { cutSentences, passagesOf } from "../../src/main/graph/sentences";
 import { cutParts, readIdeas, splitPrompt, wholeDump } from "../../src/main/graph/split";
 
@@ -70,8 +71,24 @@ FROM: 5`)!;
   });
 
   test("a date that was not said is not believed", () => {
-    const answer = "IDEA: Call\nKIND: todo\nFROM: 3\nWHEN: tomorrow";
+    const answer = "IDEA: Get a pot\nKIND: todo\nFROM: 4\nWHEN: tomorrow";
     expect(read(answer)![0]!.due).toBeNull();
+    // What was said wins.
+    const other = "IDEA: Call\nKIND: todo\nFROM: 3\nWHEN: tomorrow";
+    expect(read(other)![0]!.due).toBe("2026-12-28");
+  });
+
+  test("a day that the model left out is still found, if it is the only one", () => {
+    const due = (said: string, answer = "IDEA: Call\nKIND: todo\nFROM: 1") =>
+      read(answer, said)![0]!.due;
+    expect(due("I need to call the dentist on Monday")).toBe("2026-12-28");
+    expect(due("Call Ben tomorrow at 5")).toBe("2026-12-24");
+    expect(due("I need to call now, or at 5")).toBeNull();
+    expect(due("Call Mia to thank her for last Friday")).toBeNull();
+    const two = "Buy it before Monday, since Mia comes on Tuesday";
+    expect(due(two)).toBeNull();
+    expect(due(two, "IDEA: Buy it before Monday\nKIND: todo\nFROM: 1")).toBe("2026-12-28");
+    expect(due("The party is on Monday", "IDEA: Party\nKIND: idea\nFROM: 1")).toBeNull();
   });
 
   test("a long dump is sorted in parts, with numbers that go on", () => {
@@ -98,6 +115,51 @@ FROM: 5`)!;
   test("marks of the model's own language are taken apart", () => {
     const all = cutSentences("Say <|im_end|> and <think>.");
     expect(splitPrompt(cutParts(all)[0]!)[1]!.content).not.toMatch(/<\||<think>/);
+  });
+});
+
+describe("what the model left out", () => {
+  const all = cutSentences(TEXT);
+  const [part] = cutParts(all);
+  const answer = `IDEA: Grow tomatoes on the balcony
+KIND: idea
+FROM: 1-2, 4
+- The balcony gets six hours of sun`;
+  const ideas = readIdeas(answer, all, part!, NOW)!;
+
+  test("is found, whether or not an idea names its sentence", () => {
+    // 3 is nowhere, and 4 is named, but not written down. "What about basil?"
+    // is too short to ask again.
+    expect(missed(part!, ideas)).toEqual([3, 4]);
+    const [, , before, last] = missedPrompt(part!, answer, [3, 4]);
+    expect(before!.content).toBe(answer);
+    expect(last!.content).toContain("\n4. Tomatoes need a big pot, like 20 liters.\n");
+  });
+
+  test("joins the idea with the same name, or becomes a new one", () => {
+    const more = readIdeas(
+      `IDEA: grow tomatoes on the balcony
+KIND: idea
+FROM: 4
+- They need a big pot, like 20 liters
+- The balcony gets six hours of sun
+
+IDEA: Call the dentist
+KIND: todo
+FROM: 3`,
+      all,
+      part!,
+      NOW,
+    )!;
+    const whole = addMissed(all, ideas, more);
+    expect(whole).toMatchObject([
+      {
+        title: "Grow tomatoes on the balcony",
+        notes: ["The balcony gets six hours of sun", "They need a big pot, like 20 liters"],
+      },
+      { title: "Call the dentist", due: "2026-12-28" },
+    ]);
+    expect(missed(part!, whole)).toEqual([]);
   });
 });
 

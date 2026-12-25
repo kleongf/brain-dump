@@ -41,6 +41,18 @@ test("a later dump links to earlier ideas, and the same idea grows", async ({ ap
   expect((await app.graph()).nodes[0]).toMatchObject({ mentions: 1, notes: [] });
 });
 
+test("what the model skips at first is asked for again", async ({ app }) => {
+  await app.open();
+  await app.dump(
+    "Grow tomatoes on the balcony. Also water them with rain that is easy to miss. The hidden drawer under the stairs is easy to miss.",
+  );
+  await expect(app.nodes).toHaveText([
+    "Grow tomatoes on the balcony",
+    "Also water them with rain that",
+    "The hidden drawer under the stairs",
+  ]);
+});
+
 test("a question lights up ideas, and its answer leads to them", async ({ app }) => {
   await app.open();
   await app.dump("Grow tomatoes on the balcony. Paint the kitchen blue. Cook tomato soup.");

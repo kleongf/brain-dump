@@ -1,5 +1,5 @@
 import type { NodeKind } from "@shared/types";
-import { parseDate } from "chrono-node";
+import { parse, parseDate } from "chrono-node";
 import { DUMP_PART_TOKENS, MAX_IDEAS_PER_PART } from "../config";
 import { estimateTokens, harmless, type PromptMessage } from "../llm";
 import { cutSentences, passagesOf, type Sentence } from "./sentences";
@@ -11,6 +11,11 @@ export interface Idea {
   notes: string[];
   due: string | null;
   passages: { start: number; end: number }[];
+}
+
+/** With the numbers of the sentences that it came from. */
+export interface Found extends Idea {
+  from: number[];
 }
 
 const SYSTEM = `You sort a person's brain dump into separate ideas. Each idea becomes one node in a graph of their ideas.
@@ -26,7 +31,8 @@ FROM: the numbers of the sentences it comes from
 Rules:
 - One idea is one thing they could come back to later. Sentences about the same thing belong to the same idea.
 - Only write down what they said. Never add facts, advice, or ideas of your own.
-- Keep their own words, names, and numbers in the notes. Leave out filler such as "um" and "I guess".
+- Keep their own words, names, and numbers in the notes. Where they say "I" or "we", the note does too, and never "they" or "the user". Leave out filler such as "um" and "I guess".
+- Every sentence that says something ends up in a note. Leave out no reason, name, or number.
 - Use todo only for something they say they have to do or want to be reminded of. If they say when, add a line WHEN: with their exact words for it, such as WHEN: next Friday.
 - Use question only for something they are wondering about.
 - Leave out sentences that say nothing, such as "okay, what else".
@@ -34,7 +40,7 @@ Rules:
 
 Example dump:
 1. Okay so the balcony gets like six hours of sun now.
-2. I could grow tomatoes there, maybe the small ones.
+2. I could grow tomatoes there, maybe the small ones I had at Mia's.
 3. Oh and I need to call the dentist on Monday.
 4. Tomatoes need a big pot though, like 20 liters.
 
@@ -43,7 +49,7 @@ IDEA: Grow tomatoes on the balcony
 KIND: idea
 FROM: 1, 2, 4
 - The balcony gets six hours of sun
-- Maybe the small ones
+- Maybe the small ones I had at Mia's
 - They need a big pot, like 20 liters
 
 IDEA: Call the dentist
@@ -112,6 +118,25 @@ function readDue(when: string, said: string, now: Date): string | null {
 }
 
 /**
+ * The model often leaves out the line for it. Then the day counts if it is in
+ * what the model wrote about the todo, or else in what the person said, as long
+ * as they said only one.
+ */
+function findDue(written: string, said: string, now: Date): string | null {
+  for (const text of [written, said]) {
+    const days = parse(text, now, { forwardDate: true })
+      // "At 5" is no day, "now" is mostly a filler, and "last Friday" is over.
+      .filter(({ start }) => start.isCertain("day") || start.isCertain("weekday"))
+      .filter(({ text }) => !/\b(now|last|ago)\b/i.test(text))
+      .map(({ text }) => readDue(text, said, now))
+      .filter((day) => day && day >= localDay(now));
+    const [day = null, other] = new Set(days);
+    if (day && !other) return day;
+  }
+  return null;
+}
+
+/**
  * Read the model's answer. An idea that does not say which sentences it came
  * from, or names some that do not exist, is dropped: the graph must not hold
  * anything that the person never said. Returns null if nothing can be read.
@@ -121,11 +146,11 @@ export function readIdeas(
   all: Sentence[],
   { sentences, first }: DumpPart,
   now: Date,
-): Idea[] | null {
+): Found[] | null {
   const blocks = answer.split(/^\W*IDEA\s*:\s*/im).slice(1);
   if (!blocks.length) return null;
   const last = first + sentences.length - 1;
-  const ideas: Idea[] = [];
+  const ideas: Found[] = [];
   for (const block of blocks.slice(0, MAX_IDEAS_PER_PART)) {
     const [name = "", ...lines] = block.split("\n");
     const field = (label: string) =>
@@ -150,7 +175,11 @@ export function readIdeas(
       kind,
       title,
       notes: [...new Set(notes)],
-      due: kind === "todo" ? readDue(field("WHEN"), said, now) : null,
+      due:
+        kind === "todo"
+          ? (readDue(field("WHEN"), said, now) ?? findDue([title, ...notes].join(". "), said, now))
+          : null,
+      from: numbers,
       passages: passagesOf(all, numbers),
     });
   }
