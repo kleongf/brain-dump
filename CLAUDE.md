@@ -5,8 +5,8 @@ An Electron app for one person's Mac. You talk, type, or add files. A local mode
 ## How it fits together
 
 - `src/shared/types.ts` is the contract. `BrainApi` lists everything the window can ask for. `channels.ts` has the same names. Change both together, and say so in the commit, because everything else depends on them.
-- `src/main/brain.ts` runs the show. A dump goes through `graph/sentences.ts` (number the sentences), `graph/split.ts` (the model groups them into ideas), `graph/find.ts` (which earlier ideas could matter), `graph/link.ts` (the model picks links), and `db.ts` `applyDump` (all of it saved at once, or nothing).
-- The app checks what the model says. An idea has to name the sentences it came from. A link can only go to an idea on the list. A date has to be in the person's own words.
+- `src/main/brain.ts` runs the show. A dump goes through `graph/sentences.ts` (number the sentences), `graph/split.ts` (the model groups them into ideas), `graph/missed.ts` (ask again for what got lost), `graph/find.ts` (which earlier ideas could matter), `graph/link.ts` (the model grades each pair, and the app draws the links), and `db.ts` `applyDump` (all of it saved at once, or nothing).
+- The app checks what the model says. An idea has to name the sentences it came from. Whether two ideas are linked is decided by numbers, not by what the model writes. A date has to be in the person's own words.
 - `src/main/db.ts` remembers which dump everything came from, so a dump can be undone. The model never changes an idea that the user edited, and never redraws a link that they deleted.
 - Models run as Python processes (`python/`), which speak JSON lines. `src/main/models.ts` keeps them alive.
 - The 3D view (`src/renderer/src/graph/GraphScene.ts`) is plain three.js, with d3-force-3d for where ideas go (`layout.ts`). It draws only after something calls `wake`, and `data-drawing` says whether it is still moving, which is what tests wait for. Ideas with a saved place are drawn back to it, so the graph stays familiar.
@@ -34,7 +34,7 @@ Checking is the most important part of this project. A change is not done until 
 - `npm test`: unit tests.
 - `npm run test:app`: Playwright drives the real app with pretend models (`tests/fakes`). They get the real prompts and answer by simple rules: every sentence becomes an idea, "Also" adds a note to the one before, and ideas that share a longer word are linked. So a test can say exactly what the graph has to look like. Without a screen, use `xvfb-run -a npm run test:app`.
 - `npm run test:python`: the real Python scripts with tiny random models.
-- `npm run test:trial` and `npm run test:real` need an Apple Silicon Mac with the models. Only one of them may run at a time, because the models fill 16 GB.
+- `npm run test:trial`, `npm run test:lab`, and `npm run test:real` need an Apple Silicon Mac with the models. Only one of them may run at a time, because the models fill 16 GB. The trial turns 30 dumps into graphs and writes a report to read. The lab checks the links between ideas against pairs that a person judged: run it after a change to a prompt in `graph/link.ts` or a number in `config.ts`.
 
 For Playwright tests:
 

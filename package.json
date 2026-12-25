@@ -22,6 +22,7 @@
     "test:app": "electron-vite build && playwright test",
     "test:real": "electron-vite build && playwright test --config playwright.real.config.ts",
     "test:trial": "vitest run --config vitest.trial.config.ts",
+    "test:lab": "vitest run --config vitest.lab.config.ts",
     "test:python": "uv run --directory python pytest -q"
   },
   "devDependencies": {

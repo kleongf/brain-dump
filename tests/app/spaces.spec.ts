@@ -96,6 +96,28 @@ test("ideas move to another space together, and back again", async ({ app }) => 
   expect((await app.graph(garden)).nodes).toEqual([]);
 });
 
+test("an idea that moves is linked in its new space, and not after an undo", async ({ app }) => {
+  await app.open();
+  await app.dump("Learn to bake sourdough bread.");
+  await app.newSpace("Kitchen");
+  await app.dump("Sharpen the bread knife. Buy a red apron.");
+  const { id: kitchen } = (await app.page.evaluate(() => window.brain.listSpaces()))[0]!;
+  expect(await app.links()).toEqual([]);
+
+  await app.space("Overall").click();
+  const list = await app.openList();
+  await list.getByRole("button", { name: /^Learn to bake/ }).click({ modifiers: ["Meta"] });
+  await app.page.getByRole("button", { name: "Move to…" }).click();
+  await app.page.getByRole("menuitem", { name: "Kitchen" }).click();
+  await expect
+    .poll(() => app.links(kitchen))
+    .toEqual(["Learn to bake sourdough bread - Sharpen the bread knife"]);
+
+  await app.page.getByRole("button", { name: "Undo" }).last().click();
+  await expect(list.getByRole("button", { name: /^Learn to bake/ })).toBeVisible();
+  expect(await app.links(kitchen)).toEqual([]);
+});
+
 test("an idea can be dragged onto a space, or start a new one", async ({ app }) => {
   await app.open();
   await app.newSpace("Garden");
