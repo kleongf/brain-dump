@@ -13,10 +13,14 @@ const run = (program: string, ...args: string[]) =>
   execFileSync(program, args, { encoding: "utf8" }).trim();
 
 const plist = (app: string) => join(app, "Contents/Info.plist");
-const versionOf = (app: string) =>
-  existsSync(plist(app))
-    ? run("plutil", "-extract", "CFBundleShortVersionString", "raw", plist(app))
-    : null;
+/** Null while one version is moved away and the other is not there yet. */
+function versionOf(app: string): string | null {
+  try {
+    return run("plutil", "-extract", "CFBundleShortVersionString", "raw", plist(app));
+  } catch {
+    return null;
+  }
+}
 
 /** The app's own processes, without its helpers. */
 function processes(app: string): number[] {
