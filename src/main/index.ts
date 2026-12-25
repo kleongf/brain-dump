@@ -38,7 +38,10 @@ import { prepare, type SetupPaths } from "./setup";
 const APP_ORIGIN = "app://brain";
 
 // Tests use their own data folder, so they never touch real ideas.
-if (process.env.BRAIN_DATA_DIR) app.setPath("userData", process.env.BRAIN_DATA_DIR);
+if (process.env.BRAIN_DATA_DIR) {
+  app.setPath("userData", process.env.BRAIN_DATA_DIR);
+  app.setPath("logs", join(process.env.BRAIN_DATA_DIR, "logs"));
+}
 
 // Tests run without a window on screen, a Dock icon, or taking the keyboard, so
 // that the Mac can be used meanwhile.

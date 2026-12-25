@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
+  globalSetup: "./tests/setup.ts",
   testDir: "tests/app",
   outputDir: "test-results",
   // Every test starts its own copy of the app.

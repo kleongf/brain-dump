@@ -127,12 +127,13 @@ async function stop(): Promise<void> {
   set({ phase: "transcribing", level: 0 });
   try {
     const text = await window.brain.transcribe(samples);
+    // Before the words appear, so that Enter can send them at once.
+    set({ phase: "idle" });
     if (text) deliver(text);
     else toast("I didn’t hear any words. Try again?");
   } catch (error) {
-    showError(error);
-  } finally {
     set({ phase: "idle" });
+    showError(error);
   }
 }
 

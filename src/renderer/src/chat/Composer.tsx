@@ -56,7 +56,8 @@ export default function Composer() {
 
   const submit = () => {
     const words = getDraft(spaceId);
-    if (!words.trim() || phase !== "idle") return;
+    // Looked up, because the last drawing may be older than what has happened since.
+    if (!words.trim() || useVoice.getState().phase !== "idle") return;
     saveDraft(spaceId, "");
     send(words).catch((error: unknown) => {
       // Nothing that was typed may be lost.

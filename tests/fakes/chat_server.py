@@ -6,6 +6,8 @@ it, and ideas that share a telling word are related. Some words in a dump or a
 question make it do something special; see `special`.
 """
 
+from __future__ import annotations  # For the Python 3.9 of macOS.
+
 import json
 import os
 import re
