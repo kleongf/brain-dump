@@ -14,6 +14,8 @@ import {
   CANDIDATES,
   FOUND,
   GRAPH_SAMPLING,
+  LOOKED_AT,
+  LOOKED_AT_FROM,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
   MAX_REASON_TOKENS,
@@ -23,8 +25,16 @@ import {
   USUAL_LIKENESS,
 } from "./config";
 import type { BrainStore, PlannedIdea } from "./db";
-import { askPrompt } from "./graph/ask";
-import { answersTo, meaningOf, merge, nearest, type Vector } from "./graph/find";
+import { askPrompt, fitsPrompt } from "./graph/ask";
+import {
+  answersTo,
+  chooseAnswers,
+  likeness,
+  meaningOf,
+  merge,
+  nearest,
+  type Vector,
+} from "./graph/find";
 import { findIdeas } from "./graph/ideas";
 import {
   chooseLinks,
@@ -371,12 +381,7 @@ export class Brain {
     if (!items.length) return Promise.resolve([]);
     return this.turns.take(false, signal, async () => {
       const server = await this.models.chat(signal);
-      const results: R[] = [];
-      for (let start = 0; start < items.length; start += AT_ONCE) {
-        const some = items.slice(start, start + AT_ONCE);
-        results.push(...(await Promise.all(some.map((item) => ask(server, item)))));
-      }
-      return results;
+      return fewAtOnce(items, (item) => ask(server, item));
     });
   }
 
@@ -397,18 +402,46 @@ export class Brain {
 
   // ── questions ───────────────────────────────────────
 
+  /** Ideas that may have to do with a question, and how alike they are to it. */
+  private async lookAt(
+    question: string,
+    spaceId: SpaceId,
+  ): Promise<{ node: GraphNode; likeness: number }[]> {
+    const lists = [this.store.searchWords(searchWords(question), spaceId, LOOKED_AT)];
+    const alike = new Map<string, number>();
+    if (this.models.meaningReady()) {
+      const [vector] = await this.models.meaning([question], "question");
+      const vectors = this.store.getVectors(spaceId);
+      for (const one of vectors) alike.set(one.id, likeness(vector!, one.vector));
+      lists.push(nearest(vector!, vectors, LOOKED_AT, LOOKED_AT_FROM).map(({ id }) => id));
+    }
+    return this.store
+      .getNodes(merge(lists, LOOKED_AT))
+      .map((node) => ({ node, likeness: alike.get(node.id) ?? USUAL_LIKENESS }));
+  }
+
   private async answer(entry: Entry, signal: AbortSignal): Promise<void> {
-    const nodes = await this.find(entry.text, entry.spaceId);
-    const found = nodes.map(({ id }) => id);
-    const current: Entry = { ...entry, status: "working", found };
-    // They light up in the graph before the first word is written.
+    const current: Entry = { ...entry, status: "working" };
     this.save(current);
-    if (!nodes.length) {
+    const maybe = await this.lookAt(entry.text, entry.spaceId);
+    if (!maybe.length) {
       this.save({ ...current, status: "done", answer: NOTHING_FOUND });
       return;
     }
     await this.turns.take(true, signal, async () => {
       const server = await this.models.chat(signal);
+      const rated = await fewAtOnce(maybe, async (one) => {
+        const prompt = fitsPrompt(entry.text, namedOf(one.node));
+        return { ...one, likely: yesOf(await weigh(server, prompt, signal)) };
+      });
+      const nodes = chooseAnswers(rated).map(({ node }) => node);
+      if (!nodes.length) {
+        this.save({ ...current, status: "done", answer: NOTHING_FOUND });
+        return;
+      }
+      // They light up in the graph before the first word is written.
+      current.found = nodes.map(({ id }) => id);
+      this.save(current);
       let shown = 0;
       const { text } = await write(server, askPrompt(entry.text, nodes), {
         sampling: ANSWER_SAMPLING,
@@ -424,6 +457,14 @@ export class Brain {
       this.save({ ...current, status: "done", answer: text });
     });
   }
+}
+
+async function fewAtOnce<T, R>(items: T[], ask: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += AT_ONCE) {
+    results.push(...(await Promise.all(items.slice(start, start + AT_ONCE).map(ask))));
+  }
+  return results;
 }
 
 type Named = Pick<Idea, "title" | "notes">;

@@ -169,9 +169,10 @@ test("dumps become a graph worth having", { timeout: 60 * 60_000 }, async () => 
   let answered = 0;
   for (const [space, question, ideas] of QUESTIONS) {
     const started = Date.now();
-    const found = await brain.find(question, spaces.get(space));
+    await brain.find(question, spaces.get(space));
     const searching = Date.now() - started;
     const entry = await done(brain.ask(spaces.get(space)!, question));
+    const found = store.getNodes(entry.found);
     const rank = found.findIndex(({ id }) => ideas.some((idea) => place.get(idea)?.id === id));
     if (rank >= 0 && rank < 5) answered++;
     say(`### ${question}\n`);

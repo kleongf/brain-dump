@@ -1,4 +1,12 @@
-import { FOUND_BESIDE_BEST, FOUND_FROM, RELATED_FROM } from "../config";
+import {
+  ANSWER_BESIDE_BEST,
+  ANSWER_FROM,
+  FOUND,
+  FOUND_BESIDE_BEST,
+  FOUND_FROM,
+  RELATED_FROM,
+  SURE_COUNTS,
+} from "../config";
 
 export interface Vector {
   id: string;
@@ -25,11 +33,25 @@ export function nearest(
     .slice(0, limit);
 }
 
-/** The ideas that have to do with a question. */
+/** The ideas that a search finds. It has to be quick, so the chat model is not asked. */
 export function answersTo(question: Float32Array, among: Vector[], limit: number): string[] {
   const near = nearest(question, among, limit, FOUND_FROM);
   const from = (near[0]?.score ?? 0) * FOUND_BESIDE_BEST;
   return near.filter(({ score }) => score >= from).map(({ id }) => id);
+}
+
+/**
+ * The ideas that belong in an answer, best first. `likely` is how sure the
+ * model is that the person wants to see it.
+ */
+export function chooseAnswers<T extends { likeness: number; likely: number }>(rated: T[]): T[] {
+  const fit = ({ likeness, likely }: T) =>
+    likeness + SURE_COUNTS * Math.log((likely + 0.001) / (1 - likely + 0.001));
+  const sorted = [...rated].sort((a, b) => fit(b) - fit(a));
+  const [best] = sorted;
+  if (!best) return [];
+  const from = Math.max(ANSWER_FROM, fit(best) - ANSWER_BESIDE_BEST);
+  return sorted.filter((one) => fit(one) >= from).slice(0, FOUND);
 }
 
 /**
