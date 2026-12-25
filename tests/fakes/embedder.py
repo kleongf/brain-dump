@@ -1,7 +1,8 @@
 """A pretend meaning model. Texts are alike if they share telling words.
 
 Any two ideas are a little alike, as with the real model. A question with
-"slowly" in it takes a second.
+"slowly" in it takes a second. FAKE_MEANING_SIZE makes the vectors as long as
+those of the real model, for tests of how long things take.
 """
 
 import array
@@ -17,6 +18,7 @@ import common
 from words import telling
 
 SIZE = 256
+FILL = [0.0] * (int(os.environ.get("FAKE_MEANING_SIZE", "0")) - SIZE - 1)
 
 
 def embed(text: str, kind: str) -> str:
@@ -32,7 +34,7 @@ def embed(text: str, kind: str) -> str:
         # Then any two are about 0.67 alike, as with the real one.
         vector[SIZE - 1] = math.sqrt(sum(x * x for x in vector[:SIZE - 1]) * 2)
     length = math.hypot(*vector) or 1.0
-    return base64.b64encode(array.array("f", [x / length for x in vector])).decode()
+    return base64.b64encode(array.array("f", [x / length for x in vector + FILL])).decode()
 
 
 def main() -> None:
