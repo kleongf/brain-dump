@@ -211,6 +211,29 @@ test("after a crash, dumps wait again and questions do not", () => {
   after.close();
 });
 
+test("ideas from the first version stay, and get topics and new places", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "brain-")), "ideas.db");
+  store = new BrainStore(path);
+  dump([plan("a"), plan("b", { links: [{ to: "a", reason: "like a" }] })]);
+  store.savePlaces({ [store.getGraph(null).nodes[0]!.id]: [1, 2, 3] });
+  store.close();
+  const db = new DatabaseSync(path);
+  // As it was in 0.1.1.
+  db.exec(
+    "DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics; PRAGMA user_version = 2",
+  );
+  db.close();
+  store = new BrainStore(path);
+  const { nodes, edges, topics } = store.getGraph(null);
+  expect(nodes.map(({ title, place }) => [title, place])).toEqual([
+    ["a", null],
+    ["b", null],
+  ]);
+  expect(edges).toHaveLength(1);
+  expect(topics).toEqual([]);
+  store.close();
+});
+
 test("ideas from a newer version of the app are left alone", () => {
   const folder = mkdtempSync(join(tmpdir(), "ideas-"));
   const path = join(folder, "ideas.db");

@@ -99,7 +99,8 @@ export function chooseLabels(boxes: Box[], spots: Spot[], most: number): Box[] {
       id !== box.id &&
       radius > SMALL &&
       depth > 0 &&
-      depth < depths.get(box.id)! &&
+      // Those of topics are in front of everything.
+      depth < (depths.get(box.id) ?? 0) &&
       x + radius > left &&
       x - radius < left + width &&
       y + radius > top &&

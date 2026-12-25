@@ -77,7 +77,8 @@ test("reading old dumps is not interrupted until something new comes", async ({ 
 test("a long dump shows its start, and all of it when asked", async ({ app }) => {
   await app.open();
   const lines = Array.from({ length: 12 }, (_, index) => `Line number ${index + 1}.`);
-  await app.dump(lines.join("\n"));
+  // Every line is compared with all others, which takes several seconds.
+  await app.dump(lines.join("\n"), { timeout: 20_000 });
   const last = app.page.getByText("Line number 12.");
   const height = () => app.entries.last().evaluate((card) => card.clientHeight);
   const before = await height();

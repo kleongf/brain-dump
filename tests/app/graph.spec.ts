@@ -118,7 +118,7 @@ test("a click on a ball flies to the idea, and a click on the sky closes it", as
   expect(Math.abs(now.x - (area.x + 44 + panel.x) / 2)).toBeLessThan(25);
   expect(Math.abs(now.y - (area.y + area.height / 2))).toBeLessThan(40);
 
-  await app.page.mouse.click(area.x + 80, area.y + area.height - 90);
+  await app.page.mouse.click(area.x + 80, area.y + 70);
   await expect(app.panel).toHaveCount(0);
 });
 
@@ -139,9 +139,8 @@ test("dragging turns the view, scrolling zooms, and a button shows everything ag
   await still(app);
   // Turning is not a click.
   await expect(app.panel).toHaveCount(0);
-  const node = await label(app, title);
-  const turned = (await node.boundingBox())!;
-  expect(Math.abs(turned.x + turned.width / 2 - start.x)).toBeGreaterThan(15);
+  const turned = await ball(app, title);
+  expect(Math.abs(turned.x - start.x)).toBeGreaterThan(15);
 
   const across = async () => {
     const boxes = await view(app)
@@ -154,6 +153,7 @@ test("dragging turns the view, scrolling zooms, and a button shows everything ag
     return Math.max(...boxes) - Math.min(...boxes);
   };
   const wide = await across();
+  await app.page.mouse.move(middle.x, middle.y);
   await app.page.mouse.wheel(0, 1500);
   await expect.poll(across).toBeLessThan(wide * 0.8);
   await still(app);
@@ -233,6 +233,74 @@ test("the keyboard reaches every idea, and shows its name in the sky", async ({ 
   await expect(await label(app, title)).toHaveCSS("opacity", "1");
   await app.page.keyboard.press("Enter");
   await expect(app.panel).toHaveAccessibleName(title);
+});
+
+test("topics have names in the sky, which lead to their ideas", async ({ app }, info) => {
+  seed(app.dataFolder);
+  await app.open();
+  await still(app);
+  const topics = view(app).getByRole("list", { name: "Topics" }).getByRole("button");
+  const sound = topics.filter({ hasText: "All about sound" });
+  await expect(sound).toHaveCSS("opacity", "1");
+  // They change until the meaning of all ideas is known and every topic has a name.
+  await expect(async () => {
+    const shown = (await app.graph()).topics.filter(({ nodeIds }) => nodeIds.length > 2);
+    expect(await topics.allTextContents()).toEqual(shown.map(({ name }) => name));
+    expect(shown.filter(({ name }) => name.startsWith("All about")).length).toBeGreaterThan(3);
+  }).toPass({ timeout: 15_000 });
+  await still(app);
+  const { nodes, topics: all } = await app.graph();
+  const { nodeIds } = all.find(({ name }) => name === "All about sound")!;
+  const title = nodes.find(({ id }) => id === nodeIds[0])!.title;
+  const far = await ball(app, title);
+
+  // Pointing at a name shows what belongs to it.
+  const outside = nodes.find(({ title }) => title === "Sharpen the kitchen knives")!;
+  const box = (await sound.boundingBox())!;
+  await app.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(topics.filter({ hasText: "All about episode" })).toHaveCSS("opacity", "0.4");
+  await expect(view(app).locator(`[data-label="${outside.id}"]`)).not.toHaveCSS("opacity", "1");
+  await still(app);
+  await app.page.screenshot({ path: info.outputPath("one-topic.png") });
+
+  await app.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await still(app);
+  await expect(app.panel).toHaveCount(0);
+  await app.page.screenshot({ path: info.outputPath("inside-a-topic.png") });
+  const near = await ball(app, title);
+  expect(near).not.toEqual(far);
+  for (const id of nodeIds) {
+    const { x, y } = await ball(app, nodes.find((node) => node.id === id)!.title);
+    const area = (await view(app).boundingBox())!;
+    expect(x > area.x && x < area.x + area.width && y > area.y).toBe(true);
+  }
+
+  // The same with the keyboard.
+  await app.page.getByRole("button", { name: "Show everything" }).click();
+  await still(app);
+  await topics.first().focus();
+  await app.page.keyboard.press("Tab");
+  await expect(topics.nth(1)).toBeFocused();
+  await expect(topics.nth(1)).toHaveCSS("opacity", "1");
+  await expect(topics.first()).not.toHaveCSS("opacity", "1");
+  await app.page.keyboard.press("Enter");
+  await still(app);
+});
+
+test("what is dumped together finds its topic, and the topic gets a name", async ({ app }) => {
+  await app.open();
+  await app.dump(
+    "Plant tomatoes in spring. Water the tomatoes daily. Tie tomatoes to a stick. Paint the fence.",
+  );
+  const topics = view(app).getByRole("list", { name: "Topics" }).getByRole("button");
+  await expect(topics).toHaveText(["All about tomato"]);
+  await still(app);
+  await app.dump("Tomatoes need sun.");
+  await expect.poll(async () => (await app.graph()).topics[0]!.nodeIds.length).toBe(4);
+  await expect(topics).toHaveText(["All about tomato"]);
+  const list = await app.openList();
+  await expect(list.getByRole("region", { name: "All about tomato" })).toBeVisible();
+  await expect(list.getByRole("region", { name: "Other ideas" })).toContainText("Paint the fence");
 });
 
 test("without a graphics card, the ideas can still be opened", async ({ app }) => {

@@ -30,8 +30,8 @@ function colorReader(): (css: string) => Rgb {
 }
 
 export interface Colors {
-  /** The color of a topic, whose hue is any number from 0 to 360. */
-  topic(hue: number): Rgb;
+  /** The colors of a topic, whose hue is any number from 0 to 360. */
+  topic(hue: number): { cloud: Rgb; link: Rgb; name: string };
   kinds: Record<NodeKind, Rgb>;
   sky: Rgb;
   /** The two lights in the sky. */
@@ -48,7 +48,11 @@ export function readColors(element: Element): Colors {
     read(`oklch(${light} ${strength * tint} ${token(hue)})`);
   const kind = (name: NodeKind) => color(0.74, 0.19, `--kind-${name}`);
   return {
-    topic: (hue) => read(`oklch(0.52 ${0.19 * tint} ${hue})`),
+    topic: (hue) => ({
+      cloud: read(`oklch(0.52 ${0.19 * tint} ${hue})`),
+      link: read(`oklch(0.68 ${0.17 * tint} ${hue})`),
+      name: `oklch(0.87 ${0.1 * tint} ${hue})`,
+    }),
     kinds: {
       idea: kind("idea"),
       question: kind("question"),

@@ -170,6 +170,12 @@ export class SpeechModel extends ModelProcess {
   }
 }
 
+/**
+ * An idea is read for what it says, a question for what would answer it, and a
+ * topic only for the subject that an idea belongs to.
+ */
+export type ReadAs = "idea" | "question" | "topic";
+
 /** Turns texts into vectors that lie close together if they mean much the same. */
 export class MeaningModel extends ModelProcess {
   private pending: {
@@ -209,7 +215,7 @@ export class MeaningModel extends ModelProcess {
     }
   }
 
-  async read(texts: string[], as: "idea" | "question"): Promise<Float32Array[]> {
+  async read(texts: string[], as: ReadAs): Promise<Float32Array[]> {
     if (!texts.length) return [];
     await this.ready();
     return new Promise((resolve, reject) => {

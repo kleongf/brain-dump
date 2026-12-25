@@ -1,5 +1,4 @@
 import { addDays } from "@shared/days";
-import { findTopics } from "@shared/topics";
 import type { Graph, GraphNode, NodeKind } from "@shared/types";
 
 export interface Group {
@@ -28,16 +27,16 @@ const isOpenTodo = ({ kind, done }: GraphNode) => kind === "todo" && !done;
 
 function byTopic(graph: Graph): Group[] {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const topics = findTopics(graph).map(({ name, nodeIds }) => ({
+  const topics = graph.topics.map(({ name, nodeIds }) => ({
     name,
-    nodes: nodeIds.map((id) => byId.get(id)!).filter((node) => !isOpenTodo(node)),
+    nodes: nodeIds.flatMap((id) => byId.get(id) ?? []).filter((node) => !isOpenTodo(node)),
   }));
   const inTopics = new Set(topics.flatMap(({ nodes }) => nodes));
   const rest = graph.nodes.filter((node) => !isOpenTodo(node) && !inTopics.has(node));
   return [
     { name: "To do", nodes: graph.nodes.filter(isOpenTodo).toSorted(byDue) },
     ...topics,
-    { name: topics.length ? "Not linked yet" : "Ideas", nodes: rest.toSorted(newestFirst) },
+    { name: topics.length ? "Other ideas" : "Ideas", nodes: rest.toSorted(newestFirst) },
   ];
 }
 

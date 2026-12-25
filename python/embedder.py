@@ -17,12 +17,16 @@ import common
 
 # About 400 words. An idea is never longer, and a longer text costs memory.
 MAX_TOKENS = 512
-# From the model card: only what is searched for is told what the search is.
-TASK = "Given a thought or a question, find a person's notes that have to do with it"
+# From the model card: a text gets a task in front, unless it is only there to be found.
+TASKS = {
+    "question": "Given a thought or a question, find a person's notes that have to do with it",
+    # Without it, ideas about one subject are hardly more alike than others.
+    "topic": "Identify the topic or theme of the given note",
+}
 
 
 def prepare(text: str, kind: str) -> str:
-    return f"Instruct: {TASK}\nQuery:{text}" if kind == "question" else text
+    return f"Instruct: {TASKS[kind]}\nQuery:{text}" if kind in TASKS else text
 
 
 class Embedder:

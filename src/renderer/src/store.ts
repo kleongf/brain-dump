@@ -70,7 +70,7 @@ export const useStore = create<State>(() => ({
   },
   spaces: [],
   spaceId: null,
-  graph: { nodes: [], edges: [] },
+  graph: { nodes: [], edges: [], topics: [] },
   entries: [],
   mode: "dump",
   drafts: {},

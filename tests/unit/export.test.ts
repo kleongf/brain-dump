@@ -38,6 +38,7 @@ const graph: Graph = {
     { id: "1", a: "p", b: "t", reason: "needed for it", by: "model" },
     { id: "2", a: "s", b: "t", reason: "", by: "user" },
   ],
+  topics: [{ id: "1", name: "Balcony garden", nodeIds: ["t", "p", "s"] }],
 };
 const passages = (id: string): Passage[] => [
   { entryId: "e", start: 0, end: 9, text: `so, ${id}\nand more` },
@@ -66,7 +67,7 @@ describe("Markdown", () => {
 - [ ] 2. Buy pots (due 2026-12-31)
 - [ ] 6. Fix the bike
 
-## Topic: Grow tomatoes
+## Topic: Balcony garden
 
 ### 1. Grow tomatoes (came up 3 times)
 - Six hours of sun
@@ -79,7 +80,7 @@ describe("Markdown", () => {
 
 ### 3. Tomato soup
 
-## Ideas without links
+## Other ideas
 
 ### 4. Why is the sky blue? (question)
 
@@ -107,7 +108,7 @@ test("JSON has the same with IDs and dates, and nothing about the app's insides"
     version: 1,
     name: "My garden",
     exportedAt: now.toISOString(),
-    topics: [{ name: "Grow tomatoes", ideas: ["t", "p", "s"] }],
+    topics: [{ name: "Balcony garden", ideas: ["t", "p", "s"] }],
     links: [
       { a: "p", b: "t", reason: "needed for it", by: "model" },
       { a: "s", b: "t", reason: "", by: "user" },
@@ -127,5 +128,5 @@ test("JSON has the same with IDs and dates, and nothing about the app's insides"
 });
 
 test("an empty graph can still be written down", () => {
-  expect(write({}, { nodes: [], edges: [] }).text).toContain("0 ideas and 0 links");
+  expect(write({}, { nodes: [], edges: [], topics: [] }).text).toContain("0 ideas and 0 links");
 });

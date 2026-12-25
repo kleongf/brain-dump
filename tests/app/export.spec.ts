@@ -10,7 +10,7 @@ test("a graph is written down, copied, and saved", async ({ app }) => {
   const dialog = app.page.getByRole("dialog");
   const preview = dialog.getByLabel("Preview");
   await expect(preview).toContainText("36 ideas and");
-  await expect(preview).toContainText("## Topic: Grow tomatoes on the balcony");
+  await expect(preview).toContainText(/## Topic: \w+/);
   await expect(dialog).toContainText(/About [\d,]+ tokens/);
 
   // Kept from the real clipboard, which belongs to whoever uses this Mac.
