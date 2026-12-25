@@ -49,31 +49,30 @@ async function update(app: App, change?: (newApp: string) => void) {
   const content = readFileSync(zip);
   const digest = createHash("sha256").update(content).digest("hex");
 
+  let address = "";
   const server = createServer((request, response) => {
     if (request.url === "/zip") return void response.end(content);
-    const { port } = server.address() as AddressInfo;
     const asset = {
       name: "app.zip",
       size: content.length,
       digest: `sha256:${digest}`,
-      browser_download_url: `http://127.0.0.1:${port}/zip`,
+      browser_download_url: `${address}/zip`,
     };
     response.end(JSON.stringify({ tag_name: "v9.0.0", body: "", assets: [asset] }));
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  await app.open(
-    { BRAIN_RELEASES: `http://127.0.0.1:${(server.address() as AddressInfo).port}` },
-    join(installed, "Contents/MacOS", NAME),
-  );
+  await app.open({ BRAIN_RELEASES: address }, join(installed, "Contents/MacOS", NAME));
   await app.dump("Plant a tree.");
   const [first] = processes(installed);
   const card = app.page.getByRole("region", { name: "Update", exact: true });
   await card.getByRole("button", { name: "Update" }).click();
   const clean = async () => {
-    server.close();
     for (const pid of processes(installed)) process.kill(pid);
     await expect.poll(() => processes(installed)).toEqual([]);
+    // Last, because the app may ask it for a newer version at any time.
+    server.close();
     rmSync(root, { recursive: true, force: true });
   };
   return { installed, first, clean };
