@@ -13,8 +13,9 @@ export const DUMP_PART_TOKENS = 1_200;
 export const MAX_IDEAS_PER_PART = 12;
 export const MAX_IDEA_TOKENS = 1_600;
 
-/** How sure the model has to be that something is a todo. */
-export const TODO_LIKELY = 0.5;
+/** How sure the model has to be that something is a todo. Most that are none
+ * stay below 0.15, and the real ones are far above. */
+export const TODO_LIKELY = 0.2;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;

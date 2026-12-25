@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { GRAPH_SAMPLING, MAX_IDEA_TOKENS } from "../../src/main/config";
 import { findIdeas, type Sorter } from "../../src/main/graph/ideas";
 import { yesOf } from "../../src/main/graph/link";
@@ -16,22 +16,21 @@ import { madeUp, match, part } from "../trial/score";
 import { FRESH } from "./more-dumps";
 import { Recording } from "./recording";
 import { VARIANTS } from "./split-variants";
-import { TODO_VARIANTS } from "./todo-variants";
 
 /**
  * Does the real model find the ideas in a dump that a person would? Tries
  * other prompts beside the app's own, and writes all that came of it to
  * LAB_REPORT, to be read.
  *
- * LAB_VARIANTS: only these prompts, such as "app,both"
- * LAB_TODO: which of the questions about todos to use
+ * LAB_VARIANTS: only these prompts
  * LAB_RUNS: how often, because the model answers a little differently each time
  * LAB_ANSWERS: a file that keeps all answers
  * LAB_REPLAY=1: take them from there, without the model
  */
 const path = process.env.LAB_REPORT ?? resolve("lab-split.md");
+/** In percent, and a little worse than when the prompts were chosen. */
+const LIMITS = { found: 84, todosFound: 60, otherTodos: 10 };
 const runs = Number(process.env.LAB_RUNS ?? 1);
-const todoVariant = process.env.LAB_TODO ?? "app";
 const answers = new Recording(process.env.LAB_ANSWERS, process.env.LAB_REPLAY === "1");
 
 const chat = new ChatModel(
@@ -74,17 +73,10 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
     const change = VARIANTS[name]!;
     let run = 0;
     let all: Sentence[] = [];
-    /** Asked in every way, so that they can be compared later. */
-    const howLikely = async (prompt: PromptMessage[]) => {
-      const likely: Record<string, number> = {};
-      for (const [way, ask] of Object.entries(TODO_VARIANTS)) {
-        const messages = ask(prompt);
-        likely[way] = await answers.get(messages, async () =>
-          yesOf(await weigh(await chat.server(signal), messages, signal)),
-        );
-      }
-      return likely[todoVariant]!;
-    };
+    const howLikely = (prompt: PromptMessage[]) =>
+      answers.get(prompt, async () =>
+        yesOf(await weigh(await chat.server(signal), prompt, signal)),
+      );
     const model: Sorter = {
       write: async ([system, ...prompt], schema) => {
         const messages = [{ ...system!, content: change(system!.content) }, ...prompt];
@@ -143,6 +135,13 @@ test("ideas are those that a person would find", { timeout: 60 * 60_000 }, async
         count.otherTodos += ideas.filter(({ kind }) => kind === "todo").length - right;
       }
       const { wanted, found, made, todos, todosFound, otherTodos } = count;
+      if (name === "app") {
+        const share = (some: number, all: number, what: string) =>
+          expect.soft(part(some, all), `${what}, ${set}`);
+        share(found, wanted, "ideas found").toBeGreaterThanOrEqual(LIMITS.found);
+        share(todosFound, todos, "todos found").toBeGreaterThanOrEqual(LIMITS.todosFound);
+        share(otherTodos, made, "wrong todos").toBeLessThanOrEqual(LIMITS.otherTodos);
+      }
       table.push(
         `| ${name} | ${set} | ${part(found, wanted)}% | ${(made / wanted).toFixed(2)} | ${todosFound} of ${todos} | ${otherTodos} | ${lost} | ${invented} | ${(seconds / count.dumps).toFixed(1)} |`,
       );
