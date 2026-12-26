@@ -123,6 +123,30 @@ def look(system: str, prompt: str) -> str:
     return "no" if "Buy" in prompt else "yes"
 
 
+def make(system: str, prompt: str) -> str:
+    """Writes a small program for the idea, runs it, and tells what it printed."""
+    if "Could one small Python program" in system:
+        return "yes" if "hours" in prompt else "no"
+    if prompt.startswith("Printed:"):
+        printed, told = prompt.split("\nTold: ")
+        return "yes" if set(re.findall(r"\d+", told)) <= set(re.findall(r"\d+", printed)) else "no"
+    if "Now you write one file" in system:
+        if "broken" in prompt and "Failed" not in prompt:
+            return "```python\nimport not_there\n```"
+        wait = "import time\ntime.sleep(40)\n" if "slow" in prompt else ""
+        return f'{wait}open("job.txt", "w").write("35")\nprint("It comes to 35 hours.")'
+    ran = re.findall(r"You ran: (.+)\n(.+)\.", prompt)
+    if "The folder is empty." in prompt or (ran and ran[-1][1].startswith("Failed")
+                                            and not prompt.count("You wrote") > len(ran)):  # fmt: skip
+        return json.dumps({"do": "write", "file": "job.py"})
+    if not ran or prompt.count("You wrote") > len(ran):
+        return json.dumps({"do": "run", "command": "python3 job.py", "destructive": False})
+    if "clean" in prompt and len(ran) == 1:
+        return json.dumps({"do": "run", "command": "rm job.txt", "destructive": True})
+    hours = 99 if "wrong" in prompt else 35
+    return json.dumps({"do": "finish", "title": "Hours it takes", "result": f"It takes {hours} hours."})
+
+
 def special(system: str, prompt: str) -> str | None:
     global garbled
     if "crash now" in prompt:
@@ -162,6 +186,9 @@ class Handler(BaseHTTPRequestHandler):
                 else abouts(prompt) if prompt.startswith("What they said:")
                 else name(prompt) if prompt.startswith("The group:")
                 else judge(system, prompt) if prompt.startswith("Idea A")
+                else make(system, prompt)
+                if "small Python program" in system or "make something small" in system
+                or prompt.startswith("Printed:")
                 else look(system, prompt)
                 if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))
                 else answer(prompt)

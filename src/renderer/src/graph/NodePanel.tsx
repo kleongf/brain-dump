@@ -11,6 +11,7 @@ import { openNode, useStore } from "../store";
 import { EditableText, TextBox } from "./EditableText";
 import Findings from "./Findings";
 import LinkPicker from "./LinkPicker";
+import { MadeFor, MadeWith } from "./Made";
 
 /** Everything about the open idea. */
 export default function NodePanel() {
@@ -27,6 +28,8 @@ const change = (id: string, changes: NodeChanges) =>
 
 function Panel({ node }: { node: GraphNode }) {
   const [question, setQuestion] = useState<Question | null>(null);
+  /** The person thought of it, and no file or program. */
+  const isOwn = node.kind !== "source" && node.kind !== "made";
   return (
     <aside
       aria-label={node.title}
@@ -60,7 +63,7 @@ function Panel({ node }: { node: GraphNode }) {
             <X size={15} />
           </button>
         </div>
-        {node.kind !== "source" && <Kind node={node} />}
+        {isOwn && <Kind node={node} />}
         {node.address && (
           <a
             href={node.address}
@@ -75,7 +78,9 @@ function Panel({ node }: { node: GraphNode }) {
         )}
       </header>
       <Notes node={node} />
-      {node.kind !== "source" && <Findings node={node} />}
+      {node.kind === "made" && <MadeWith node={node} />}
+      {isOwn && <Findings node={node} />}
+      {isOwn && <MadeFor node={node} />}
       <Links node={node} />
       <Passages node={node} />
       <footer className="mt-auto flex gap-1">

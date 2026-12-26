@@ -237,6 +237,7 @@ test("after a crash, dumps wait again and questions do not", () => {
 });
 
 const WITHOUT_LOOKS = `
+  DROP TABLE jobs; DROP TABLE making;
   DROP TABLE findings; DROP TABLE looks; DROP TABLE look_alone; DROP TRIGGER nodes_removed_findings;
   DROP TABLE findings_fts;`;
 

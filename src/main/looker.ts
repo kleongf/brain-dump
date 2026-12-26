@@ -50,7 +50,8 @@ export class Looker {
   /** The user wants it, whatever the model thinks of the idea. */
   look(nodeId: string): void {
     const node = this.parts.store.getNode(nodeId);
-    if (!node || node.kind === "source") throw new Error("There is nothing to look up here.");
+    if (!node || node.kind === "source" || node.kind === "made")
+      throw new Error("There is nothing to look up here.");
     this.parts.store.addLook(node, textOf(node), false);
     this.parts.onLooking(node.spaceId);
     this.start();

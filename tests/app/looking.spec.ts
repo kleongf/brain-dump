@@ -88,10 +88,13 @@ test("an idea that is looked into twice counts once", async ({ app, website }) =
 test("a space can look into new ideas by itself", async ({ app, website }) => {
   await open(app, website);
   await app.dump("Tomatoes from before.");
-  const toggle = app.page.getByRole("switch", { name: "Look things up" });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
+  const button = app.page.getByRole("button", { name: /^By itself/ });
+  await expect(button).toHaveText("By itself: off");
+  await button.click();
   await expect(app.page.getByText(/search words go to DuckDuckGo/)).toBeVisible();
+  await app.page.getByRole("switch", { name: "Look things up" }).click();
+  await app.page.keyboard.press("Escape");
+  await expect(button).toHaveText("By itself: on");
   await app.dump("Red tomatoes like coffee. Call my brother about tomatoes.");
   await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
   // Only what is new, and nothing private.
@@ -103,10 +106,10 @@ test("a space can look into new ideas by itself", async ({ app, website }) => {
 
   // Another space has a switch of its own.
   await app.newSpace("Kitchen");
-  await expect(toggle).not.toBeChecked();
+  await expect(button).toHaveText("By itself: off");
   await app.dump("Tomatoes in the kitchen.");
   await app.space("Overall").click();
-  await expect(toggle).toBeChecked();
+  await expect(button).toHaveText("By itself: on");
   expect(website.searches).toHaveLength(1);
 });
 

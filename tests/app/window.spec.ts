@@ -78,7 +78,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect.soft(await problems(app.page), name).toEqual([]);
       await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
     };
-    await app.page.getByRole("switch", { name: "Look things up" }).click();
+    await app.byItself("Look things up");
     await app.dump("Grow tomatoes in small pots. Call my brother.");
     await expect(app.page.getByText("Found something for 1 idea")).toBeVisible();
     await app.node("Grow tomatoes in small pots").click();
@@ -96,6 +96,35 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.page.getByLabel("Tavily key").scrollIntoViewIfNeeded();
     await check("search-setting");
     website.close();
+  });
+
+  test(`what was made is readable in the ${colorScheme} theme`, async ({ app }, info) => {
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const check = async (name: string) => {
+      expect.soft(await problems(app.page), name).toEqual([]);
+      await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
+    };
+    await app.dump("Edit in hours and clean up. Paint the fence.");
+    await app.page.getByRole("button", { name: /^By itself/ }).click();
+    await expect(app.page.getByRole("switch", { name: "Make things" })).toBeVisible();
+    await check("by-itself");
+    await app.page.keyboard.press("Escape");
+    await app.node("Edit in hours and clean up").click();
+    await app.panel.getByRole("button", { name: "Make something for this" }).click();
+    await check("wish");
+    await app.panel.getByRole("button", { name: "Start" }).click();
+    await expect(app.panel.getByText("python3 job.py")).toBeVisible();
+    await check("asking");
+    await app.panel.getByRole("button", { name: "Run it" }).click();
+    await expect(app.panel.getByText("It deletes files.")).toBeVisible();
+    await check("asking-to-delete");
+    await app.panel.getByRole("button", { name: "Run it" }).click();
+    await app.node("Hours it takes").click();
+    await app.panel.getByText("job.py", { exact: true }).click();
+    await check("made");
+    await app.page.getByRole("button", { name: "Show what was made" }).click();
+    await check("jobs");
   });
 
   test(`a long history is readable in the ${colorScheme} theme`, async ({ app }, info) => {

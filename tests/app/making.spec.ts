@@ -1,0 +1,183 @@
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type App, expect, test } from "./app";
+
+const start = async (app: App, wish = "") => {
+  await app.panel.getByRole("button", { name: "Make something for this" }).click();
+  await app.panel.getByLabel("What should it make?").fill(wish);
+  await app.panel.getByRole("button", { name: "Start" }).click();
+};
+const question = (app: App) => app.panel.getByRole("group", { name: "May this command run?" });
+const allow = (app: App) => question(app).getByRole("button", { name: "Run it" }).click();
+const line = (app: App, text: string) => app.page.getByRole("status").getByText(text);
+const show = (app: App) => app.page.getByRole("button", { name: "Show what was made" }).click();
+const jobs = (app: App) =>
+  app.page.getByRole("dialog").getByRole("list", { name: "Made by the app" });
+/** The folders of all jobs. */
+const folders = async (app: App) => {
+  const place = join(app.dataFolder, "made");
+  return existsSync(place) ? (await readdir(place)).map((name) => join(place, name)) : [];
+};
+/** The Trash of a test is none of anybody's business. */
+const withoutTrash = (app: App) =>
+  app.electron.evaluate(({ shell }) => {
+    shell.trashItem = (path) =>
+      process.getBuiltinModule("node:fs/promises").rm(path, { recursive: true });
+  });
+
+test("something can be made for an idea, and every command is asked about", async ({ app }) => {
+  await app.open();
+  await withoutTrash(app);
+  await app.dump("Edit the podcast in a few hours.");
+  await app.node("Edit the podcast in a few").click();
+  await start(app, "how many hours");
+  await expect(question(app)).toContainText("python3 job.py");
+  await expect(line(app, "1 job needs your OK")).toBeVisible();
+  // Nothing has run yet, but what would run can be read.
+  const [folder] = await folders(app);
+  expect(await readdir(folder!)).toEqual(["job.py"]);
+  await app.panel.getByText("job.py", { exact: true }).click();
+  await expect(app.panel.getByLabel("In job.py")).toContainText("It comes to 35 hours.");
+  await allow(app);
+  await expect(line(app, "Made 1 thing")).toBeVisible();
+
+  // It is an idea of its own, linked to the one that it is for, and nothing the person wrote.
+  const { nodes, edges } = await app.graph();
+  const made = nodes.find(({ kind }) => kind === "made")!;
+  expect(made).toMatchObject({ title: "Hours it takes", edited: false });
+  expect(made.notes.map(({ text }) => text)).toEqual(["It takes 35 hours."]);
+  expect(edges).toMatchObject([{ reason: "made for this idea" }]);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(2);
+  await app.panel.getByText("python3 job.py").click();
+  await expect(app.panel.getByLabel("It printed")).toHaveText("It comes to 35 hours.");
+
+  await app.panel.getByRole("button", { name: "Undo" }).click();
+  await expect(app.node("Hours it takes")).toHaveCount(0);
+  await expect(app.node("Edit the podcast in a few")).toBeVisible();
+  expect(await folders(app)).toEqual([]);
+});
+
+test("after a no, the job ends, and what it wrote stays", async ({ app }) => {
+  await app.open();
+  await app.dump("Edit the podcast in a few hours.");
+  await app.node("Edit the podcast in a few").click();
+  await start(app);
+  await question(app).getByRole("button", { name: "Don’t, and stop" }).click();
+  await expect(app.panel.getByText("Stopped")).toBeVisible();
+  await expect(app.panel.getByText("You said no")).toBeVisible();
+  expect(await readdir((await folders(app))[0]!)).toEqual(["job.py"]);
+  await expect(app.panel.getByRole("button", { name: "Make something for this" })).toBeVisible();
+});
+
+test("Auto runs what the job wrote, and asks before it deletes something", async ({ app }) => {
+  await app.open();
+  await app.byItself("Auto");
+  await app.dump("Edit in hours and clean up. Sort photos for hours.");
+  await app.node("Edit in hours and clean up").click();
+  await start(app);
+  await expect(question(app)).toContainText("rm job.txt");
+  await expect(question(app)).toContainText("It deletes files.");
+
+  // The next one does not wait for the answer.
+  await app.node("Sort photos for hours").click();
+  await start(app);
+  await expect(app.node("Hours it takes")).toBeVisible();
+
+  // It still waits after the app was closed.
+  await app.close();
+  await app.open();
+  await expect(line(app, "1 job needs your OK")).toBeVisible();
+  await show(app);
+  await jobs(app).getByRole("button", { name: "Run it" }).click();
+  await expect(app.page.getByRole("dialog").getByText("Needs your OK")).toHaveCount(0);
+  const back = jobs(app).getByRole("button", { name: "Put files back" });
+  await expect(back).toBeVisible();
+  const files = async () =>
+    (await Promise.all((await folders(app)).map((one) => readdir(one)))).map((all) =>
+      all.sort().join(),
+    );
+  await expect.poll(async () => (await files()).includes("job.py")).toBe(true);
+  await back.click();
+  await expect(back).toHaveCount(0);
+  expect(await files()).toEqual(["job.py,job.txt", "job.py,job.txt"]);
+});
+
+test("a program that fails is written again", async ({ app }) => {
+  await app.open();
+  await app.byItself("Auto");
+  await app.dump("Count hours of the broken clock.");
+  await app.node("Count hours of the broken clock").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText("Did not work")).toBeVisible();
+  await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(4);
+});
+
+test("a number that was not printed is not told", async ({ app }) => {
+  await app.open();
+  await app.byItself("Auto");
+  await app.dump("Guess the wrong hours.");
+  await app.node("Guess the wrong hours").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText("It printed: It comes to 35 hours.")).toBeVisible();
+});
+
+test("a space can make things by itself, and leaves out what is not worth it", async ({ app }) => {
+  await app.open();
+  await app.dump("Old hours from before.");
+  await app.byItself("Make things");
+  await app.byItself("Auto");
+  await app.dump("Plan the garden hours. Call my brother.");
+  await expect(line(app, "Made 1 thing")).toBeVisible();
+  await show(app);
+  await expect(jobs(app).locator("> li")).toHaveCount(1);
+  await expect(jobs(app)).toContainText("Plan the garden hours");
+  await app.page.keyboard.press("Escape");
+  // What it made is not something to make more from.
+  await app.dump("Paint the fence.");
+  expect((await app.graph()).nodes.filter(({ kind }) => kind === "made")).toHaveLength(1);
+
+  // A file holds somebody else's ideas.
+  await app.page.locator("input[type=file]").setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Count the hours of others."),
+  });
+  await expect(app.node("Count the hours of others")).toBeVisible();
+  await app.node("Count the hours of others").click();
+  await expect(app.panel.getByText("Making something…")).toHaveCount(0);
+  // Auto does not count for it, either.
+  await start(app);
+  await expect(question(app)).toContainText("python3 job.py");
+});
+
+test("a program can be stopped while it runs", async ({ app }) => {
+  await app.open();
+  await app.byItself("Auto");
+  await app.dump("Wait for slow hours.");
+  await app.node("Wait for slow hours").click();
+  await start(app);
+  await expect(app.panel.getByText("Running")).toBeVisible();
+  // A dump goes on meanwhile.
+  await app.dump("Something else.");
+  await app.panel.getByRole("button", { name: "Stop" }).click();
+  await expect(app.panel.getByText("Stopped")).toBeVisible();
+});
+
+test("an export says what the app made", async ({ app }) => {
+  await app.open();
+  await app.byItself("Auto");
+  await app.dump("Count the garden hours.");
+  await app.node("Count the garden hours").click();
+  await start(app);
+  await expect(app.node("Hours it takes")).toBeVisible();
+  const { text } = await app.page.evaluate(() =>
+    window.brain.previewExport(null, { format: "markdown", originals: false, nodeIds: null }),
+  );
+  expect(text).toContain("Hours it takes (made by the app");
+  const log = await readFile(join(app.dataFolder, "logs", "main.log"), "utf8").catch(() => "");
+  expect(log).not.toContain("35 hours");
+});

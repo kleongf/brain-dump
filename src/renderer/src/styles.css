@@ -192,6 +192,7 @@ body,
   --kind-question: 220;
   --kind-todo: 60;
   --kind-source: 155;
+  --kind-made: 350;
 }
 
 /* The name of an idea, below its ball. */

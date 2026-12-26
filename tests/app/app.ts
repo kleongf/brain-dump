@@ -111,6 +111,15 @@ export class App {
 
   // ── what a person does ──────────────────────────────
 
+  /** Switch something on or off that the app does with new ideas by itself. */
+  async byItself(what: "Look things up" | "Make things" | "Auto" | "Ask"): Promise<void> {
+    await this.page.getByRole("button", { name: /^By itself/ }).click();
+    const role = what === "Auto" || what === "Ask" ? "radio" : "switch";
+    await this.page.getByRole(role, { name: what }).click();
+    await this.page.keyboard.press("Escape");
+    await expect(this.page.getByRole(role, { name: what })).toBeHidden();
+  }
+
   async choose(mode: "Dump" | "Ask"): Promise<void> {
     await this.page.getByRole("radio", { name: mode }).click();
   }

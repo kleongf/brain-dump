@@ -3,7 +3,9 @@ import { addFiles, useSpace, useStore } from "../store";
 import Composer from "./Composer";
 import { DropArea } from "./FileInput";
 import History from "./History";
-import { LookLine, LookSwitch } from "./Looking";
+import ByItself from "./ByItself";
+import { LookLine } from "./Looking";
+import { MakeLine } from "./Making";
 
 /** Everything that was put into the open space, and the text box for more. */
 export default function ChatPane() {
@@ -16,11 +18,12 @@ export default function ChatPane() {
         <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold">
           {space?.name ?? "Overall"}
         </h1>
-        <LookSwitch />
+        <ByItself />
       </header>
       <History>{empty && <Welcome />}</History>
       <Reading />
       <LookLine />
+      <MakeLine />
       <Composer />
       <DropArea onFiles={(files) => void addFiles(files)} />
     </section>

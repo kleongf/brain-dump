@@ -1,6 +1,7 @@
 import type { SearchService, Settings } from "./settings";
 
-export type NodeKind = "idea" | "question" | "todo" | "source";
+/** "made" is something that the app made for another idea. */
+export type NodeKind = "idea" | "question" | "todo" | "source" | "made";
 
 /** Where an idea lives. Null stands for the overall graph. */
 export type SpaceId = string | null;
@@ -85,6 +86,63 @@ export interface Looking {
   looks: Look[];
   /** Why it has to wait, such as a search service that refuses. */
   problem: string | null;
+}
+
+/** Why the app wants to be asked before it runs a command. */
+export interface Flag {
+  /** Unknown means that the app cannot tell what it does. */
+  kind: "destructive" | "unknown";
+  reason: string;
+}
+
+/** One thing that was done while something was made. */
+export type JobStep =
+  | { do: "write"; file: string; text: string }
+  | {
+      do: "run";
+      command: string;
+      /** Null if it is known to be harmless. */
+      flag: Flag | null;
+      /** Asking is over once it is allowed or was run. */
+      state: "asking" | "allowed" | "ran" | "refused";
+      output: string;
+      /** Null if it did not run, or was stopped. */
+      exitCode: number | null;
+      timedOut: boolean;
+    };
+
+/** Asking means that a command waits for the user's OK. */
+export type JobStatus = "waiting" | "working" | "asking" | "done" | "stopped" | "undone" | "error";
+
+/** One time that the app made something for an idea. */
+export interface Job {
+  id: string;
+  /** Null if the idea is gone. */
+  nodeId: string | null;
+  /** Of the idea, as it was then. */
+  title: string;
+  /** What the user asked for, or empty. */
+  wish: string;
+  status: JobStatus;
+  /** The app began it, and not the user. */
+  alone: boolean;
+  steps: JobStep[];
+  /** The idea that stands for what was made. Null if there is none, or not any more. */
+  madeId: string | null;
+  /** The command from before which its files can be put back. */
+  putBack: string | null;
+  error: string | null;
+  createdAt: number;
+}
+
+/** What the app makes in a space. */
+export interface Making {
+  /** It makes things for new ideas by itself. */
+  alone: boolean;
+  /** It asks only about commands that are flagged, and not about each one. */
+  auto: boolean;
+  /** The newest first. */
+  jobs: Job[];
 }
 
 /** The part of a dump that an idea came from. */
@@ -328,6 +386,21 @@ export interface BrainApi {
   hasSearchKey(service: SearchService): Promise<boolean>;
   /** Tries it with one search first. Null takes it out. */
   saveSearchKey(service: SearchService, key: string | null): Promise<void>;
+
+  getMaking(spaceId: SpaceId): Promise<Making>;
+  onMaking(listener: (spaceId: SpaceId) => void): () => void;
+  setMaking(spaceId: SpaceId, changes: { alone?: boolean; auto?: boolean }): Promise<void>;
+  /** Makes something small for an idea, in a folder of its own. The wish can be empty. */
+  makeFor(nodeId: string, wish: string): Promise<void>;
+  /** Whether the command that a job is asking about may run. If not, the job ends. */
+  answerJob(id: string, allow: boolean): Promise<void>;
+  stopJob(id: string): Promise<void>;
+  /** Takes out what it made. Its files go to the Trash. */
+  undoJob(id: string): Promise<void>;
+  /** Its files become what they were before the command in `putBack`. */
+  putFilesBack(id: string): Promise<void>;
+  /** In the Finder. */
+  showFiles(id: string): Promise<void>;
 
   /** Best first. With no space, looks everywhere. */
   search(text: string, where: { spaceId: SpaceId } | null): Promise<SearchResult[]>;

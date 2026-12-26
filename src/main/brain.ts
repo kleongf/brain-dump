@@ -23,6 +23,7 @@ import {
   LOOKED_AT_FROM,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
+  MAX_FILE_TOKENS,
   MAX_LOOK_TOKENS,
   MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
@@ -47,6 +48,7 @@ import {
 } from "./graph/find";
 import { findIdeas } from "./graph/ideas";
 import type { Asked } from "./graph/look";
+import type { Maker } from "./make/steps";
 import {
   chooseLinks,
   closeness,
@@ -102,8 +104,8 @@ export class Brain {
   private catchingUp = false;
   /** While it does what can wait. Stopped as soon as there is something else to do. */
   private idling: AbortController | null = null;
-  /** What a look is asking the model. Stopped and asked again later if somebody waits. */
-  private step: AbortController | null = null;
+  /** What the model is asked by work that can wait. Stopped and asked again later if somebody waits. */
+  private readonly steps = new Set<AbortController>();
   private readonly waitingForQuiet: (() => void)[] = [];
   private readonly topics: Topics;
   private closed = false;
@@ -348,7 +350,7 @@ export class Brain {
     if (this.lanes[kind]) return;
     this.lanes[kind] = true;
     this.idling?.abort();
-    this.step?.abort();
+    for (const step of this.steps) step.abort();
     try {
       for (;;) {
         const entry = this.closed ? null : this.store.nextEntry(kind);
@@ -481,8 +483,10 @@ export class Brain {
         const planned = plan.find(({ key }) => key === id);
         if (planned) return [{ ...planned, id }];
         const node = this.store.getNode(id);
-        // A file is linked to what is in it, and to nothing else.
-        return node && node.kind !== "source" ? [{ id, ...seenOf(node) }] : [];
+        // A file is linked to what is in it, what was made to what it is for, and neither to more.
+        return node && node.kind !== "source" && node.kind !== "made"
+          ? [{ id, ...seenOf(node) }]
+          : [];
       });
 
     const rated = await this.forEach(candidates, signal, async (server, candidate) => {
@@ -522,7 +526,7 @@ export class Brain {
     for (const id of ids) {
       try {
         const node = this.store.getNode(id);
-        if (!node || node.kind === "source") continue;
+        if (!node || node.kind === "source" || node.kind === "made") continue;
         const known = this.store.getVectors(node.spaceId);
         const vector = known.find((one) => one.id === id)?.vector ?? null;
         const others = known.filter((one) => !ids.includes(one.id));
@@ -571,7 +575,7 @@ export class Brain {
     );
   }
 
-  // ── looking things up ───────────────────────────────
+  // ── working on ideas ────────────────────────────────
 
   /** The model for work that nobody waits for. Dumps and questions always go first. */
   asked(signal: AbortSignal): Asked {
@@ -582,6 +586,17 @@ export class Brain {
           return (await write(server, prompt, { ...options, signal: stop })).text;
         }),
       weigh: (prompt) => this.whenQuiet(signal, (server, stop) => weigh(server, prompt, stop)),
+    };
+  }
+
+  maker(signal: AbortSignal): Maker {
+    return {
+      ...this.asked(signal),
+      writeFile: (prompt) =>
+        this.whenQuiet(signal, async (server, stop) => {
+          const options = { sampling: REASON_SAMPLING, maxTokens: MAX_FILE_TOKENS, signal: stop };
+          return (await write(server, prompt, options)).text;
+        }),
     };
   }
 
@@ -598,14 +613,14 @@ export class Brain {
       }
       const step = new AbortController();
       const either = AbortSignal.any([signal, step.signal]);
-      this.step = step;
+      this.steps.add(step);
       try {
         const server = await this.models.chat(either);
         return await this.turns.take(false, either, () => ask(server, either));
       } catch (error) {
         if (signal.aborted || !step.signal.aborted) throw error;
       } finally {
-        if (this.step === step) this.step = null;
+        this.steps.delete(step);
       }
     }
   }

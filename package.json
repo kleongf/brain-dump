@@ -31,6 +31,7 @@
     "test:python": "uv run --directory python pytest -q"
   },
   "devDependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.84",
     "@axe-core/playwright": "^4.14.1",
     "@base-ui/react": "^1.10.0",
     "@eslint/js": "^10.0.1",
@@ -45,6 +46,7 @@
     "@types/stopword": "^2.0.3",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "cc-safety-net": "^2.11.1",
     "chrono-node": "^2.10.3",
     "clsx": "^2.1.1",
     "d3-force-3d": "^3.0.9",
@@ -66,10 +68,12 @@
     "shadow-plugin": "^2.1.1",
     "sonner": "^2.0.8",
     "stopword": "^3.1.5",
+    "strip-ansi": "^8.0.0",
     "tailwindcss": "^4.3.5",
     "three": "^0.188.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
+    "unbash": "^6.0.6",
     "unpdf": "^3.1.0",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
