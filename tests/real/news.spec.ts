@@ -1,4 +1,8 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { textOf } from "../../src/main/brain";
+import { LATELY_MS } from "../../src/main/config";
+import { BrainStore } from "../../src/main/db";
+import { likeness } from "../../src/main/graph/find";
 import { type App, expect, test } from "../app/app";
 import { later } from "../app/later";
 import { DUMPS } from "../trial/dumps";
@@ -27,6 +31,18 @@ async function open(app: App): Promise<void> {
   await expect(app.microphone).toBeEnabled();
 }
 
+/** Everything that could come back, and how alike it is, to try other rules on it. */
+function listAll(dataFolder: string): void {
+  const store = new BrainStore(join(dataFolder, "ideas.db"));
+  for (const { id, beside, reason } of store.listOldLinks(LATELY_MS, Date.now())) {
+    const [one, other] = [store.getVector(id), store.getVector(beside)];
+    const alike = one && other ? likeness(one, other).toFixed(2) : "?";
+    const [title, text] = [store.getNode(beside)!.title, textOf(store.getNode(id)!)];
+    console.log(`${alike} | ${text.replaceAll("\n", " / ")} | ${title} | ${reason}`);
+  }
+  store.close();
+}
+
 test("older ideas that come back fit the last dumps", async ({ app }, info) => {
   test.setTimeout(30 * 60_000);
   await open(app);
@@ -42,10 +58,12 @@ test("older ideas that come back fit the last dumps", async ({ app }, info) => {
     await open(app);
     for (const { text } of recent.slice(day * each, (day + 1) * each)) await app.dump(text);
     await app.close();
+    console.log(`\nDay ${day + 1}`);
+    listAll(app.dataFolder);
     later(app.dataFolder, { days: 1 });
     await open(app);
     const news = await app.page.evaluate(() => window.brain.getSinceLast());
-    console.log(`\nDay ${day + 1}`);
+    console.log("What came back:");
     for (const { node, beside, reason } of news!.back) {
       expect(old).toContain(node.id);
       expect(shown).not.toContain(node.id);
