@@ -1,0 +1,223 @@
+{"found":8,"wrong":6}, 122 other links between dumps, 174 links and 289 ideas in all, 3.8 s for each dump
+
+- yes, not linked: The balcony gets six hours of sun, so I could grow tomatoes there. — Homemade tomato sauce would be nice for winter, in big jars.
+- yes, not linked: My back hurts after a whole day at the desk. — The pool around the corner opens at six, I could swim before work.
+- yes, not linked: I want to speak Spanish by the fall. — There's a new colleague from Madrid who always eats lunch alone.
+- yes, not linked: The shed is full of old wood from the fence. — I would like to build a bench for the garden.
+- yes, not linked: Grandma's recipes are all on loose paper, and the ink is fading. — For Christmas I want to give everybody in the family something I made myself.
+- yes, linked: The rent goes up by two hundred in April. — We could let the small room to a student, nobody uses it.
+- yes, not linked: I can't fall asleep before one at night. — I still drink a coffee around six in the evening.
+- yes, not linked: The band needs a place to practice where nobody minds the noise. — Dad's old workshop has been empty since he retired.
+- yes, not linked: The kids are so bored on rainy Sundays. — There's a whole box of old costumes in the attic.
+- yes, not linked: Nina is looking for work as a carpenter. — The stairs at the studio creak, and two steps are loose.
+- yes, linked: The bakery throws away so much bread in the evening. — The food bank is asking for donations again.
+- yes, not linked: I want to read more books this year. — The train to work takes forty minutes now.
+- yes, not linked: There were mice in the flour again. — I saw glass jars with tight lids at the flea market, really cheap.
+- yes, not linked: The hallway is dark, even at noon. — Somebody two streets over gives away a big mirror for free.
+- yes, not linked: The plants always die when I travel. — The neighbor's daughter wants to earn some pocket money.
+- yes, not linked: An app that shows which vegetables are in season right now. — I never know what to cook in February.
+- yes, not linked: The old bike needs a new chain and new brakes. — I want to stop taking the car to the office.
+- yes, not linked: We want to get a dog next spring. — The garden fence has a hole on the left side.
+- yes, linked: A podcast about people who changed their job late in life. — My uncle became a nurse when he was fifty-two.
+- yes, not linked: It is freezing in the workshop in January. — The solar panels make more power at noon than we can use.
+- yes, not linked: I could write a children's book about a bear who can't sleep. — Lena draws animals so well, she should do it for a living.
+- yes, not linked: I'm running out of topics for the garden newsletter. — At the market, everybody asks me how to keep basil alive.
+- yes, not linked: The water bill has doubled since last summer. — The toilet upstairs never stops running.
+- yes, not linked: The choir concert was half empty. — The café on the square lets people hang up posters in the window.
+- yes, not linked: The baby wakes up whenever a door slams. — Felt pads and foam strips are on sale at the hardware store.
+- yes, not linked: I'd like to see whales once in my life. — My cousin moved to a fishing village in Iceland.
+- yes, not linked: Our website has no good pictures. — Theo bought a really good camera and looks for things to practice on.
+- yes, not linked: The tent leaks at the seams. — We want to go camping at the end of May.
+- yes, not linked: The old people in our building never meet anyone. — The laundry room in the cellar is empty since everybody has a machine.
+- yes, not linked: I get a headache almost every afternoon. — At work I forget to drink anything until the evening.
+- yes, not linked: We have far too many plums this year. — My boss loves homemade jam.
+- yes, not linked: I would like to learn how to sew. — My favorite jacket has a torn lining.
+- yes, not linked: A board game where everybody plays the same ghost. — The games café looks for people who want to present something new.
+- yes, linked: The electricity went out twice last week. — I lost two hours of writing because the computer shut down.
+- yes, not linked: I want to walk ten thousand steps a day. — The neighbors need somebody to take their dog out at noon.
+- yes, not linked: My handwriting has become unreadable. — I want to write real letters to my grandparents.
+- yes, not linked: The roof terrace is too hot to sit on in July. — There's an old sail in the boathouse that nobody needs.
+- yes, not linked: In our team, nobody knows what the others are working on. — Everybody is in the kitchen at ten for coffee anyway.
+- yes, not linked: I want to understand the stars better. — The new moon is on the ninth, and the cabin is far away from any town.
+- yes, not linked: The cake has to feed forty people. — Aunt Rosa used to run a pastry shop.
+- yes, not linked: My knees hurt when I run. — My running shoes are four years old.
+- yes, not linked: The pottery course still has three free places. — Two people wrote to ask when I teach again.
+- yes, not linked: I keep losing my keys. — The hooks by the door fell off the wall in summer.
+- yes, not linked: A short film without any words. — The mime from the street festival gave me a card.
+- yes, not linked: Ticks are really bad this year. — The kids want to build a hut in the woods.
+- yes, not linked: The shop makes almost nothing on Mondays. — The knitting group looks for a room for one morning a week.
+- yes, not linked: I'd love to hear my grandmother's stories about the island again. — My phone can record for hours.
+- yes, not linked: The fridge hums so loudly that we close the kitchen door. — The power bill says that we use twice as much as other homes.
+- no, not linked: The apple tree has to be cut back before spring. — My Apple laptop is too slow for cutting videos.
+- no, not linked: The bank on the corner closes at four. — We sat on the river bank until it was dark.
+- no, not linked: Buy cheese for the raclette on Friday. — The mouse of my computer stopped working.
+- no, not linked: I have to call the dentist on Monday. — Homemade tomato sauce would be nice for winter, in big jars.
+- no, not linked: A spring in the couch is broken. — I want to see the cherry trees this spring.
+- no, not linked: The plant in the office looks sad. — The tour of the power plant was fully booked.
+- no, not linked: Renew my passport, it runs out in March. — I'd like to run ten kilometers without a break.
+- no, not linked: The meeting on Thursday could have been an email. — Meet Sara for a coffee on Thursday.
+- no, not linked: Paint the bedroom dark green. — The Greens have a stand at the market on Saturday.
+- no, not linked: The theater play needs a new ending. — The kids next door play too loud in the yard.
+- no, not linked: I need new strings for the guitar. — Buy string to tie up the packages.
+- no, linked: The car makes a strange noise when it's cold. — I caught a cold again.
+- no, not linked: Cancel the gym membership. — The bookshop has a membership with discounts.
+- no, not linked: The printer is out of ink. — I would like to get a tattoo of a swallow.
+- no, not linked: The window in the bedroom whistles. — The shop window could use some lights in December.
+- no, not linked: Water the garden in the evening when it's hot. — There was water in the basement after the storm.
+- no, not linked: Nora's birthday is in two weeks. — The bread has to rise for two hours.
+- no, not linked: The train was late three times this week. — Train the new volunteer at the register.
+- no, not linked: Learn to juggle with three balls. — The three of us should go to the lake.
+- no, not linked: Send the museum the invoice for the photos. — The photo of grandpa is missing in the album.
+- no, not linked: The soup was too salty. — Put salt on the steps when they are icy.
+- no, not linked: The new neighbor is a lawyer. — The neighbor's cat likes to sit on our car.
+- no, not linked: Order more paper cups for the stand. — My paper for the history course is due on Friday.
+- no, not linked: Finish the book about octopuses. — Book a table for six on Saturday.
+- no, not linked: The match starts at eight. — Buy matches for the candles.
+- no, not linked: The pitch for the investors is too long. — The singer couldn't hold the pitch.
+- no, not linked: Change the light bulb in the cellar. — I want to travel light this time.
+- no, not linked: The stamp collection goes to my nephew. — Stamp the tickets before getting on the bus.
+- no, linked: The bat in the attic is back. — The boys need a new baseball bat.
+- no, not linked: Fold the laundry. — The company might fold by the summer.
+- no, not linked: The nails in the fence are rusty. — I have to stop biting my nails.
+- no, not linked: Call the electrician about the socket. — The movie about the deep sea was great.
+- no, not linked: The orange curtains have to go. — Press some oranges for breakfast.
+- no, not linked: The museum is closed on Mondays. — On Mondays I'm always tired.
+- no, not linked: Pay the parking ticket. — Get tickets for the jazz concert.
+- no, not linked: The first chapter is boring. — The first of May is a holiday.
+- no, not linked: My tooth is sensitive to cold drinks. — The drinks for the party are in the trunk.
+- no, linked: The ring is too tight. — Give grandma a ring on Sunday.
+- no, not linked: The beach was full of plastic. — Cut up the plastic card from the old bank.
+- no, not linked: Plan the route through Norway. — Restart the router, the connection is slow.
+- no, not linked: The scale in the bathroom is broken. — Draw the map at a smaller scale.
+- no, not linked: The hair salon has moved. — The cat loses so much hair.
+- no, not linked: Sign up for the first aid course. — The sign above the door is crooked.
+- no, not linked: The lead singer is sick. — The old pipes are made of lead.
+- no, not linked: Sharpen the kitchen knives. — The kitchen radio only gets one station.
+- no, not linked: My sister starts her new job on Monday. — Ask for a raise at my job in spring.
+- no, not linked: The bridge over the river is closed. — I want to learn to play bridge.
+- no, not linked: The wedding is in a castle. — Build a sandcastle with the twins.
+
+# All other links between dumps
+
+- Bread waste at the bakery (Bread waste at the bakery) — Mice in the flour (Mice in the flour): both about waste from flour and bread
+- A children's book about a bear who can't sleep (Children's book) — Can't fall asleep before one (Sleep): both about bear who can't sleep
+- Grandma's recipes on loose paper (Grandma's recipes) — Hearing grandmother's stories about the island (Grandmother's stories): both about grandmother's fading stories
+- The baby wakes up when a door slams (Baby) — The loud fridge (The fridge): both about door slamming
+- The sad plant in the office (The office plant) — Plants always die when I travel (Traveling plants): both about office plants
+- Fading ink on recipes (Grandma's recipes) — The soup (Soup): both about salty recipes
+- Finish the book about octopuses (Octopus book) — Read more books this year (Reading): both about finishing and reading books
+- Change the light bulb in the cellar (Cellar light bulb) — The dark hallway (Hallway): both about light for the dark hallway
+- Museum is closed on Mondays (Museum) — Shop sales on Mondays (Shop): both about monday schedules
+- Finish the book about octopuses (Octopus book) — The first chapter is boring (The book): both about boring octopus book
+- Call the dentist (Dentist) — Sensitive tooth (Tooth): 
+- Plan the route through Norway (Norway trip) — Renew my passport (Passport): both about travel and documents
+- The lead singer is sick (Lead singer) — The choir concert (Choir concert): both about sick singer at half-empty concert
+- The wedding is in a castle (The wedding) — The ring is too tight (Ring): both about wedding ring details
+- The first episode topic (Podcast) — A podcast about people who changed their job late in life (Podcast): both about podcast about career changes
+- Adding an intro tune (Podcast) — A podcast about people who changed their job late in life (Podcast): both about intro for the podcast
+- New strings for the guitar (Guitar) — The guitar buzzing on the third fret (Guitar): both about guitar strings and frets
+- Overdue library book (Library) — Read more books this year (Reading): both about overdue and new books
+- Flickering hall light (Hall light) — The dark hallway (Hallway): both about flickering dark hall
+- Sleeping badly (Sleep) — Can't fall asleep before one (Sleep): both about sleeping badly at night
+- Evening tea problem (Sleep) — Can't fall asleep before one (Sleep): both about evening tea and sleep
+- The café concept (The café) — Rent goes up (Rent): both about café rent and menu
+- Blue tiles behind the stove (New kitchen) — Sharpen the kitchen knives (Kitchen knives): both about kitchen safety
+- The loud fridge (The fridge) — Drawers that close by themselves (New kitchen): both about loud drawers
+- New kitchen project (New kitchen) — Sharpen the kitchen knives (Kitchen knives): both about kitchen projects
+- Speak Spanish by the fall (Learning Spanish) — Language practice with Inês (Language learning): both about Spanish with Inês
+- Labeling items in the apartment (Language learning) — Borrow boxes from the shop downstairs (Moving in): both about borrowing boxes for labeling
+- Box size (Game) — Borrow boxes from the shop downstairs (Moving in): both about small boxes for pockets
+- The barrel under the gutter (The barrels) — Roof terrace heat (Roof terrace): both about barrels for the roof terrace
+- Rusty nails in the fence (Fence) — The fence situation (The fence): both about fence issues
+- The closed bridge over the river (The bridge) — The talk in Vienna (The talk in Vienna): both about closed bridge in Vienna
+- Booking the night train (The talk in Vienna) — The train was late (The train): both about booking the late train
+- Chapter two length (Chapter two) — The pitch for the investors (Investors' pitch): 
+- Pick up the puppy (Puppy) — Get a dog next spring (Getting a dog): both about puppy plans
+- Daughter's outing plans (Puppy) — Get a dog next spring (Getting a dog): both about daughter and dog plans
+- Kayak rental cost (Lake trip) — The kayak trip in May (Kayak trip): both about kayak trip details
+- An episode about repairing things (TV episode) — Broken couch spring (Broken couch): both about things that are broken
+- The microphone picking up the fridge (TV episode) — The loud fridge (The fridge): both about loud fridge noise
+- The list (Bird app) — App showing seasonal vegetables (Seasonal vegetables app): both about seasonal vegetable list
+- Bread waste at the bakery (Bread waste at the bakery) — The bread (Baking bread): both about flat bread and waste
+- An episode about repairing things (TV episode) — The repair evening details (The repair evening): both about repairing things
+- Museums open at night (Night museums) — Can't fall asleep before one (Sleep): both about night museums
+- Fixing the hollow sound in the kitchen (Podcast) — A song made only of the sounds of doors (Sound song): both about hanging blankets for sound
+- Handwriting has become unreadable (Handwriting) — Write real letters again (Real letters): both about real letters
+- Take pictures again (Photography) — Website pictures (Website pictures): both about black and white photos
+- Corner place pricing (Corner place) — The café concept (The café): both about corner café pricing
+- The picture at the top (Newsletter) — Take pictures again (Photography): both about black and white photos
+- Grow tomatoes on the balcony (Tomatoes) — The balcony door (Balcony door): both about balcony door and tomatoes
+- Cooking (Cooking) — New kitchen project (New kitchen): both about one dish
+- Cooking (Cooking) — Sharpen the kitchen knives (Kitchen knives): both about cooking with knives
+- Cooking (Cooking) — Blue tiles behind the stove (New kitchen): both about one dish and blue tiles
+- Cooking (Cooking) — Homemade tomato sauce (Winter cooking): both about tomato sauce
+- Build a bench for the garden (Garden bench) — Water the garden in the evening (Garden): both about garden bench and watering
+- Christmas gifts for adults (Christmas gifts) — Gifts for family (Christmas gifts): both about family gifts for Christmas
+- Evening tea problem (Sleep) — Evening coffee habit (Evening coffee): both about evening drinks
+- Dad's operation and driving (Dad's operation) — Dad's old workshop (Dad's old workshop): both about Dad's car and workshop
+- The bat in the attic (The bat) — Old costumes in the attic (Attic costumes): both about attic costumes and bat
+- The train to work (Commute) — The train was late (The train): both about train
+- Long tables down the middle of the road (Street party) — A free mirror from a neighbor (The mirror): both about party decorations
+- Rent the small room to a student (The small room) — Neighbor's daughter wants to earn pocket money (Neighbor's daughter): both about renting to the student
+- Cooking (Cooking) — What to cook in February (February cooking): both about February cooking
+- The train to work (Commute) — Stop taking the car to the office (Car to the office): both about commute to work
+- The hole in the garden fence (Garden fence) — The fence situation (The fence): both about fence situation
+- The hole in the garden fence (Garden fence) — Rusty nails in the fence (Fence): both about fence holes and nails
+- Drawing icons (Bird app) — Lena's animal drawings (Lena's animal drawings): both about drawing animals and icons
+- The café concept (The café) — The café on the square (The café on the square): both about café concept and details
+- Hanging up posters in the window (The café on the square) — The café concept (The café): both about café on the square
+- Take pictures again (Photography) — Theo's camera (Theo's camera): both about Theo's black and white photos
+- Things to practice with (Theo's camera) — Take pictures again (Photography): both about practice and photography
+- Go camping at the end of May (Camping trip) — The kayak trip in May (Kayak trip): both about May camping trip
+- The empty laundry room in the cellar (Laundry room) — Rent the small room to a student (The small room): both about renting the laundry room
+- Fold the laundry (Laundry) — The empty laundry room in the cellar (Laundry room): both about laundry room and folding
+- Evening tea problem (Sleep) — Forgetting to drink at work (Hydration at work): both about forgetting to drink
+- Homemade jam (My boss) — Homemade tomato sauce (Winter cooking): both about homemade jars for boss
+- Games café looking for people to present something new (Games café) — The café concept (The café): both about café concept and presentation
+- Neighbor's dog walking (Dog walking) — Get a dog next spring (Getting a dog): both about neighbors' dog and getting a dog
+- Write letters to grandparents (Grandparents) — Write real letters again (Real letters): both about letters to grandparents
+- A family boat trip and playlist (Family boat trip) — Old sail in the boathouse (Boathouse): both about boat for the family
+- Coffee at ten in the kitchen (Coffee at ten) — The café concept (The café): both about coffee café concept
+- New kitchen project (New kitchen) — Coffee at ten in the kitchen (Coffee at ten): both about kitchen plans
+- Cooking (Cooking) — Coffee at ten in the kitchen (Coffee at ten): both about coffee and cooking
+- The bird app (Bird app) — The new moon is on the ninth (The new moon): both about moon and marsh
+- Running shoes (Running shoes) — Left shoe has a hole (Half marathon): both about old left shoe
+- Tutoring schedule (Tutoring) — Teaching schedule inquiry (Teaching schedule): both about schedule
+- The hooks by the door fell off the wall (Door hooks) — The balcony door (Balcony door): both about door problems in summer
+- A card from the mime (Street festival) — Long tables down the middle of the road (Street party): both about street party card
+- The knitting group looking for a room (Knitting group) — Rent the small room to a student (The small room): both about room for the knitting group
+- Power bill usage (Power bill) — We cannot use all the power (Solar panels): both about excess power usage
+- The closed bridge over the river (The bridge) — Sitting on the river bank (River bank): both about the river and its bridge
+- Computer mouse stopped working (Computer mouse) — Lost two hours of writing (Computer shutdown): both about computer
+- Homemade tomato sauce (Winter cooking) — What to cook in February (February cooking): both about February cooking ideas
+- Long runs on Sunday (Half marathon) — Run ten kilometers without a break (Running): both about Sunday ten-kilometer runs
+- Run ten kilometers without a break (Running) — App plan is too fast (Half marathon): both about running and app plans
+- Run ten kilometers without a break (Running) — Knee pain while running (Running): both about running without breaks
+- Meet Sara for a coffee (Sara) — Coffee at ten in the kitchen (Coffee at ten): both about coffee with Sara
+- Games café looking for people to present something new (Games café) — Meet Sara for a coffee (Sara): both about people for the games café
+- Lights for the shop window (Shop window) — Shop sales on Mondays (Shop): both about lights for Monday sales
+- Water in the basement after the storm (Basement water) — The barrel under the gutter (The barrels): both about water storage for the basement
+- The bread (Baking bread) — Bread rising (Baking): both about bread rising and baking
+- Train the new volunteer (New volunteer) — Games café looking for people to present something new (Games café): both about volunteers for the café
+- Go to the lake (The lake trip) — The kayak trip in May (Kayak trip): both about lake kayak trip
+- Go to the lake (The lake trip) — Rain plan (Lake trip): both about lake plans
+- Go to the lake (The lake trip) — Kayak rental cost (Lake trip): both about lake kayak rental
+- Missing photo of grandpa in album (Grandpa's photo) — Getting old photos from my aunt (Podcast): both about grandpa's missing photos
+- The creaking stairs at the studio (Studio stairs) — Put salt on icy steps (Icy steps): both about stairs
+- Call the vet about the cat (The cat) — The neighbor's cat sitting on our car (The neighbor's cat): both about the neighbor's cat
+- The café concept (The café) — Book a table for six on Saturday (Dinner reservation): both about café concept
+- Lights for the shop window (Shop window) — Buy matches for the candles (Candles): both about lights for the shop
+- The lead singer is sick (Lead singer) — The singer's pitch (The singer): both about singer's pitch issues
+- Renew my passport (Passport) — Travel light (Travel): both about traveling with a passport
+- Sleeping badly (Sleep) — Being tired on Mondays (Mondays): both about monday fatigue and poor sleep
+- New strings for the guitar (Guitar) — Get tickets for the jazz concert (Jazz concert): both about jazz concert and guitar strings
+- Long tables down the middle of the road (Street party) — Drinks for the party (Party): both about party drinks and tables
+- Drinks for the party (Party) — Running out of plates (Street party): both about party drinks and plates
+- Drinks for the party (Party) — Street party permit (Street party): both about party drinks and permit
+- Write letters to grandparents (Grandparents) — Give grandma a ring (Grandma's ring): both about letters and a ring
+- Restart the router (Slow internet connection) — Cancel the old internet contract (Moving in): both about canceling the internet contract
+- Drawing icons (Bird app) — Draw the map (Map): both about drawing the map
+- Cat losing hair (Cat) — Call the vet about the cat (The cat): both about cat hair loss
+- The hooks by the door fell off the wall (Door hooks) — The crooked sign above the door (The door sign): both about door items
+- Cooking (Cooking) — The kitchen radio (Kitchen radio): both about single station and single dish
+- Build a sandcastle with the twins (Sandcastle) — Build a hut in the woods (Building a hut): both about sandcastle and hut
