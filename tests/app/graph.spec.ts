@@ -54,8 +54,13 @@ async function pixels(
   );
 }
 
-const brightness = async (app: App, place: { x: number; y: number }) =>
-  Math.max(...(await pixels(app, place, 4)));
+/**
+ * How many pixels of an idea shine, given its place from `ball`. Not only at that
+ * place, because a solid with a flat side at the bottom ends further above its
+ * name. The name starts right under this square.
+ */
+const shining = async (app: App, { x, y }: { x: number; y: number }) =>
+  (await pixels(app, { x, y: y - 23 }, 60)).filter((one) => one > 170).length;
 
 /** Counts from now on how often the graphics card is asked to draw. */
 async function countDrawings(app: App): Promise<() => Promise<number>> {
@@ -88,7 +93,7 @@ test("ideas glow in the sky, and nothing is drawn once they are at rest", async 
   await still(app);
   await app.page.screenshot({ path: info.outputPath("everything.png") });
   const place = await ball(app, "Grow tomatoes on the balcony");
-  expect(await brightness(app, place)).toBeGreaterThan(150);
+  expect(await shining(app, place)).toBeGreaterThan(300);
 
   const drawings = await countDrawings(app);
   await thirtyFrames(app);
@@ -211,9 +216,7 @@ test("ideas that a question found light up, and the others go dim", async ({ app
       .map((mark) => mark.textContent),
   );
   expect(lit.length).toBeLessThan(nodes.length);
-  expect(await brightness(app, await ball(app, "Grow tomatoes on the balcony"))).toBeGreaterThan(
-    170,
-  );
+  expect(await shining(app, await ball(app, "Grow tomatoes on the balcony"))).toBeGreaterThan(700);
   for (const { title } of nodes) {
     if (!lit.includes(title)) expect(await opacity(title), title).not.toBe("1");
   }
