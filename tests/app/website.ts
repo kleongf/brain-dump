@@ -12,6 +12,10 @@ const PAGES: Record<string, { title: string; text: string }> = {
     title: "Sun and tomatoes",
     text: "Tomatoes need at least six hours of sun. The sun also dries the soil of small pots, which is why people water them twice a day.",
   },
+  "/salt": {
+    title: "Salt and tomatoes",
+    text: "Tomatoes from a salty balcony taste sweeter.",
+  },
 };
 
 async function bodyOf(request: IncomingMessage): Promise<string> {
@@ -26,6 +30,8 @@ export class Website {
   readonly searches: { service: string; words: string; key: string | null }[] = [];
   /** DuckDuckGo takes the app for a robot. */
   refusing = false;
+  /** Somebody writes another page about it. */
+  grown = false;
   /** Pages do not come until this is off again. */
   stuck = false;
 
@@ -58,7 +64,9 @@ export class Website {
       type: "application/json",
       content: JSON.stringify(content),
     });
-    const urls = Object.keys(PAGES).map((path) => ({ path, url: `${this.address}${path}` }));
+    const urls = Object.keys(PAGES)
+      .filter((path) => this.grown || path !== "/salt")
+      .map((path) => ({ path, url: `${this.address}${path}` }));
 
     if (pathname === "/duckduckgo") {
       this.searches.push({ service: "duckduckgo", words: searchParams.get("q")!, key: null });

@@ -73,6 +73,18 @@ test("an idea can be looked into, and what was found can be taken out", async ({
   await expect(found(app)).toHaveCount(0);
 });
 
+test("an idea that is looked into twice counts once", async ({ app, website }) => {
+  await open(app, website);
+  await app.dump("Tomatoes like sun.");
+  await app.node("Tomatoes like sun").click();
+  await look(app);
+  await expect(found(app).getByRole("listitem")).toHaveCount(2);
+  website.grown = true;
+  await look(app);
+  await expect(found(app).getByRole("listitem")).toHaveCount(3);
+  await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
+});
+
 test("a space can look into new ideas by itself", async ({ app, website }) => {
   await open(app, website);
   await app.dump("Tomatoes from before.");

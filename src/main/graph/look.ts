@@ -57,6 +57,7 @@ const MAX_WRITTEN = 6;
 const SENTENCES_PER_PAGE = 4;
 /** About 9 seconds of reading on an M2. */
 const PAGE_TOKENS = 1_500;
+const HEADING = /^#{1,6} /;
 
 const WORTH = `You get one idea from a person's notes. Could a page on the public web tell them something useful about it, such as whether it exists already, how it is done, what it costs, or the answer to a question? Say no if it is only about their own life, people they know, their home, or something they just have to do. Answer only yes or no.`;
 
@@ -179,7 +180,12 @@ async function point(question: string, page: Page, { write }: Asked): Promise<Us
     list("sentences", numbers, SENTENCES_PER_PAGE),
   );
   const { sentences: chosen } = JSON.parse(answer) as { sentences: number[] };
-  return [...new Set(chosen)].map((number) => ({ text: sentences[number - 1]!.text, page }));
+  return (
+    [...new Set(chosen)]
+      .map((number) => ({ text: sentences[number - 1]!.text, page }))
+      // It helps to understand what follows, but proves nothing by itself.
+      .filter(({ text }) => !HEADING.test(text))
+  );
 }
 
 async function writeFindings(idea: Seen, useful: Useful[], { write }: Asked) {

@@ -82,6 +82,14 @@ test("the most useful findings come first, and what they say already is dropped"
   ]);
 });
 
+test("a heading proves nothing", async () => {
+  const { model, prompts } = pretend({ '"sentences", the numbers': { sentences: [1, 2] } });
+  await lookInto(idea, onlyPage("Soap", "## The best soap\n\nWet grounds go moldy."), model);
+  expect(prompts.find((prompt) => prompt.includes("From “Soap”"))).toContain(
+    "From “Soap”:\n1. Wet grounds go moldy.",
+  );
+});
+
 test("nothing is searched for an idea that is not worth it", async () => {
   const { model, prompts } = pretend({ "Could a page on the public web": NO });
   const looked = await lookInto(idea, soap, model);

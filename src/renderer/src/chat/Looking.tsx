@@ -40,6 +40,8 @@ export function LookLine() {
   const news = looks.filter(
     ({ id, found, createdAt }) => found > 0 && createdAt >= openedAt && !seen.has(id),
   );
+  // An idea can be looked into more than once.
+  const ideas = new Set(news.map(({ id, nodeId }) => nodeId ?? id)).size;
   const line = now ? (
     <>
       <LoaderCircle size={13} className="shrink-0 animate-spin text-accent-ink" />
@@ -50,8 +52,8 @@ export function LookLine() {
     <span className="min-w-0 flex-1">
       {count(waiting, "idea")} will be looked into later. {problem}
     </span>
-  ) : news.length ? (
-    <span className="truncate">Found something for {count(news.length, "idea")}</span>
+  ) : ideas ? (
+    <span className="truncate">Found something for {count(ideas, "idea")}</span>
   ) : (
     looks.length > 0 && <span className="truncate text-ink-3">Looked up on the web</span>
   );
