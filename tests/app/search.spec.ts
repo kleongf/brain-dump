@@ -78,6 +78,30 @@ test("Enter that comes before the results waits for them", async ({ app }) => {
   await expect(app.panel).toHaveAccessibleName("Paint the kitchen blue");
 });
 
+test("Enter counts when the results are there, but not on screen yet", async ({ app }) => {
+  await app.open();
+  await app.dump("Read more poetry. Paint the kitchen blue.");
+  await app.page.keyboard.press("Meta+k");
+  // Presses it in the moment between the two, which a slow Mac hits now and then.
+  await app.page.getByRole("searchbox", { name: "Find ideas" }).evaluate((input) => {
+    const original = Object.getOwnPropertyDescriptor(Promise.prototype, "then")!;
+    const then = original.value as (...args: unknown[]) => Promise<unknown>;
+    Promise.prototype.then = function (this: Promise<unknown>, done: unknown, failed: unknown) {
+      const andEnter = (value: unknown) => {
+        const result = (done as (value: unknown) => unknown)(value);
+        if (Array.isArray(value) && value.length > 0) {
+          Reflect.defineProperty(Promise.prototype, "then", original);
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        }
+        return result;
+      };
+      return Reflect.apply(then, this, [typeof done === "function" ? andEnter : done, failed]);
+    } as typeof Promise.prototype.then;
+  });
+  await app.page.keyboard.insertText("kitchen");
+  await expect(app.panel).toHaveAccessibleName("Paint the kitchen blue");
+});
+
 test("among many ideas that are alike, the one with that name comes first", async ({ app }) => {
   seed(app.dataFolder, 1000);
   await app.open();
