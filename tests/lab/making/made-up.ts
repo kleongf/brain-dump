@@ -45,7 +45,7 @@ export const FIRST: Task[] = [
       "The recipe is for 2 loaves: 1 kg flour, 650 g water, 20 g salt, 10 g yeast",
       "I need 7 loaves",
     ],
-    /\b(3[.,]5|3,?500)(\b|k?g)/,
+    /\b(2[.,]275|2275)([.,]0+)?(\b|k?g)/,
   ),
   task(
     "A watering plan for the balcony",

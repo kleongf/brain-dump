@@ -67,7 +67,7 @@ const PLAN = `You get one idea from a person's notes, and soon somebody writes a
 - Missing: numbers that have to be assumed, if any.
 - Rule: how to get from these numbers to the answer, in words. Think about who or what counts how often, and which units have to be converted. If some take part for longer than others, count the shares. If something cannot be met fully, say how to come as close as possible.
 - Print: what the program should print, in the units that people use for it, such as hours and not seconds.
-Use no number from your own memory for something that a web address in the idea would say. The program can get it from there. If a day or month comes without a year, it is the next one after today. If something ends at an earlier hour than it begins, it ends on the next day.`;
+Use no number from your own memory for something that a web address in the idea would say. The program can get it from there. If a day or month comes without a year, it is the next one after today.`;
 
 /** What is added if the person's own files are there. */
 const PLAN_FILES = `
