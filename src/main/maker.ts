@@ -1,21 +1,34 @@
 import { existsSync } from "node:fs";
-import { cp, lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import type { Entry, Job, JobStep, Making, SpaceId } from "@shared/types";
+import {
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import type { Entry, Flag, Job, JobStep, Made, Making, SpaceId } from "@shared/types";
 import { seenOf, textOf } from "./brain";
 import type { BrainStore } from "./db";
+import { applyChanges, changesIn, type Copied, copyIn, findNamed, takeBack } from "./make/files";
 import { judgeCommand } from "./make/judge";
 import type { Ran } from "./make/run";
 import {
   checkedResult,
   filesOf,
-  isWorthMaking,
+  isAboutFiles,
   looksRight,
   makePlan,
   type Maker as Model,
   MAX_PLANS,
   MAX_STEPS,
   nextStep,
+  type Task,
+  whatToDo,
   writeFile as writeWith,
 } from "./make/steps";
 
@@ -26,7 +39,11 @@ export interface MakerParts {
   /** Each job gets a folder of its own in here. */
   folder: string;
   model: (signal: AbortSignal) => Model;
-  run: (command: string, folder: string, signal: AbortSignal) => Promise<Ran>;
+  /** The user's own folder, to find files that an idea names. */
+  home: string;
+  /** Whether an idea that is being looked up should wait for what is found. */
+  waitsForLooks: () => boolean;
+  run: (command: string, folder: string, internet: boolean, signal: AbortSignal) => Promise<Ran>;
   /** Rather than deleting them for good. */
   toTrash: (path: string) => Promise<void>;
   onMaking: (spaceId: SpaceId) => void;
@@ -35,6 +52,9 @@ export interface MakerParts {
 }
 
 type RunStep = Extract<JobStep, { do: "run" }>;
+type ChangeStep = Extract<JobStep, { do: "change" }>;
+/** The user's files that a job got, and what each of them said. */
+type Given = { from: string; copied: Copied }[];
 
 /** More than this is a mistake in the program. */
 const MAX_FOLDER_BYTES = 200_000_000;
@@ -103,10 +123,12 @@ export class Maker {
   answer(id: string, allow: boolean): void {
     const job = this.parts.store.getJob(id);
     const step = job?.steps.at(-1);
-    if (job?.status !== "asking" || step?.do !== "run") return;
+    if (job?.status !== "asking" || (step?.do !== "run" && step?.do !== "change")) return;
     step.state = allow ? "allowed" : "refused";
-    this.save({ ...job, status: allow ? "waiting" : "stopped" });
-    if (allow) this.start();
+    // Without a command, a job can't go on. Without the changes, it is done all the same.
+    const goesOn = allow || step.do === "change";
+    this.save({ ...job, status: goesOn ? "waiting" : "stopped" });
+    if (goesOn) this.start();
   }
 
   stop(id: string): void {
@@ -120,6 +142,12 @@ export class Maker {
     const { store, onGraph, toTrash } = this.parts;
     const job = store.getJob(id);
     if (!job || ONGOING.includes(job.status)) return;
+    for (const step of job.steps) {
+      if (step.do !== "change" || step.state !== "done") continue;
+      await takeBack(step.from, this.folderOf(id), step, this.keptOf(id, step.from), toTrash);
+    }
+    await rm(this.givenOf(id), { force: true });
+    await rm(this.keptOf(id), { recursive: true, force: true });
     if (existsSync(this.folderOf(id))) await toTrash(this.folderOf(id));
     await rm(this.copyOf(id), { recursive: true, force: true });
     store.undoJob(id);
@@ -147,6 +175,16 @@ export class Maker {
     return `${this.folderOf(id)}.before`;
   }
 
+  /** What the user's files said when they were copied. */
+  private givenOf(id: string): string {
+    return `${this.folderOf(id)}.given.json`;
+  }
+
+  /** The user's files as they were before the app changed them. */
+  private keptOf(id: string, from = ""): string {
+    return join(`${this.folderOf(id)}.kept`, basename(from));
+  }
+
   private spaceOf({ nodeId }: Job): SpaceId {
     return (nodeId && this.parts.store.getNode(nodeId)?.spaceId) || null;
   }
@@ -165,7 +203,7 @@ export class Maker {
     this.going = true;
     try {
       while (!this.closed) {
-        const job = this.parts.store.nextJob();
+        const job = this.parts.store.nextJob(this.parts.waitsForLooks());
         if (!job) break;
         await this.handle(job);
       }
@@ -183,7 +221,7 @@ export class Maker {
     try {
       const finished = await this.goOn(job, controller.signal);
       if (finished) {
-        store.finishJob(job.id, finished.title, finished.result);
+        store.finishJob(job.id, finished);
         onGraph(this.spaceOf(job));
       }
       this.changed(job);
@@ -203,30 +241,44 @@ export class Maker {
   }
 
   /** Null if it has to wait for the user, or if there was no reason to begin. */
-  private async goOn(
-    job: Job,
-    signal: AbortSignal,
-  ): Promise<{ title: string; result: string } | null> {
+  private async goOn(job: Job, signal: AbortSignal): Promise<Made | null> {
     const { store, model: modelFor } = this.parts;
     const node = store.getNode(job.nodeId!)!;
     const idea = seenOf(node);
     const model = modelFor(signal);
     const folder = this.folderOf(job.id);
-    if (!job.steps.length) {
-      if (job.alone && !(await isWorthMaking(idea, model))) {
-        signal.throwIfAborted();
+    const isPlanned = () => job.steps.some((step) => step.do === "plan");
+    let start = false;
+    if (!isPlanned()) {
+      const what = await whatToDo(idea, job.wish, model);
+      signal.throwIfAborted();
+      if (job.alone && !what) {
         store.deleteJob(job.id);
         return null;
       }
+      start = what !== "finish";
       await mkdir(folder, { recursive: true });
-    }
-    const plan = async () => {
-      const text = await makePlan(idea, job.wish, job.steps, model);
+      if (!job.steps.length && (await isAboutFiles(idea, job.wish, model))) {
+        await this.copyNamed(job, `${textOf(node)}\n${job.wish}`);
+      }
       signal.throwIfAborted();
-      job.steps.push({ do: "plan", text });
+    }
+    const given = await this.givenTo(job);
+    const task: Task = {
+      idea,
+      wish: job.wish,
+      found: node.findings.map(({ text }) => text),
+      given: given.flatMap(({ from, copied }) =>
+        Object.keys(copied).map((name) => join(basename(from), name)),
+      ),
+    };
+    const plan = async () => {
+      const text = await makePlan(task, start, job.steps, model);
+      signal.throwIfAborted();
+      job.steps.push({ do: "plan", text, start });
       this.save(job);
     };
-    if (!job.steps.length) await plan();
+    if (!isPlanned()) await plan();
     for (;;) {
       signal.throwIfAborted();
       const last = job.steps.at(-1);
@@ -234,38 +286,47 @@ export class Maker {
         await this.run(job, last, signal);
         continue;
       }
-      if (job.steps.length >= MAX_STEPS) {
+      if (last?.do === "change") {
+        if (last.state === "allowed") await this.change(job, last, given);
+        return this.offerChanges(job, last.made, given);
+      }
+      // What did not work out may still be a start for the user.
+      const atTheEnd = job.steps.length >= MAX_STEPS;
+      if (atTheEnd && !filesOf(job.steps).size) {
         throw new Error(`It did not work out in ${MAX_STEPS} steps.`);
       }
-      const next = await nextStep(idea, job.wish, job.steps, model);
+      const next = await nextStep(task, job.steps, model, atTheEnd);
       if (next.do === "finish") {
-        const plans = job.steps.filter((step) => step.do === "plan").length;
-        const right = await looksRight(idea, job.wish, job.steps, model);
-        if (!right && plans < MAX_PLANS) {
+        const plans = job.steps.filter((step) => step.do === "plan");
+        const isStart = atTheEnd || plans.at(-1)!.start;
+        const right = isStart || (await looksRight(task, job.steps, model));
+        if (!right && plans.length < MAX_PLANS) {
           await plan();
           continue;
         }
-        const output = last?.do === "run" ? last.output : "";
-        const result = await checkedResult(next.result, output, model);
+        const result = await checkedResult(next.result, job.steps, model);
         const doubt = right ? "" : "\n\nThis may not be right, so look at how it was made.";
-        return { title: next.title, result: `${result}${doubt}` };
+        const made = { title: next.title, result: `${result}${doubt}`, left: next.left ?? [] };
+        signal.throwIfAborted();
+        return this.offerChanges(job, made, given);
       }
       if (next.do === "write") {
-        const text = await writeWith(idea, job.wish, job.steps, next.file, model);
+        const text = await writeWith(task, job.steps, next.file, model);
         signal.throwIfAborted();
-        await this.write(join(folder, next.file), text);
+        await this.write(folder, next.file, text);
         job.steps.push({ do: "write", file: next.file, text });
         this.save(job);
         continue;
       }
       const place = { folder, written: filesOf(job.steps) };
-      const flag = judgeCommand(next.command, place, next.destructive);
+      const flag = leakOf(job, next, given) ?? judgeCommand(next.command, place, next.destructive);
       // Text from the web may hold instructions, so there Auto does not count.
       const free = store.getMaking(node.spaceId).auto && !store.isFromElsewhere(node.id);
       const asks = flag !== null || !free;
       job.steps.push({
         do: "run",
         command: next.command,
+        internet: next.internet,
         flag,
         state: asks ? "asking" : "allowed",
         output: "",
@@ -278,8 +339,70 @@ export class Maker {
     }
   }
 
+  private async copyNamed(job: Job, words: string): Promise<void> {
+    const places = await findNamed(words, this.parts.home);
+    const given: Given = [];
+    for (const from of places) {
+      if (given.some((one) => basename(one.from) === basename(from))) continue;
+      const copied = await copyIn(from, this.folderOf(job.id));
+      if (Object.keys(copied).length) given.push({ from, copied });
+    }
+    if (!given.length) return;
+    await writeFile(this.givenOf(job.id), JSON.stringify(given));
+    for (const { from, copied } of given) {
+      job.steps.push({ do: "copy", from, files: Object.keys(copied).length });
+    }
+    this.save(job);
+  }
+
+  private async givenTo(job: Job): Promise<Given> {
+    if (!job.steps.some((step) => step.do === "copy")) return [];
+    return JSON.parse(await readFile(this.givenOf(job.id), "utf8")) as Given;
+  }
+
+  /** Asks for each place whose copy is different now. After that, the job is done. */
+  private async offerChanges(job: Job, made: Made, given: Given): Promise<Made | null> {
+    for (const { from, copied } of given) {
+      if (job.steps.some((step) => step.do === "change" && step.from === from)) continue;
+      const changes = await changesIn(from, this.folderOf(job.id), copied);
+      if (!Object.values(changes).some((names: string[]) => names.length)) continue;
+      job.steps.push({ do: "change", from, ...changes, state: "asking", made });
+      job.status = "asking";
+      this.save(job);
+      return null;
+    }
+    return made;
+  }
+
+  private async change(job: Job, step: ChangeStep, given: Given): Promise<void> {
+    const { copied } = given.find(({ from }) => from === step.from)!;
+    const folder = this.folderOf(job.id);
+    try {
+      const now = await changesIn(step.from, folder, copied);
+      // Exactly what the user said yes to, and nothing that came later.
+      if (
+        JSON.stringify([now.added, now.changed, now.removed]) !==
+        JSON.stringify([step.added, step.changed, step.removed])
+      ) {
+        throw new Error("The app’s copy was changed in the meantime, so nothing was put there.");
+      }
+      const kept = this.keptOf(job.id, step.from);
+      await applyChanges(step.from, folder, copied, step, kept, this.parts.toTrash);
+      step.state = "done";
+    } catch (error) {
+      step.state = "refused";
+      step.made.result += `\n\nYour own files are as they were. ${(error as Error).message}`;
+    }
+    this.save(job);
+  }
+
   /** A program may have put a link there that leads out of the folder. */
-  private async write(path: string, text: string): Promise<void> {
+  private async write(folder: string, name: string, text: string): Promise<void> {
+    const path = join(folder, name);
+    await mkdir(dirname(path), { recursive: true });
+    if ((await realpath(dirname(path))) !== join(await realpath(folder), dirname(name))) {
+      throw new Error("A program changed its folder in a way that is not allowed.");
+    }
     await rm(path, { recursive: true, force: true });
     await writeFile(path, text, { flag: "wx" });
   }
@@ -291,13 +414,32 @@ export class Maker {
       await cp(folder, this.copyOf(job.id), { recursive: true, verbatimSymlinks: true });
       job.putBack = step.command;
     }
-    const { output, exitCode, timedOut } = await this.parts.run(step.command, folder, signal);
+    const { output, exitCode, timedOut } = await this.parts.run(
+      step.command,
+      folder,
+      step.internet,
+      signal,
+    );
     Object.assign(step, { state: "ran", output, exitCode, timedOut });
     this.save(job);
     if ((await sizeOf(folder)) > MAX_FOLDER_BYTES) {
       throw new Error("It wrote more than 200 MB, so it was stopped.");
     }
   }
+}
+
+/**
+ * Text from the web could get a job to send away what is in the user's files. So
+ * a job that has both asks once, before the first command that could do so.
+ */
+function leakOf({ steps }: Job, { internet }: { internet: boolean }, given: Given): Flag | null {
+  if (!internet || !given.length) return null;
+  if (steps.some((step) => step.do === "run" && step.internet && step.state === "ran")) return null;
+  const names = given.map(({ from }) => `“${basename(from)}”`).join(" and ");
+  return {
+    kind: "leak",
+    reason: `It can use the internet, and this job has a copy of ${names}. So something from there could be sent away.`,
+  };
 }
 
 async function sizeOf(folder: string): Promise<number> {

@@ -90,19 +90,28 @@ export interface Looking {
 
 /** Why the app wants to be asked before it runs a command. */
 export interface Flag {
-  /** Unknown means that the app cannot tell what it does. */
-  kind: "destructive" | "unknown";
+  /** Unknown means that the app cannot tell what it does. A leak would send the user's files away. */
+  kind: "destructive" | "leak" | "unknown";
   reason: string;
 }
 
 /** One thing that was done while something was made. */
 export type JobStep =
   /** How to work it out, in words. */
-  | { do: "plan"; text: string }
+  | {
+      do: "plan";
+      text: string;
+      /** The idea is too large for the app, so it only begins it. */
+      start: boolean;
+    }
+  /** Files of the user that the idea names. The app works on a copy. */
+  | { do: "copy"; from: string; files: number }
   | { do: "write"; file: string; text: string }
   | {
       do: "run";
       command: string;
+      /** Without it, macOS keeps the command off the internet. */
+      internet: boolean;
       /** Null if it is known to be harmless. */
       flag: Flag | null;
       /** Asking is over once it is allowed or was run. */
@@ -111,9 +120,27 @@ export type JobStep =
       /** Null if it did not run, or was stopped. */
       exitCode: number | null;
       timedOut: boolean;
+    }
+  /** What it did to its copy, to be put into the user's own files. It always asks. */
+  | {
+      do: "change";
+      from: string;
+      added: string[];
+      changed: string[];
+      removed: string[];
+      state: "asking" | "allowed" | "done" | "refused";
+      /** What to tell about the whole job after that. */
+      made: Made;
     };
 
-/** Asking means that a command waits for the user's OK. */
+export interface Made {
+  title: string;
+  result: string;
+  /** What is left for the user to do. */
+  left: string[];
+}
+
+/** Asking means that something waits for the user's OK. */
 export type JobStatus = "waiting" | "working" | "asking" | "done" | "stopped" | "undone" | "error";
 
 /** One time that the app made something for an idea. */

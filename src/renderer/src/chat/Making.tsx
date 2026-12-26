@@ -1,7 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { Job, JobStep } from "@shared/types";
 import clsx from "clsx";
-import { FileText, ListOrdered, LoaderCircle, SquareTerminal, TriangleAlert } from "lucide-react";
+import {
+  FilePen,
+  Files,
+  FileText,
+  ListOrdered,
+  LoaderCircle,
+  SquareTerminal,
+  TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import { textButton } from "../components/buttons";
 import { showError } from "../errors";
@@ -198,8 +206,12 @@ export function Steps({ job }: { job: Job }) {
       {job.steps.map((step, index) => (
         // They are only ever added to.
         <li key={index}>
-          {step.do === "run" && step.state === "asking" && job.status === "asking" ? (
-            <Question job={job} step={step} />
+          {isAsking(job, step) ? (
+            step.do === "run" ? (
+              <Question job={job} step={step} />
+            ) : (
+              <Changes job={job} step={step} />
+            )
           ) : (
             <Step step={step} />
           )}
@@ -210,6 +222,25 @@ export function Steps({ job }: { job: Job }) {
 }
 
 type RunStep = Extract<JobStep, { do: "run" }>;
+type ChangeStep = Extract<JobStep, { do: "change" }>;
+
+const isAsking = (job: Job, step: JobStep): step is RunStep | ChangeStep =>
+  job.status === "asking" && (step.do === "run" || step.do === "change") && step.state === "asking";
+
+/** A place in the user's home folder, as people write it. */
+const short = (path: string) => path.replace(/^\/(Users|home)\/[^/]+\//, "~/");
+
+const listOf = ({ from, added, changed, removed }: ChangeStep) =>
+  Object.entries({ Changes: changed, Adds: added, Deletes: removed })
+    .flatMap(([what, names]) => names.map((name) => `${what} ${name || from.split("/").at(-1)}`))
+    .join("\n");
+
+const CHANGED = {
+  asking: "Not changed",
+  allowed: "Changing",
+  done: "Changed",
+  refused: "Not changed",
+};
 
 const code =
   "max-h-60 overflow-auto rounded-control bg-field px-2.5 py-1.5 font-mono text-[12px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]";
@@ -234,6 +265,22 @@ function shown(step: JobStep) {
         label: "It printed",
         text: step.output,
       };
+    case "copy":
+      return {
+        icon: Files,
+        name: `Copied ${short(step.from)}`,
+        note: count(step.files, "file"),
+        label: "About the copy",
+        text: "The app works on this copy, without passwords and keys. It asks before it changes your own files.",
+      };
+    case "change":
+      return {
+        icon: FilePen,
+        name: short(step.from),
+        note: CHANGED[step.state],
+        label: "What it wanted to change",
+        text: listOf(step),
+      };
   }
 }
 
@@ -256,17 +303,18 @@ function Step({ step }: { step: JobStep }) {
   );
 }
 
-function endOf({ state, exitCode, timedOut }: RunStep): string | null {
+function endOf({ state, exitCode, timedOut, internet }: RunStep): string | null {
   if (state === "refused") return "You said no";
   if (state !== "ran") return state === "allowed" ? "Running" : "Did not run";
   if (timedOut) return "Took too long";
-  return exitCode === 0 ? null : "Did not work";
+  if (exitCode !== 0) return "Did not work";
+  return internet ? "Used the internet" : null;
 }
 
 /** A command that waits for the user. */
 function Question({ job, step }: { job: Job; step: RunStep }) {
-  const { command, flag } = step;
-  const isDangerous = flag?.kind === "destructive";
+  const { command, flag, internet } = step;
+  const isDangerous = flag !== null && flag.kind !== "unknown";
   const answer = (allow: boolean) => void window.brain.answerJob(job.id, allow).catch(showError);
   return (
     <div
@@ -285,7 +333,10 @@ function Question({ job, step }: { job: Job; step: RunStep }) {
         )}
       >
         {isDangerous && <TriangleAlert size={13} className="mt-0.5 shrink-0" />}
-        {flag?.reason ?? "It can only reach its own folder, and not the internet."}
+        {flag?.reason ??
+          (internet
+            ? "It can use the internet, and only the files in its own folder."
+            : "It can only reach its own folder, and not the internet.")}
       </p>
       <div className="mt-2.5 flex gap-2">
         <button
@@ -297,6 +348,48 @@ function Question({ job, step }: { job: Job; step: RunStep }) {
         </button>
         <button type="button" onClick={() => answer(false)} className={`${textButton} h-8`}>
           Don’t, and stop
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What the app wants to change in the user's own files. */
+function Changes({ job, step }: { job: Job; step: ChangeStep }) {
+  const answer = (allow: boolean) => void window.brain.answerJob(job.id, allow).catch(showError);
+  return (
+    <div
+      role="group"
+      aria-label="May the app change your files?"
+      className="rounded-card border border-line p-3"
+    >
+      <p className="mb-1.5 text-[13px] font-medium">May the app change your files?</p>
+      <p className="mb-1.5 text-[12.5px] text-ink-2 [overflow-wrap:anywhere]">
+        In {short(step.from)}
+      </p>
+      <pre tabIndex={0} aria-label="Changes" className={code}>
+        {listOf(step)}
+      </pre>
+      <p className="mt-1.5 text-[12.5px] text-ink-3">
+        The new versions are in the app’s own copy. Undo puts the old ones back.
+      </p>
+      <div className="mt-2.5 -ml-2 flex flex-wrap gap-y-2">
+        <button
+          type="button"
+          onClick={() => answer(true)}
+          className="ml-2 h-8 rounded-control px-3 text-[13px] font-medium shadow-btn hover:bg-hover"
+        >
+          Change them
+        </button>
+        <button type="button" onClick={() => answer(false)} className={`${textButton} h-8`}>
+          Don’t
+        </button>
+        <button
+          type="button"
+          onClick={() => void window.brain.showFiles(job.id).catch(showError)}
+          className={`${textButton} h-8`}
+        >
+          Show the copy
         </button>
       </div>
     </div>

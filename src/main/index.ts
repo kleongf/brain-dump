@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, statSync, truncateSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import {
@@ -357,7 +358,11 @@ function main(): void {
       const find = (words: string) => search(searchService, keys.get(searchService), words, signal);
       return openWeb(find, searchPlaces, signal);
     },
-    onLooking: (spaceId) => send(EVENTS.looking, spaceId),
+    onLooking: (spaceId) => {
+      send(EVENTS.looking, spaceId);
+      // It may wait for what was found.
+      maker.start();
+    },
     onGraph: graphChanged,
     log,
   });
@@ -367,9 +372,12 @@ function main(): void {
     store,
     folder: join(dataFolder, "made"),
     model: (signal) => brain.maker(signal),
-    run: (command, folder, signal) =>
+    waitsForLooks: () => !looker.isStuck,
+    home: process.env.BRAIN_HOME ?? homedir(),
+    run: (command, folder, internet, signal) =>
       runCommand(command, folder, {
         signal,
+        internet,
         python: python || join(environment, "bin", "python"),
         // The app is for the Mac. Elsewhere, only its tests run.
         unprotected: process.platform !== "darwin" && !!process.env.BRAIN_DATA_DIR,

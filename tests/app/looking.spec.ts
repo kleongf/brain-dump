@@ -130,6 +130,21 @@ test("new ideas are looked into without a press", async ({ app, website }) => {
   await expect.poll(words).toHaveLength(3);
 });
 
+test("what is made waits for what is found, and may use it", async ({ app, website }) => {
+  await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
+  await app.dump("Count the hours of sun for tomatoes.");
+  await expect(app.node("Hours it takes")).toBeVisible();
+  const { looks } = await app.page.evaluate(() => window.brain.getLooking(null));
+  expect(looks).toMatchObject([{ status: "done", found: 1 }]);
+});
+
+test("what is made does not wait for a search service that refuses", async ({ app, website }) => {
+  website.refusing = true;
+  await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
+  await app.dump("Count the hours of sun for tomatoes.");
+  await expect(app.node("Hours it takes")).toBeVisible();
+});
+
 test("ideas wait while the search service refuses, also until the next start", async ({
   app,
   website,

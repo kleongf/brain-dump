@@ -38,7 +38,7 @@ export default function ByItself() {
             </Part>
             <Part
               name="Make things"
-              about="Works things out for them with small programs on this Mac."
+              about="Finishes small things and makes a start on large ones. It can use the internet, and copies of files that an idea names."
             >
               <Toggle
                 label="Make things"
@@ -74,7 +74,7 @@ export function Approvals() {
     <div className="flex flex-col items-start gap-1.5">
       <p className="text-[12.5px] text-ink-3">
         {auto
-          ? "Runs commands, and asks before one that may destroy something or that it can’t judge."
+          ? "Asks before it changes your own files, may destroy something or send your files away, and if it can’t judge a command."
           : "Asks before every command."}
       </p>
       <Choices

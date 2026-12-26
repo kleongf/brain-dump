@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { type App, expect, test } from "./app";
 
 const start = async (app: App, wish = "") => {
@@ -191,6 +191,73 @@ test("a program can be stopped while it runs", async ({ app }) => {
   // A dump goes on meanwhile.
   await app.dump("Something else.");
   await app.panel.getByRole("button", { name: "Stop" }).click();
+  await expect(app.panel.getByText("Stopped")).toBeVisible();
+});
+
+test("a large idea gets a start, and what is left is said", async ({ app }) => {
+  await app.open({ BRAIN_BY_ITSELF: "1" });
+  await app.byItself("Look things up");
+  await app.dump("Write a novel about rain. Call my brother.");
+  await expect(line(app, "Made 1 thing")).toBeVisible();
+  await app.node("First chapter").click();
+  await expect(app.panel.getByText("One chapter is there.")).toBeVisible();
+  await expect(app.panel.getByText("Still to do: Write the other chapters")).toBeVisible();
+  await app.panel.getByText("chapter.md", { exact: true }).click();
+  await expect(app.panel.getByLabel("In chapter.md")).toContainText("It was raining.");
+});
+
+/** A project in a home folder that is only for this test. */
+const project = async (app: App) => {
+  const file = join(app.dataFolder, "home/Projects/cake recipes/shopping.txt");
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, "Buy milk.");
+  await writeFile(join(dirname(file), "password.txt"), "hunter2");
+  return file;
+};
+const changes = (app: App) =>
+  app.panel.getByRole("group", { name: "May the app change your files?" });
+
+test("a job works on a copy of what an idea names, and asks before it changes it", async ({
+  app,
+}) => {
+  const file = await project(app);
+  await app.open();
+  await withoutTrash(app);
+  await app.dump("Cake recipes project hours.");
+  await app.node("Cake recipes project hours").click();
+  await start(app);
+  await expect(changes(app).getByLabel("Changes")).toHaveText("Changes shopping.txt");
+  await expect(app.panel.getByText("Copied ~/", { exact: false })).toHaveCount(0);
+  await expect(app.panel.getByText("1 file", { exact: true })).toBeVisible();
+  expect(await readFile(file, "utf8")).toBe("Buy milk.");
+  await changes(app).getByRole("button", { name: "Change them" }).click();
+  await app.node("Hours it takes").click();
+  expect(await readFile(file, "utf8")).toBe("Buy milk, and 35 eggs.\n");
+  await app.panel.getByRole("button", { name: "Undo" }).click();
+  await expect(app.node("Hours it takes")).toHaveCount(0);
+  expect(await readFile(file, "utf8")).toBe("Buy milk.");
+});
+
+test("after a no, the user’s files stay as they are, and the job is done", async ({ app }) => {
+  const file = await project(app);
+  await app.open();
+  await app.dump("Cake recipes project hours.");
+  await app.node("Cake recipes project hours").click();
+  await start(app);
+  await changes(app).getByRole("button", { name: "Don’t" }).click();
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText("Not changed")).toBeVisible();
+  expect(await readFile(file, "utf8")).toBe("Buy milk.");
+});
+
+test("a job with the user’s files asks before it goes online", async ({ app }) => {
+  await project(app);
+  await app.open();
+  await app.dump("Cake recipes project hours online.");
+  await app.node("Cake recipes project hours online").click();
+  await start(app);
+  await expect(question(app)).toContainText("could be sent away");
+  await question(app).getByRole("button", { name: "Don’t, and stop" }).click();
   await expect(app.panel.getByText("Stopped")).toBeVisible();
 });
 

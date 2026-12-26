@@ -109,6 +109,8 @@ export const LONGEST_TOPIC_NAME = 40;
 /** Enough for six findings. */
 export const MAX_LOOK_TOKENS = 1_000;
 export const MAX_PLAN_TOKENS = 700;
+/** For thinking before a plan, and the plan. It takes one to two minutes. */
+export const MAX_THINKING_TOKENS = 5_000;
 /** For writing a file that was wrong before. The likeliest words would be the same again. */
 export const BOLD_SAMPLING = { temperature: 0.7, top_p: 0.8, top_k: 20 } as const;
 /** Enough for a program of about 150 lines. */

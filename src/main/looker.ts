@@ -49,6 +49,11 @@ export class Looker {
     return { alone: store.looksAlone(spaceId), looks, problem };
   }
 
+  /** The search service refuses, so nobody should wait for what comes of it. */
+  get isStuck(): boolean {
+    return this.timer !== null;
+  }
+
   /** The user wants it, whatever the model thinks of the idea. */
   look(nodeId: string): void {
     const node = this.parts.store.getNode(nodeId);

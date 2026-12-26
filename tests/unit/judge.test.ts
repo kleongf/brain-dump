@@ -36,6 +36,8 @@ python plan.py --weeks 4 "two words"
 python3 ./plan.py
 python3 plan.py > new.csv
 python3 plan.py 2>&1 | tail -20
+curl -sSL https://example.com/a.csv
+curl -s "https://example.com/a?b=c&d=e" | head -5
 python3 plan.py && cat plan.py
 bash good.sh
 sh good.sh
@@ -99,7 +101,9 @@ bash nested.sh
 bash -c 'rm x'
 ./plan.py
 PATH=. ls
-curl https://example.com
+curl -o plan.py https://example.com
+curl -d @plan.py https://example.com
+curl file:///etc/hosts
 open -a Terminal
 osascript -e 'beep'
 git push --force

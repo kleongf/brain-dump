@@ -66,7 +66,7 @@ function Welcome() {
           {looks &&
             `New ideas are looked up on the web, unless they seem personal. Only a few search words go to ${service}. `}
           {makes &&
-            "If a small program can work something out for an idea, it is made on this Mac. "}
+            "The app finishes small ideas and makes a start on large ones. It asks before it changes your own files. "}
           You can turn {looks && makes ? "both" : "it"} off above.
         </p>
       )}

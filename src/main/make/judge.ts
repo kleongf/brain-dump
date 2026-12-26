@@ -49,6 +49,9 @@ const PROGRAMS: Record<string, Rule> = {
       .map((name) => [name, always]),
   ),
   diff: without("--output"),
+  // Only to fetch something and print it.
+  curl: (args) =>
+    args.every((arg) => /^(-[sSLf]+|--silent|--location|--fail|https?:\/\/\S+)$/.test(arg)),
   date: (args) => args.every((arg) => arg.startsWith("+")),
   sort: without("-o", "--output", "--compress-program"),
   uniq: (args) => names(args).length < 2,

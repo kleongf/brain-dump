@@ -23,6 +23,8 @@ export interface RunOptions {
   signal: AbortSignal;
   /** The Python that came with the app, because many Macs have none. */
   python: string;
+  /** Otherwise, it reaches nothing outside of its folder. */
+  internet: boolean;
   /** Only tests, on a computer that is no Mac, run commands without limits. */
   unprotected: boolean;
 }
@@ -39,10 +41,26 @@ async function findPython(python: string): Promise<{ program: string; home: stri
 
 const pythons = new Map<string, ReturnType<typeof findPython>>();
 let started: Promise<unknown> | null = null;
+/** How many commands run now that may use the internet, and how many that may not. */
+const running = { online: 0, offline: 0 };
+
+/** Printers, routers, and other computers at home are not the internet. */
+const AT_HOME = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"];
+
+/** Asked for each connection. It does not say which command wants it. */
+const mayConnect = ({ host, port }: { host: string; port?: number }): Promise<boolean> =>
+  Promise.resolve(
+    running.online > 0 &&
+      running.offline === 0 &&
+      (port === 443 || port === 80) &&
+      // A name on the internet, and neither an address nor a computer nearby.
+      /\.[a-z][a-z0-9-]+$/i.test(host) &&
+      !/\.(local|localhost|internal|home|lan|arpa)$/i.test(host),
+  );
 
 /**
- * What a command may touch. It has no internet, sees no files of any person on
- * this Mac, and writes only in its own folder.
+ * What a command may touch. It sees no files of any person on this Mac, and
+ * writes only in its own folder. The internet goes through "mayConnect".
  */
 async function protect(command: string, readable: string[], writable: string[]): Promise<string> {
   // Only loaded when it is needed, because most days it is not.
@@ -54,10 +72,13 @@ async function protect(command: string, readable: string[], writable: string[]):
     allowWrite: writable,
     denyWrite: ["/tmp/claude", "/private/tmp/claude"],
   };
-  started ??= SandboxManager.initialize({
-    network: { allowedDomains: [], deniedDomains: [] },
-    filesystem: { ...filesystem, allowRead: [], allowWrite: [] },
-  });
+  started ??= SandboxManager.initialize(
+    {
+      network: { allowedDomains: [], deniedDomains: [], deniedResolvedAddresses: AT_HOME },
+      filesystem: { ...filesystem, allowRead: [], allowWrite: [] },
+    },
+    mayConnect,
+  );
   await started;
   return SandboxManager.wrapWithSandbox(command, "/bin/bash", { filesystem }, undefined, {
     commandId: randomBytes(16).toString("base64url"),
@@ -69,7 +90,7 @@ async function protect(command: string, readable: string[], writable: string[]):
 export async function runCommand(
   command: string,
   folder: string,
-  { signal, python, unprotected }: RunOptions,
+  { signal, python, internet, unprotected }: RunOptions,
 ): Promise<Ran> {
   signal.throwIfAborted();
   if (!pythons.has(python)) pythons.set(python, findPython(python));
@@ -77,6 +98,8 @@ export async function runCommand(
   const own = await realpath(folder);
   // For what the command only needs while it runs, and for the name "python3".
   const beside = await realpath(await mkdtemp(join(tmpdir(), "brain-dump-")));
+  const kind = internet ? "online" : "offline";
+  running[kind]++;
   try {
     const programs = join(beside, "bin");
     const temporary = join(beside, "tmp");
@@ -98,6 +121,7 @@ export async function runCommand(
     };
     return await start(whole, own, env, signal);
   } finally {
+    running[kind]--;
     await rm(beside, { recursive: true, force: true });
   }
 }

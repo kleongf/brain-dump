@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
@@ -125,6 +127,21 @@ for (const colorScheme of ["light", "dark"] as const) {
     await check("made");
     await app.page.getByRole("button", { name: "Show what was made" }).click();
     await check("jobs");
+  });
+
+  test(`changes in files are readable in the ${colorScheme} theme`, async ({ app }, info) => {
+    const folder = join(app.dataFolder, "home/Projects/cake recipes");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "shopping.txt"), "Buy milk.");
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await app.dump("Cake recipes project hours.");
+    await app.node("Cake recipes project hours").click();
+    await app.panel.getByRole("button", { name: "Make something for this" }).click();
+    await app.panel.getByRole("button", { name: "Start" }).click();
+    await expect(app.panel.getByText("May the app change your files?")).toBeVisible();
+    expect.soft(await problems(app.page)).toEqual([]);
+    await app.page.screenshot({ path: info.outputPath("changes.png") });
   });
 
   test(`a long history is readable in the ${colorScheme} theme`, async ({ app }, info) => {

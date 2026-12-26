@@ -14,6 +14,7 @@ import type {
   JobStatus,
   JobStep,
   Look,
+  Made,
   LookStatus,
   Moved,
   NodeChanges,
@@ -1228,15 +1229,21 @@ export class BrainStore {
     ).map(toJob);
   }
 
-  /** One that was begun comes first, then what the user asked for, and then the oldest. */
-  nextJob(): Job | null {
+  /**
+   * What the app begins by itself can wait until the idea was looked up, because
+   * it may use what was found. One that was begun comes first, then what the user asked for, and then the oldest.
+   */
+  nextJob(afterResearch: boolean): Job | null {
     // Their idea was taken out before they could go on.
     this.run(
       "UPDATE jobs SET status = 'stopped' WHERE status IN ('waiting', 'asking') AND node_id IS NULL",
     );
     const row = this.get(
-      `${JOBS} WHERE jobs.status = 'waiting'
+      `${JOBS} WHERE jobs.status = 'waiting' AND NOT (? AND jobs.alone = 1 AND jobs.steps = '[]' AND
+         EXISTS (SELECT 1 FROM looks WHERE looks.node_id = jobs.node_id
+           AND looks.status IN ('waiting', 'working')))
        ORDER BY jobs.steps = '[]', jobs.alone, jobs.rowid LIMIT 1`,
+      Number(afterResearch),
     );
     return row ? toJob(row) : null;
   }
@@ -1258,7 +1265,7 @@ export class BrainStore {
   }
 
   /** What was made becomes an idea of its own, beside the one that it is for. */
-  finishJob(id: string, title: string, result: string): void {
+  finishJob(id: string, { title, result, left }: Made): void {
     this.together(() => {
       this.run("UPDATE jobs SET status = 'done', error = NULL WHERE id = ?", id);
       const nodeId = this.getJob(id)?.nodeId;
@@ -1277,6 +1284,9 @@ export class BrainStore {
         now,
       );
       this.addNote(madeId, null, 0, result);
+      left.forEach((text, index) => {
+        this.addNote(madeId, null, index + 1, `Still to do: ${text}`);
+      });
       this.index(madeId);
       this.link(node.id, madeId, "made for this idea", "model", null);
       this.run("UPDATE jobs SET made_id = ? WHERE id = ?", madeId, id);

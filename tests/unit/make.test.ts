@@ -7,6 +7,7 @@ const wrote = (file: string, text: string): JobStep => ({ do: "write", file, tex
 const ran = (exitCode: number, output = ""): JobStep => ({
   do: "run",
   command: "python3 a.py",
+  internet: false,
   flag: null,
   state: "ran",
   output,
@@ -18,9 +19,11 @@ const offered = (steps: JobStep[]) =>
     (one) => (one as { properties: { do: { const: string } } }).properties.do.const,
   );
 
+const plan = (start: boolean): JobStep => ({ do: "plan", text: "Count.", start });
+
 test("nothing is finished before a program has worked", () => {
   expect(offered([])).toEqual(["write"]);
-  expect(offered([{ do: "plan", text: "Count." }])).toEqual(["write"]);
+  expect(offered([plan(false)])).toEqual(["write"]);
   expect(offered([wrote("a.py", "")])).toEqual(["run"]);
   expect(offered([wrote("a.csv", "")])).toEqual(["write", "run"]);
   expect(offered([wrote("a.py", ""), ran(1)])).not.toContain("finish");
@@ -34,7 +37,9 @@ test("the model sees each file as it is now, and what the last command printed",
   const steps = [wrote("a.py", "old"), ran(1, "Oh no"), wrote("a.py", "new"), ran(0, "It is 5")];
   expect(filesOf(steps)).toEqual(new Map([["a.py", "new"]]));
   let seen = "";
-  await nextStep({ title: "Count", about: null, notes: [] }, "in weeks", steps, {
+  const idea = { title: "Count", about: null, notes: [] };
+  const task = { idea, wish: "in weeks", found: ["A week has 7 days."], given: [] };
+  await nextStep(task, steps, {
     write: (prompt) => {
       seen = prompt.at(-1)!.content;
       return Promise.resolve('{"do":"run","command":"ls","destructive":false}');
@@ -42,6 +47,7 @@ test("the model sees each file as it is now, and what the last command printed",
     weigh: () => Promise.resolve({}),
   });
   expect(seen).toContain("What they want: in weeks");
+  expect(seen).toContain("A week has 7 days.");
   expect(seen).toContain("The file a.py:\nnew");
   expect(seen).not.toContain("old");
   expect(seen).toContain("It is 5");
@@ -60,8 +66,30 @@ test("what was not printed is not told", async () => {
     write: () => Promise.reject(new Error("Not needed.")),
     weigh: () => Promise.resolve({ yes, no: 1 - yes }),
   });
-  expect(await checkedResult("It is 5.", "5", model(0.9))).toBe("It is 5.");
-  expect(await checkedResult("It is 6.", "5", model(0.1))).toBe("It printed: 5");
+  const printed = [plan(false), wrote("a.py", "print(5)"), ran(0, "5")];
+  expect(await checkedResult("It is 5.", printed, model(0.9))).toBe("It is 5.");
+  expect(await checkedResult("It is 6.", printed, model(0.1))).toBe("It printed: 5");
+});
+
+test("a start is told by what was written", async () => {
+  const model = (yes: number) => ({
+    write: () => Promise.reject(new Error("Not needed.")),
+    weigh: () => Promise.resolve({ yes, no: 1 - yes }),
+  });
+  const steps = [plan(true), wrote("chapter.md", "It was raining.")];
+  expect(offered(steps)).toEqual(["finish", "write", "run"]);
+  expect(await checkedResult("One chapter.", steps, model(0.9))).toBe("One chapter.");
+  expect(await checkedResult("A whole book.", steps, model(0.1))).toBe(
+    "There is a start in chapter.md.",
+  );
+});
+
+test("the user’s files can be read one after the other before anything is written", () => {
+  const copy: JobStep = { do: "copy", from: "/x/recipes", files: 3 };
+  expect(offered([copy, plan(false)])).toEqual(["run", "write"]);
+  expect(offered([copy, plan(false), ran(0, "a"), ran(0, "b")])).toEqual(["write", "run"]);
+  const four = Array.from({ length: 5 }, () => ran(0, "a"));
+  expect(offered([copy, plan(false), ...four])).toEqual(["write"]);
 });
 
 test("a long output keeps its start and its end", () => {

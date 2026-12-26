@@ -1,47 +1,119 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
-import { readFileText } from "../../src/main/extract";
-import { searchWords } from "../../src/main/words";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { applyChanges, changesIn, copyIn, findNamed, takeBack } from "../../src/main/make/files";
 
-const sample = (name: string) =>
-  readFileText(name, new Uint8Array(readFileSync(`tests/files/${name}`)));
+let root: string;
+let home: string;
+let job: string;
+const toTrash = (path: string) => rm(path, { recursive: true });
+const put = async (path: string, text: string) => {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, text);
+};
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "files-")));
+  home = join(root, "home");
+  job = join(root, "job");
+  await mkdir(job, { recursive: true });
+  await put(join(home, "Projects/bird-feeder/plan.txt"), "Wood");
+  await put(join(home, "Projects/bird-feeder/parts/list.csv"), "screw,4");
+  await put(join(home, "Documents/budget 2027.csv"), "rent,900");
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
 
-describe("readFileText", () => {
-  test("reads PDFs, with page numbers", async () => {
-    const text = await sample("harbour.pdf");
-    expect(text).toMatch(/^\[Page 1\]\nHarbour handbook\n/);
-    expect(text).toContain("[Page 2]\nFees\nMooring a sailboat costs 42 crowns per night.");
-  });
-
-  test("reads Word documents", async () => {
-    expect(await sample("garden.docx")).toContain("Plant the tulips in October.");
-  });
-
-  test("reads text in older encodings", async () => {
-    const read = (bytes: number[]) => readFileText("a.txt", Uint8Array.from(bytes));
-    expect(await read([0x63, 0x61, 0x66, 0xe9])).toBe("café");
-    expect(await read([0xff, 0xfe, 0x68, 0, 0x69, 0])).toBe("hi");
-    expect(await read([0xef, 0xbb, 0xbf, 0x68, 0x69, 0x0d, 0x0a, 0x68, 0x6f])).toBe("hi\nho");
-  });
-
-  test("says what is wrong with a file it cannot use", async () => {
-    await expect(sample("scan.pdf")).rejects.toThrow("may be a scan");
-    const bytes = (text: string) => new TextEncoder().encode(text);
-    await expect(readFileText("a.pdf", bytes("%PDF-1.7 broken"))).rejects.toThrow("damaged");
-    await expect(readFileText("a.docx", bytes("not a zip"))).rejects.toThrow("damaged");
-    await expect(readFileText("a.txt", bytes(" \n"))).rejects.toThrow("is empty");
-    const picture = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]);
-    await expect(readFileText("a.png", picture)).rejects.toThrow("can’t be used");
-  });
+test("a text names a folder by its name or its path, and a file by its whole name", async () => {
+  const feeder = join(home, "Projects/bird-feeder");
+  expect(await findNamed("Finish the bird feeder this week", home)).toEqual([feeder]);
+  expect(await findNamed("Look at ~/Projects/bird-feeder, please", home)).toEqual([feeder]);
+  expect(await findNamed("Add it to budget 2027.csv", home)).toEqual([
+    join(home, "Documents/budget 2027.csv"),
+  ]);
+  expect(await findNamed("Feed the birds. Sort my documents and projects.", home)).toEqual([]);
 });
 
-test("only the telling words of a question are searched for", () => {
-  expect(searchWords("What is the mooring fee, and the Fee for 2 boats?")).toEqual([
-    "mooring",
-    "fee",
-    "2",
-    "boats",
-  ]);
-  expect(searchWords("What is it?")).toEqual([]);
-  expect(searchWords("船の料金は？").length).toBeGreaterThan(0);
+test("not everything can be named", async () => {
+  await put(join(home, ".ssh/id_rsa"), "x");
+  await put(join(home, "Library/Bird Songs/a.txt"), "x");
+  await put(join(home, "passwords/list.txt"), "x");
+  await symlink(root, join(home, "way-out"));
+  for (const path of ["~/.ssh", "~/", "~/Library/Mail", "~/passwords", "~/way-out", "~/../job"]) {
+    expect(await findNamed(`Look at ${path}`, home), path).toEqual([]);
+  }
+  expect(await findNamed("My bird songs, and the passwords", home)).toEqual([]);
+});
+
+test("passwords, keys, and links stay behind", async () => {
+  const place = join(home, "Projects/bird-feeder");
+  for (const name of [".env", ".git/config", "id_ed25519", "server.pem", "api-token.txt"]) {
+    await put(join(place, name), "hunter2");
+  }
+  await put(join(place, "notes.txt"), "-----BEGIN OPENSSH PRIVATE KEY-----");
+  await put(join(home, "Diary/today.txt"), "hunter2");
+  await symlink(join(home, "Diary"), join(place, "diary"));
+  const copied = await copyIn(place, job);
+  expect(Object.keys(copied).sort()).toEqual(["parts/list.csv", "plan.txt"]);
+  expect(existsSync(join(job, "bird-feeder/diary"))).toBe(false);
+});
+
+test("changes go into the user’s files, and can be taken back", async () => {
+  const place = join(home, "Projects/bird-feeder");
+  const copy = join(job, "bird-feeder");
+  const kept = join(root, "kept");
+  const copied = await copyIn(place, job);
+  expect(await changesIn(place, job, copied)).toEqual({ added: [], changed: [], removed: [] });
+  await put(join(copy, "plan.txt"), "Oak");
+  await put(join(copy, "new/roof.txt"), "Tin");
+  await rm(join(copy, "parts/list.csv"));
+  // A program that runs leaves such things behind.
+  await put(join(copy, "__pycache__/a.pyc"), "x");
+  const changes = await changesIn(place, job, copied);
+  expect(changes).toEqual({
+    added: ["new/roof.txt"],
+    changed: ["plan.txt"],
+    removed: ["parts/list.csv"],
+  });
+
+  await applyChanges(place, job, copied, changes, kept, toTrash);
+  expect(await readFile(join(place, "plan.txt"), "utf8")).toBe("Oak");
+  expect(await readFile(join(place, "new/roof.txt"), "utf8")).toBe("Tin");
+  expect(existsSync(join(place, "parts/list.csv"))).toBe(false);
+
+  // What the user did since then stays.
+  await put(join(place, "new/roof.txt"), "Copper");
+  await takeBack(place, job, changes, kept, toTrash);
+  expect(await readFile(join(place, "plan.txt"), "utf8")).toBe("Wood");
+  expect(await readFile(join(place, "parts/list.csv"), "utf8")).toBe("screw,4");
+  expect(await readFile(join(place, "new/roof.txt"), "utf8")).toBe("Copper");
+});
+
+test("nothing is changed if the user changed it first, or if a link leads out", async () => {
+  const place = join(home, "Projects/bird-feeder");
+  const copied = await copyIn(place, job);
+  await put(join(job, "bird-feeder/plan.txt"), "Oak");
+  await put(join(job, "bird-feeder/way/x.txt"), "x");
+  const changes = await changesIn(place, job, copied);
+  await symlink(join(home, "Documents"), join(place, "way"));
+  const apply = () => applyChanges(place, job, copied, changes, join(root, "kept"), toTrash);
+  await expect(apply()).rejects.toThrow("changed in the meantime");
+  await rm(join(place, "way"));
+  await put(join(place, "plan.txt"), "Mine");
+  await expect(apply()).rejects.toThrow("changed in the meantime");
+  expect(await readFile(join(place, "plan.txt"), "utf8")).toBe("Mine");
+  expect(existsSync(join(home, "Documents/x.txt"))).toBe(false);
+});
+
+test("a single file works like a folder with one", async () => {
+  const place = join(home, "Documents/budget 2027.csv");
+  const copied = await copyIn(place, job);
+  await put(join(job, "budget 2027.csv"), "rent,950");
+  const changes = await changesIn(place, job, copied);
+  expect(changes.changed).toEqual([""]);
+  const kept = join(root, "kept");
+  await applyChanges(place, job, copied, changes, kept, toTrash);
+  expect(await readFile(place, "utf8")).toBe("rent,950");
+  await takeBack(place, job, changes, kept, toTrash);
+  expect(await readFile(place, "utf8")).toBe("rent,900");
 });

@@ -127,29 +127,57 @@ def make(system: str, prompt: str) -> str:
     """Writes a small program for the idea, runs it, and tells what it printed."""
     if "Could one small Python program" in system:
         return "yes" if "hours" in prompt else "no"
+    if "make a start on it" in system:
+        return "yes" if "novel" in prompt else "no"
+    if "look into a folder" in system:
+        return "yes" if "project" in prompt else "no"
+    if prompt.startswith("Written:"):
+        return "yes"
     if prompt.startswith("Printed:"):
         printed, told = prompt.split("\nTold: ")
         return "yes" if set(re.findall(r"\d+", told)) <= set(re.findall(r"\d+", printed)) else "no"
+    if "makes a start on it, by writing" in system:
+        return "Now: chapter.md, the first chapter."
     if "soon somebody writes" in system:
         return "Add up the hours again." if "That was not right" in prompt else "Add up the hours."
     if "what a program printed. Is that what" in system:
         doubtful = "doubtful" in prompt and "again" not in prompt
         return "no" if doubtful or "hopeless" in prompt else "yes"
     if "Now you write one file" in system:
+        if "chapter.md" in prompt:
+            return "# Chapter one\n\nIt was raining."
+        if "The person's own files" in prompt:
+            return "Buy milk, and 35 eggs."
         if "broken" in prompt and "Failed" not in prompt:
             return "```python\nimport not_there\n```"
         wait = "import time\ntime.sleep(40)\n" if "slow" in prompt else ""
         return f'{wait}open("job.txt", "w").write("35")\nprint("It comes to 35 hours.")'
     ran = re.findall(r"You ran: (.+)\n(.+)\.", prompt)
+    if "you only make a start" in system:
+        if "You wrote" not in prompt:
+            return json.dumps({"do": "write", "file": "chapter.md"})
+        left = ["Write the other chapters"]
+        return json.dumps(
+            {"do": "finish", "title": "First chapter", "result": "One chapter is there.", "left": left}
+        )
+    if "The person's own files" in prompt:
+        theirs = re.search(r"own files:\n(.+)", prompt)[1]
+        run = {"do": "run", "command": f'cat "{theirs}"', "internet": False, "destructive": False}
+        if not ran:
+            return json.dumps({**run, "internet": "online" in prompt})
+        if "You wrote" not in prompt:
+            return json.dumps({"do": "write", "file": theirs})
+        if len(ran) == 1:
+            return json.dumps(run)
     if "The folder is empty." in prompt or (ran and ran[-1][1].startswith("Failed")
                                             and not prompt.count("You wrote") > len(ran)):  # fmt: skip
         return json.dumps({"do": "write", "file": "job.py"})
     if "so you made a new plan" in prompt and len(ran) == 1 and prompt.count("You wrote") == 1:
         return json.dumps({"do": "write", "file": "job.py"})
     if not ran or prompt.count("You wrote") > len(ran):
-        return json.dumps({"do": "run", "command": "python3 job.py", "destructive": False})
+        return json.dumps({"do": "run", "command": "python3 job.py", "internet": False, "destructive": False})
     if "clean" in prompt and len(ran) == 1:
-        return json.dumps({"do": "run", "command": "rm job.txt", "destructive": True})
+        return json.dumps({"do": "run", "command": "rm job.txt", "internet": False, "destructive": True})
     hours = 99 if "wrong" in prompt else 35
     return json.dumps({"do": "finish", "title": "Hours it takes", "result": f"It takes {hours} hours."})
 
@@ -195,8 +223,10 @@ class Handler(BaseHTTPRequestHandler):
                 else judge(system, prompt) if prompt.startswith("Idea A")
                 else make(system, prompt)
                 if "small Python program" in system or "what a program printed" in system
-                or "make something small" in system
-                or prompt.startswith("Printed:")
+                or "make something for a person" in system
+                or "make a start on it" in system or "makes a start on it" in system
+                or "look into a folder" in system
+                or prompt.startswith(("Printed:", "Written:"))
                 else look(system, prompt)
                 if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))
                 else answer(prompt)

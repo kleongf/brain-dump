@@ -33,9 +33,7 @@ test("something is made for an idea with the real models", async ({ app }, info)
   const { jobs } = await app.page.evaluate(() => window.brain.getMaking(null));
   for (const step of jobs.flatMap(({ steps }) => steps)) {
     console.log(
-      step.do === "run"
-        ? `$ ${step.command}\n${step.output}`
-        : `${step.do === "write" ? step.file : "Plan"}\n${step.text}`,
+      step.do === "run" ? `$ ${step.command}\n${step.output}` : JSON.stringify(step, null, 1),
     );
   }
 });

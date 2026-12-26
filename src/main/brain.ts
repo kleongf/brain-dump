@@ -27,6 +27,7 @@ import {
   MAX_FILE_TOKENS,
   MAX_LOOK_TOKENS,
   MAX_PLAN_TOKENS,
+  MAX_THINKING_TOKENS,
   MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
   NAMED_FROM,
@@ -596,13 +597,18 @@ export class Brain {
       prompt: PromptMessage[],
       sampling: WriteOptions["sampling"],
       maxTokens: number,
+      thinks = false,
     ) =>
       this.whenQuiet(signal, async (server, stop) => {
-        return (await write(server, prompt, { sampling, maxTokens, signal: stop })).text;
+        return (await write(server, prompt, { sampling, maxTokens, signal: stop, thinks })).text;
       });
     return {
       ...this.asked(signal),
-      plan: (prompt) => freely(prompt, REASON_SAMPLING, MAX_PLAN_TOKENS),
+      // Nobody waits for this, and it gets far more right that way. If it does
+      // not come to an end, it has to do without.
+      plan: async (prompt) =>
+        (await freely(prompt, BOLD_SAMPLING, MAX_THINKING_TOKENS, true)) ||
+        freely(prompt, REASON_SAMPLING, MAX_PLAN_TOKENS),
       writeFile: (prompt, again) =>
         freely(prompt, again ? BOLD_SAMPLING : REASON_SAMPLING, MAX_FILE_TOKENS),
     };

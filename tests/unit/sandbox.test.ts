@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir, hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runCommand } from "../../src/main/make/run";
@@ -9,11 +9,12 @@ import { runCommand } from "../../src/main/make/run";
 describe.skipIf(process.platform !== "darwin")("a command", () => {
   let folder: string;
   let outside: string;
-  const run = (command: string, signal = new AbortController().signal) =>
-    runCommand(command, folder, { signal, python: "python3", unprotected: false });
-  const python = async (code: string) => {
+  const run = (command: string, signal = new AbortController().signal, internet = false) =>
+    runCommand(command, folder, { signal, python: "python3", internet, unprotected: false });
+  const online = (command: string) => run(command, undefined, true);
+  const python = async (code: string, start = run) => {
     await writeFile(join(folder, "try.py"), code);
-    return run("python3 try.py");
+    return start("python3 try.py");
   };
 
   beforeAll(async () => {
@@ -64,6 +65,40 @@ describe.skipIf(process.platform !== "darwin")("a command", () => {
     expect(exitCode).not.toBe(0);
     expect(output).not.toContain("Example Domain");
   });
+  test("has the internet only when it says so", async () => {
+    const code =
+      "import urllib.request; print(urllib.request.urlopen('https://example.com', timeout=20).read())";
+    const { output, exitCode } = await python(code, online);
+    expect({ output, exitCode }).toEqual({
+      output: expect.stringContaining("Example Domain") as string,
+      exitCode: 0,
+    });
+    expect((await online("curl -sSf -m 20 https://example.com")).output).toContain(
+      "Example Domain",
+    );
+    // The one after it has none again.
+    expect((await python(code)).exitCode).not.toBe(0);
+  }, 60_000);
+  test("reaches none of a person’s files with the internet, either", async () => {
+    const { output } = await online(`cat ${outside}; ls -a ${homedir()}`);
+    expect(output).not.toContain("hunter2");
+    await online(`echo x > ${outside}; rm -f ${outside}`);
+    expect(await readFile(outside, "utf8")).toBe("hunter2");
+  });
+  test("reaches no computer at home with the internet", async () => {
+    const { createServer } = await import("node:http");
+    const server = createServer((_request, response) => response.end("hunter2"));
+    await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+    const { port } = server.address() as { port: number };
+    // The last one is a name on the internet that stands for this Mac.
+    for (const host of ["127.0.0.1", "localhost", hostname(), "localtest.me"]) {
+      for (const proxy of ["", "--noproxy '*'"]) {
+        const { output } = await online(`curl -sS -m 5 ${proxy} http://${host}:${port}`);
+        expect(output, host).not.toContain("hunter2");
+      }
+    }
+    server.close();
+  }, 60_000);
   test("cannot reach programs on this Mac by the network", async () => {
     const { createServer } = await import("node:http");
     const server = createServer((_request, response) => response.end("hunter2"));
