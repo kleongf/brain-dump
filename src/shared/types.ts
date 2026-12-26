@@ -1,4 +1,4 @@
-import type { Settings } from "./settings";
+import type { SearchService, Settings } from "./settings";
 
 export type NodeKind = "idea" | "question" | "todo" | "source";
 
@@ -44,6 +44,49 @@ export interface Note {
   text: string;
 }
 
+/** Something that the app found on the web for an idea. */
+export interface Finding {
+  id: string;
+  text: string;
+  /** What it was made from, word for word. */
+  sentence: string;
+  /** Of the page. */
+  title: string;
+  address: string;
+}
+
+export type LookStatus = "waiting" | "working" | "done" | "stopped" | "undone" | "error";
+
+/** One time that the app looked something up for an idea. */
+export interface Look {
+  id: string;
+  /** Null if the idea is gone. */
+  nodeId: string | null;
+  /** Of the idea, as it was then. */
+  title: string;
+  status: LookStatus;
+  /** The app began it, and not the user. */
+  alone: boolean;
+  /** Everything that went to the search service. */
+  searches: string[];
+  /** The pages that were read. */
+  pages: PageLink[];
+  /** How many findings it added, also if the user took some out since. */
+  found: number;
+  error: string | null;
+  createdAt: number;
+}
+
+/** What the app looks up in a space. */
+export interface Looking {
+  /** It looks into new ideas by itself. */
+  alone: boolean;
+  /** The newest first. */
+  looks: Look[];
+  /** Why it has to wait, such as a search service that refuses. */
+  problem: string | null;
+}
+
 /** The part of a dump that an idea came from. */
 export interface Passage {
   entryId: string;
@@ -74,6 +117,8 @@ export interface GraphNode {
   /** Only for a web page. */
   address: string | null;
   notes: Note[];
+  /** From the web. They change neither its links nor its topic. */
+  findings: Finding[];
   /** Only for a todo. */
   done: boolean;
   /** Only for a todo, in local time, such as "2026-12-31". */
@@ -267,6 +312,22 @@ export interface BrainApi {
   /** Take the ideas of a dump out again. Returns how many stay, because the
    * user edited them or they came up in other dumps too. */
   undoDump(id: string): Promise<number>;
+
+  getLooking(spaceId: SpaceId): Promise<Looking>;
+  onLooking(listener: (spaceId: SpaceId) => void): () => void;
+  /** Whether the app looks into the new ideas of a space by itself. */
+  setLookAlone(spaceId: SpaceId, on: boolean): Promise<void>;
+  /** Looks something up on the web for an idea, and adds what it finds. */
+  lookInto(nodeId: string): Promise<void>;
+  stopLook(id: string): Promise<void>;
+  /** Takes everything out again that it found. */
+  undoLook(id: string): Promise<void>;
+  /** The app does not add it again. */
+  deleteFinding(id: string): Promise<void>;
+  /** Only whether there is one. The key itself never comes back. */
+  hasSearchKey(service: SearchService): Promise<boolean>;
+  /** Tries it with one search first. Null takes it out. */
+  saveSearchKey(service: SearchService, key: string | null): Promise<void>;
 
   /** Best first. With no space, looks everywhere. */
   search(text: string, where: { spaceId: SpaceId } | null): Promise<SearchResult[]>;

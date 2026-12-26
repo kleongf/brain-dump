@@ -236,6 +236,10 @@ test("after a crash, dumps wait again and questions do not", () => {
   after.close();
 });
 
+const WITHOUT_LOOKS = `
+  DROP TABLE findings; DROP TABLE looks; DROP TABLE look_alone; DROP TRIGGER nodes_removed_findings;
+  DROP TABLE findings_fts;`;
+
 test("ideas from the first version stay, and get topics and new places", () => {
   const path = join(mkdtempSync(join(tmpdir(), "brain-")), "ideas.db");
   store = new BrainStore(path);
@@ -245,7 +249,7 @@ test("ideas from the first version stay, and get topics and new places", () => {
   const db = new DatabaseSync(path);
   // As it was in 0.1.1.
   db.exec(
-    `DROP TABLE alike; DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics;
+    `${WITHOUT_LOOKS} DROP TABLE alike; DROP TABLE topic_vectors; DROP TABLE topic_nodes; DROP TABLE topics;
      ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 2`,
   );
   db.close();
@@ -269,7 +273,9 @@ test("ideas from version 0.1.2 stay in their topics, and new ones say what they 
   store.savePlaces({ [ids[0]!]: [1, 2, 3] });
   store.close();
   const db = new DatabaseSync(path);
-  db.exec("DROP TABLE alike; ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 3");
+  db.exec(
+    `${WITHOUT_LOOKS} DROP TABLE alike; ALTER TABLE nodes DROP COLUMN about; PRAGMA user_version = 3`,
+  );
   db.close();
   store = new BrainStore(path);
   // Nobody asked yet what the old ones are about.
@@ -299,4 +305,76 @@ test("ideas from a newer version of the app are left alone", () => {
   db.close();
   expect(() => new BrainStore(path)).toThrow("newer version");
   expect(readdirSync(folder)).toContain("ideas.db");
+});
+
+describe("looking things up", () => {
+  const words = ({ title }: { title: string }) => title;
+  const fact = (sentence: string) => ({
+    text: `So: ${sentence}`,
+    sentence,
+    title: "A page",
+    address: "https://example.com/",
+  });
+  const finish = (id: string, ...sentences: string[]) =>
+    store.finishLook(id, { searches: ["words"], pages: [], findings: sentences.map(fact) });
+
+  test("an idea comes once, until it says something else", () => {
+    const { id } = dump([plan("tomatoes")]);
+    expect(store.addLooksFor(id, words)).toBe(1);
+    finish(store.nextLook()!.id);
+    expect(store.addLooksFor(id, words)).toBe(0);
+    store.updateNode(store.getGraph(null).nodes[0]!.id, { title: "red tomatoes" });
+    expect(store.addLooksFor(id, words)).toBe(1);
+  });
+
+  test("what the user asks for goes first", () => {
+    const { id } = dump([plan("a"), plan("b")]);
+    store.addLooksFor(id, words);
+    store.addLook(store.getGraph(null).nodes[1]!, "b", false);
+    expect(store.nextLook()).toMatchObject({ title: "b", alone: false });
+    expect(store.listLooks(null)).toHaveLength(2);
+  });
+
+  test("findings stay apart from notes, and those taken out do not come back", () => {
+    dump([plan("tomatoes")]);
+    const node = store.getGraph(null).nodes[0]!;
+    const lookAgain = (...sentences: string[]) => {
+      store.addLook(node, "tomatoes", false);
+      const { id } = store.nextLook()!;
+      finish(id, ...sentences);
+      return id;
+    };
+    const first = lookAgain("They like acid soil.", "They like sun.");
+    const before = store.getNode(node.id)!;
+    expect(before).toMatchObject({ notes: [], edited: false });
+    expect(store.searchFindings(["acid"])).toEqual([node.id]);
+    expect(store.searchWords(["acid"])).toEqual([]);
+    store.deleteFinding(before.findings[0]!.id);
+    expect(store.searchFindings(["acid"])).toEqual([]);
+    lookAgain("They like acid soil.", "They like coffee.");
+    const told = () => store.getNode(node.id)!.findings.map(({ sentence }) => sentence);
+    expect(told()).toEqual(["They like sun.", "They like coffee."]);
+    // It should not be told in other words either.
+    expect(store.knownFor(node.id)).toContain("So: They like acid soil.");
+    store.undoLook(first);
+    expect(told()).toEqual(["They like coffee."]);
+    expect(store.getLook(first)).toMatchObject({ status: "undone" });
+    // The log stays, because it says what was sent to the web.
+    store.deleteNode(node.id);
+    expect(store.listLooks(null)).toHaveLength(2);
+    expect(store.searchFindings(["coffee"])).toEqual([]);
+  });
+
+  test("turned off, a space forgets what was waiting, except what the user asked for", () => {
+    const space = store.createSpace("Garden");
+    store.setLookAlone(space.id, true);
+    expect([store.looksAlone(space.id), store.looksAlone(null)]).toEqual([true, false]);
+    const here = dump([plan("a"), plan("b")], space.id);
+    store.addLooksFor(here.id, words);
+    store.addLooksFor(dump([plan("c")]).id, words);
+    store.addLook(store.getGraph(space.id).nodes[1]!, "b", false);
+    store.setLookAlone(space.id, false);
+    expect(store.listLooks(space.id).map(({ title }) => title)).toEqual(["b"]);
+    expect(store.listLooks(null)).toHaveLength(1);
+  });
 });

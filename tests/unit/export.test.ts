@@ -10,6 +10,7 @@ const node = (id: string, title: string, more: Partial<GraphNode> = {}): GraphNo
   about: null,
   address: null,
   notes: [],
+  findings: [],
   done: false,
   due: null,
   mentions: 1,

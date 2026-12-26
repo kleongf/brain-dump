@@ -1,7 +1,7 @@
 import type { GraphNode, NodeChanges, NodeKind, Passage } from "@shared/types";
 import { ExternalLink, FolderInput, Plus, Trash2, Unlink, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { textButton } from "../components/buttons";
+import { smallButton, textButton } from "../components/buttons";
 import DeleteDialog, { type Question } from "../components/DeleteDialog";
 import KindMark, { KIND_NAMES } from "../components/KindMark";
 import { Choices } from "../components/SettingControls";
@@ -9,6 +9,7 @@ import { showError } from "../errors";
 import MoveMenu from "../spaces/MoveMenu";
 import { openNode, useStore } from "../store";
 import { EditableText, TextBox } from "./EditableText";
+import Findings from "./Findings";
 import LinkPicker from "./LinkPicker";
 
 /** Everything about the open idea. */
@@ -17,8 +18,6 @@ export default function NodePanel() {
   return node ? <Panel key={node.id} node={node} /> : null;
 }
 
-const smallButton =
-  "flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover-2 hover:text-ink focus-visible:opacity-100";
 const footButton =
   "flex h-7 items-center gap-1.5 rounded-control px-2 text-[12.5px] text-ink-3 hover:bg-hover";
 const heading = "mb-1 text-[12px] font-medium text-ink-3";
@@ -76,6 +75,7 @@ function Panel({ node }: { node: GraphNode }) {
         )}
       </header>
       <Notes node={node} />
+      {node.kind !== "source" && <Findings node={node} />}
       <Links node={node} />
       <Passages node={node} />
       <footer className="mt-auto flex gap-1">
@@ -131,12 +131,7 @@ function Kind({ node }: { node: GraphNode }) {
       {node.kind === "todo" && (
         <div className="flex w-full items-center gap-4 text-[13px]">
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={node.done}
-              onChange={(event) => change(node.id, { done: event.target.checked })}
-              className="size-4 accent-(--accent-fill)"
-            />
+            <DoneBox node={node} />
             Done
           </label>
           <label className="flex items-center gap-2 text-ink-2">
@@ -156,6 +151,31 @@ function Kind({ node }: { node: GraphNode }) {
         </div>
       )}
     </div>
+  );
+}
+
+function DoneBox({ node }: { node: GraphNode }) {
+  const [done, setDone] = useState(node.done);
+  const [saved, setSaved] = useState(node.done);
+  // It can also be checked off in the list.
+  if (saved !== node.done) {
+    setSaved(node.done);
+    setDone(node.done);
+  }
+  return (
+    <input
+      type="checkbox"
+      checked={done}
+      onChange={({ target }) => {
+        // Otherwise it would spring back until it is saved.
+        setDone(target.checked);
+        window.brain.updateNode(node.id, { done: target.checked }).catch((error: unknown) => {
+          setDone(node.done);
+          showError(error);
+        });
+      }}
+      className="size-4 accent-(--accent-fill)"
+    />
   );
 }
 

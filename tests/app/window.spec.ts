@@ -2,6 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
 import { fill } from "./old";
+import { Website } from "./website";
 
 async function problems(page: Page): Promise<string[]> {
   // Text that is fading in has too little contrast for a moment.
@@ -67,6 +68,34 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.page.keyboard.press("Meta+,");
     await expect(app.page.getByRole("heading", { name: "Shortcuts" })).toBeVisible();
     await check("settings");
+  });
+
+  test(`what was looked up is readable in the ${colorScheme} theme`, async ({ app }, info) => {
+    const website = new Website();
+    await app.open({ BRAIN_WEBSITE: await website.open() });
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const check = async (name: string) => {
+      expect.soft(await problems(app.page), name).toEqual([]);
+      await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
+    };
+    await app.page.getByRole("switch", { name: "Look things up" }).click();
+    await app.dump("Grow tomatoes in small pots. Call my brother.");
+    await expect(app.page.getByText("Found something for 1 idea")).toBeVisible();
+    await app.node("Grow tomatoes in small pots").click();
+    await expect(app.panel.getByRole("list", { name: "Found on the web" })).toBeVisible();
+    await check("found");
+    await app.page.getByRole("button", { name: "Show what was looked up" }).click();
+    await check("looked-up");
+    await app.page.keyboard.press("Escape");
+    website.refusing = true;
+    await app.panel.getByRole("button", { name: "Look again" }).click();
+    await expect(app.panel.getByText(/Later/)).toBeVisible();
+    await check("waiting");
+    await app.page.keyboard.press("Meta+,");
+    await app.page.getByRole("radio", { name: "Tavily" }).click();
+    await app.page.getByLabel("Tavily key").scrollIntoViewIfNeeded();
+    await check("search-setting");
+    website.close();
   });
 
   test(`a long history is readable in the ${colorScheme} theme`, async ({ app }, info) => {

@@ -9,12 +9,15 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  net,
   protocol,
+  safeStorage,
   session,
   shell,
   systemPreferences,
 } from "electron";
 import { EVENTS, type Request } from "@shared/channels";
+import { SEARCH_SERVICES, type SearchService } from "@shared/settings";
 import {
   type AppStatus,
   type BrainApi,
@@ -31,12 +34,15 @@ import {
 import { Brain } from "./brain";
 import { BrainStore } from "./db";
 import { exportGraph } from "./export";
+import { Looker } from "./looker";
 import { ChatModel, MeaningModel, SpeechModel } from "./models";
 import { openPage } from "./page";
 import { readFileInBackground } from "./read-file";
+import { SearchKeys } from "./search-keys";
 import { SettingsFile } from "./settings";
 import { prepare, type SetupPaths } from "./setup";
 import { Updates } from "./updates";
+import { openWeb, placesIn, searchWith } from "./web";
 
 // Now and then, Node loses this one while it starts, and then cannot load its
 // own Request and Response. The window would stay blank until the next launch.
@@ -48,6 +54,9 @@ const APP_ORIGIN = "app://brain";
 if (process.env.BRAIN_DATA_DIR) {
   app.setPath("userData", process.env.BRAIN_DATA_DIR);
   app.setPath("logs", join(process.env.BRAIN_DATA_DIR, "logs"));
+  // They also stay out of the keychain, which would ask for a password.
+  app.commandLine.appendSwitch("use-mock-keychain");
+  app.commandLine.appendSwitch("password-store", "basic");
 }
 
 // Tests run without a window on screen, a Dock icon, or taking the keyboard, so
@@ -311,8 +320,44 @@ function main(): void {
       meaning: (texts, as) => meaning.read(texts, as),
       meaningReady: () => meaning.state.state === "ready",
     },
-    { onEntry: (entry) => send(EVENTS.entry, entry), onGraph: graphChanged, log },
+    {
+      onEntry: (entry) => send(EVENTS.entry, entry),
+      onGraph: graphChanged,
+      onSorted: (entry) => looker.sorted(entry),
+      log,
+    },
   );
+
+  const searchPlaces = placesIn(process.env.BRAIN_WEBSITE);
+  if (process.env.BRAIN_DATA_DIR && process.platform === "linux") {
+    safeStorage.setUsePlainTextEncryption(true);
+  }
+  const keys = new SearchKeys(join(dataFolder, "search-keys.json"), safeStorage, log);
+  const search = (
+    service: SearchService,
+    key: string | null,
+    words: string,
+    signal: AbortSignal,
+  ) => {
+    const fetch = (url: string, init: RequestInit) => net.fetch(url, init);
+    return searchWith(service, words, { key, fetch, places: searchPlaces, signal });
+  };
+  const looker = new Looker({
+    store,
+    model: (signal) => brain.asked(signal),
+    web: (signal) => {
+      const { searchService } = settings.current;
+      const find = (words: string) => search(searchService, keys.get(searchService), words, signal);
+      return openWeb(find, searchPlaces, signal);
+    },
+    onLooking: (spaceId) => send(EVENTS.looking, spaceId),
+    onGraph: graphChanged,
+    log,
+  });
+  const searchService = (name: unknown): SearchService => {
+    if (!Object.hasOwn(SEARCH_SERVICES, text(name))) throw new Error("Invalid search service.");
+    return name as SearchService;
+  };
 
   let preparing = false;
   const startModels = async () => {
@@ -373,7 +418,10 @@ function main(): void {
   const handlers: Handlers = {
     getSettings: () => settings.current,
     changeSettings: (changes) => {
+      const before = settings.current.searchService;
       nativeTheme.themeSource = settings.change(changes).mode;
+      // The other one may not refuse.
+      if (settings.current.searchService !== before) looker.start();
     },
     getStatus: () => {
       // The window works, so an update that was just installed can stay.
@@ -466,6 +514,23 @@ function main(): void {
     retryEntry: (id) => brain.retry(text(id)),
     undoDump: (id) => brain.undo(text(id)),
 
+    getLooking: (spaceId) => looker.state(space(spaceId)),
+    setLookAlone: (spaceId, on) => looker.setAlone(space(spaceId), on === true),
+    lookInto: (nodeId) => looker.look(text(nodeId)),
+    stopLook: (id) => looker.stop(text(id)),
+    undoLook: (id) => looker.undo(text(id)),
+    deleteFinding: (id) => looker.deleteFinding(text(id)),
+    hasSearchKey: (service) => keys.has(searchService(service)),
+    saveSearchKey: async (name, key) => {
+      const service = searchService(name);
+      const wanted = key === null ? null : text(key, 500).trim();
+      if (wanted === "") throw new Error("There is no key.");
+      // Any words will do. These say nothing about the person.
+      if (wanted) await search(service, wanted, "weather", new AbortController().signal);
+      keys.set(service, wanted);
+      looker.start();
+    },
+
     search: (words, where) => {
       const { spaceId } = (where ?? {}) as Record<string, unknown>;
       return brain.search(text(words, 500), where === null ? null : { spaceId: space(spaceId) });
@@ -554,6 +619,7 @@ function main(): void {
   const openWindow = () => createWindow(log, () => updates.hold(false));
   openWindow();
   brain.start();
+  looker.start();
   void startModels();
 
   app.on("activate", () => {
@@ -568,6 +634,7 @@ function main(): void {
   });
   app.on("will-quit", () => {
     updates.close();
+    looker.close();
     brain.close();
     chat.stop();
     speech.stop();

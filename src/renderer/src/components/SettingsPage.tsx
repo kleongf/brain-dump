@@ -16,6 +16,7 @@ import { type CSSProperties, type KeyboardEvent, useState } from "react";
 import { keysOf, problemWith, showKeys } from "../keys";
 import { changeSettings, useSettings } from "../settings";
 import { setSettingsOpen } from "../store";
+import LookingUp from "./LookingUp";
 import PageFrame from "./PageFrame";
 import Part from "./Part";
 import { Choices, Row, Rows, Toggle } from "./SettingControls";
@@ -36,6 +37,7 @@ export default function SettingsPage() {
       </div>
       <Appearance />
       <Writing />
+      <LookingUp />
       <Shortcuts />
       <Updates />
     </PageFrame>

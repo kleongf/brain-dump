@@ -9,6 +9,13 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 export const SEND_KEYS = ["enter", "command-enter"] as const;
 export type SendKeys = (typeof SEND_KEYS)[number];
 
+/** Where the app looks things up. */
+export const SEARCH_SERVICES = {
+  duckduckgo: { name: "DuckDuckGo", takesKey: false },
+  tavily: { name: "Tavily", takesKey: true },
+} satisfies Record<string, { name: string; takesKey: boolean }>;
+export type SearchService = keyof typeof SEARCH_SERVICES;
+
 /** Every color in the app is mixed from these numbers, in styles.css. */
 export interface Palette {
   /** An OKLCH hue, from 0 to 360. */
@@ -57,6 +64,7 @@ export interface Settings {
   sendKeys: SendKeys;
   /** Shows the most useful keys under the text box. */
   keyHints: boolean;
+  searchService: SearchService;
   /** Asks GitHub for a new version now and then. */
   checkUpdates: boolean;
   /** Only the shortcuts that were changed. */
@@ -70,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textSize: "medium",
   sendKeys: "enter",
   keyHints: true,
+  searchService: "duckduckgo",
   checkUpdates: true,
   keys: {},
 };
@@ -94,6 +103,7 @@ const CHECKS: { [Name in keyof Settings]: (value: unknown) => boolean } = {
   textSize: oneOf(TEXT_SIZES),
   sendKeys: oneOf(SEND_KEYS),
   keyHints: isBoolean,
+  searchService: oneOf(Object.keys(SEARCH_SERVICES)),
   checkUpdates: isBoolean,
   keys: isKeys,
 };
