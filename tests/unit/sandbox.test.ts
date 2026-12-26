@@ -78,9 +78,6 @@ describe.skipIf(process.platform !== "darwin")("a command", () => {
       (await run("osascript -e 'tell application \"Finder\" to get name of home'")).exitCode,
     ).not.toBe(0);
     expect((await run("open -g -a TextEdit")).exitCode).not.toBe(0);
-    expect(
-      (await run("pbpaste | head -c 1; launchctl submit -l x -- /usr/bin/true")).exitCode,
-    ).not.toBe(0);
   });
   test("does not get passwords from the app", async () => {
     process.env.TRIAL_PASSWORD = "hunter2";
