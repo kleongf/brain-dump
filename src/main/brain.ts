@@ -26,11 +26,13 @@ import {
   MAX_IDEA_TOKENS,
   MAX_FILE_TOKENS,
   MAX_LOOK_TOKENS,
+  MAX_MEANT_TOKENS,
   MAX_PLAN_TOKENS,
   MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
   NAMED_FROM,
   REASON_SAMPLING,
+  REMEMBERED,
   SAME_FROM,
   SAME_LIKELY,
   USUAL_LIKENESS,
@@ -48,6 +50,16 @@ import {
   type Seen,
   type Vector,
 } from "./graph/find";
+import {
+  leans,
+  leansPrompts,
+  type Meant,
+  meantPrompt,
+  meantSchema,
+  readMeant,
+  readTalk,
+  type Talk,
+} from "./graph/follow";
 import { findIdeas } from "./graph/ideas";
 import type { Asked } from "./graph/look";
 import type { Maker } from "./make/steps";
@@ -95,6 +107,7 @@ const CATCH_UP = 16;
 const PATIENCE_MS = 150;
 
 const NOTHING_FOUND = "Nothing here is about that yet.";
+const NOTHING_ELSE = "Nothing else here is about that yet.";
 
 /** Turns dumps into graphs, and answers questions about them. */
 export class Brain {
@@ -640,54 +653,100 @@ export class Brain {
   private async lookAt(
     question: string,
     spaceId: SpaceId,
+    pointedAt: string[],
+    except: Set<string>,
   ): Promise<{ node: GraphNode; likeness: number }[]> {
-    const lists = [this.store.searchWords(searchWords(question), spaceId, LOOKED_AT)];
+    const most = LOOKED_AT + except.size;
+    const lists = [this.store.searchWords(searchWords(question), spaceId, most)];
     const alike = new Map<string, number>();
     if (this.models.meaningReady()) {
       const [vector] = await this.models.meaning([question], "question");
       const vectors = this.store.getVectors(spaceId);
       for (const one of vectors) alike.set(one.id, likeness(vector!, one.vector));
-      lists.push(nearest(vector!, vectors, LOOKED_AT, LOOKED_AT_FROM).map(({ id }) => id));
+      lists.push(nearest(vector!, vectors, most, LOOKED_AT_FROM).map(({ id }) => id));
     }
+    const fresh = lists.map((ids) => ids.filter((id) => !except.has(id)));
     return this.store
-      .getNodes(merge(lists, LOOKED_AT))
+      .getNodes([...new Set([...pointedAt, ...merge(fresh, LOOKED_AT)])])
       .map((node) => ({ node, likeness: alike.get(node.id) ?? USUAL_LIKENESS }));
+  }
+
+  /** What a question means that goes on from the answers before it. Null if it does not. */
+  private async goesOn(
+    entry: Entry,
+    signal: AbortSignal,
+  ): Promise<{ talk: Talk; meant: Meant } | null> {
+    const turns = this.store.questionsBefore(entry, REMEMBERED).map(({ text, answer, found }) => ({
+      question: text,
+      answer,
+      found: found.map((id) => this.store.getNode(id)),
+    }));
+    if (!turns.length) return null;
+    const talk = readTalk(turns);
+    return this.turns.take(true, signal, async () => {
+      const server = await this.models.chat(signal);
+      const yes = await fewAtOnce(leansPrompts(talk, entry.text), async (prompt) =>
+        yesOf(await weigh(server, prompt, signal)),
+      );
+      if (!leans(yes)) return null;
+      const { text } = await write(server, meantPrompt(talk, entry.text), {
+        sampling: REASON_SAMPLING,
+        maxTokens: MAX_MEANT_TOKENS,
+        schema: meantSchema(talk),
+        signal,
+      });
+      return { talk, meant: readMeant(text, talk, entry.text) };
+    });
   }
 
   private async answer(entry: Entry, signal: AbortSignal): Promise<void> {
     const current: Entry = { ...entry, status: "working" };
     this.save(current);
-    const maybe = await this.lookAt(entry.text, entry.spaceId);
-    if (!maybe.length) {
-      this.save({ ...current, status: "done", answer: NOTHING_FOUND });
+    const before = await this.goesOn(entry, signal);
+    const question = before?.meant.question ?? entry.text;
+    // What the person points at belongs in the answer, whatever a search says.
+    const pointedAt = before?.meant.ideas.map(({ id }) => id) ?? [];
+    const wants = before?.meant.wants;
+    const known = new Set(wants === "others" ? before?.talk.ideas.map(({ id }) => id) : []);
+    const nothing = known.size ? NOTHING_ELSE : NOTHING_FOUND;
+    // The last answer in another way needs no more than its own ideas.
+    const isAgain = wants === "again" && pointedAt.length > 0;
+    const maybe = isAgain ? [] : await this.lookAt(question, entry.spaceId, pointedAt, known);
+    if (!maybe.length && !isAgain) {
+      this.save({ ...current, status: "done", answer: nothing });
       return;
     }
     await this.turns.take(true, signal, async () => {
       const server = await this.models.chat(signal);
       const rated = await fewAtOnce(maybe, async (one) => {
-        const prompt = fitsPrompt(entry.text, seenOf(one.node));
+        const prompt = fitsPrompt(question, seenOf(one.node));
         return { ...one, likely: yesOf(await weigh(server, prompt, signal)) };
       });
-      const nodes = chooseAnswers(rated).map(({ node }) => node);
+      const fitting = chooseAnswers(rated).map(({ node }) => node.id);
+      const nodes = this.store.getNodes([...new Set([...pointedAt, ...fitting])].slice(0, FOUND));
       if (!nodes.length) {
-        this.save({ ...current, status: "done", answer: NOTHING_FOUND });
+        this.save({ ...current, status: "done", answer: nothing });
         return;
       }
       // They light up in the graph before the first word is written.
       current.found = nodes.map(({ id }) => id);
       this.save(current);
       let shown = 0;
-      const { text } = await write(server, askPrompt(entry.text, nodes), {
-        sampling: ANSWER_SAMPLING,
-        maxTokens: MAX_ANSWER_TOKENS,
-        signal,
-        onText: (soFar) => {
-          current.answer = soFar;
-          if (Date.now() - shown < SHOW_EVERY_MS) return;
-          shown = Date.now();
-          this.save(current);
+      const { text } = await write(
+        server,
+        askPrompt(question, nodes, isAgain ? before?.talk : undefined),
+        {
+          sampling: ANSWER_SAMPLING,
+          maxTokens: MAX_ANSWER_TOKENS,
+          signal,
+          onText: (soFar) => {
+            current.answer = soFar;
+            if (Date.now() - shown < SHOW_EVERY_MS) return;
+            shown = Date.now();
+            this.save(current);
+          },
         },
-      });
+      );
       this.save({ ...current, status: "done", answer: text });
     });
   }

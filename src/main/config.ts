@@ -78,6 +78,14 @@ export const ANSWER_FROM = 0.3;
 /** Those that fit this much worse than the best one are left out. */
 export const ANSWER_BESIDE_BEST = 0.2;
 export const MAX_ANSWER_TOKENS = 700;
+/** How many questions from before the model gets to read with a new one. */
+export const REMEMBERED = 3;
+/** How sure the model has to be, on average over three ways to ask, that a
+ * question goes on from the last answers. Otherwise it is answered as if it were
+ * the first. From tests/lab, with the first set of talks. Rather too low than too
+ * high: a question that was complete already mostly comes through unharmed. */
+export const LEANS_FROM = 0.41;
+export const MAX_MEANT_TOKENS = 200;
 
 /**
  * Topics are ideas that pull each other together. A link pulls with a strength

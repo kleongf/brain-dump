@@ -90,9 +90,30 @@ def name(prompt: str) -> str:
     return f"All about {max(words, key=words.count)}" if words else "?"
 
 
+def goes_on(system: str, prompt: str) -> str:
+    """Only words such as "one" and "those" point back. "The second one" is number 2, and "those" are all."""
+    question = prompt.split("They type now: ")[-1].split("\n")[0]
+    points = re.search(r"\b(one|it|those|else|shorter)\b", question)
+    if "Answer only yes or no" in system:
+        return "yes" if points else "no"
+    last = prompt.split("The ideas of the last answer:\n")[-1].split("\n\n")[0]
+    titles = re.findall(r"^\d+\. (.+?)(?: \(.*\))?$", last, re.M)
+    place = next((at for at, word in enumerate(["first", "second", "third"]) if word in question), None)
+    meant = list(range(len(titles))) if place is None else [place] if place < len(titles) else []
+    names = " and ".join(titles[at] for at in meant)
+    if "else" in question or "shorter" in question:
+        asked = re.findall(r"^They asked: (.+)$", prompt, re.M)[0]
+        wants = "others" if "else" in question else "again"
+        return json.dumps({"wants": wants, "ideas": [], "question": f"{asked} {question}"})
+    return json.dumps({"wants": "these", "ideas": [at + 1 for at in meant],
+                       "question": re.sub(r"(the \w+ )?\b(one|it|those)\b", names, question)})  # fmt: skip
+
+
 def answer(prompt: str) -> str:
-    ideas = re.findall(r"^(\d+)\. (.+)$", prompt, re.M)
+    ideas = re.findall(r"^(\d+)\. (.+)$", prompt.split("Their ideas:\n")[-1], re.M)
     question = prompt.split("Their question: ")[-1]
+    if "What was said before:" in prompt:
+        return f"Shorter: {ideas[0][1]} [1]."
     if "slowly" in question:
         return " ".join(f"word{i}" for i in range(400))
     used = " and ".join(f"{title} [{number}]" for number, title in ideas[:2])
@@ -247,6 +268,7 @@ class Handler(BaseHTTPRequestHandler):
                 sort(prompt, most) if prompt.startswith("The dump:")
                 else sort(prompt, most, again=True) if prompt.startswith("Some of what")
                 else fits(prompt) if prompt.startswith("They look for:")
+                else goes_on(system, prompt) if "They type now: " in prompt
                 else is_todo(prompt) if prompt.startswith("They said:")
                 else abouts(prompt) if prompt.startswith("What they said:")
                 else name(prompt) if prompt.startswith("The group:")
