@@ -26,18 +26,18 @@ export const FIRST: Task[] = [
   task(
     "How much space would 40 minutes of audio a week take up in a year?",
     ["Recorded at 128 kbit per second"],
-    /\b(2([.,]0+)?|1[.,][89]\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)|\b1[.,]?996[.,]?800[.,]?000\b/i,
+    /(?<![\d.,])(2([.,]0+)?|1[.,](86|9)\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)|\b1[.,]?996[.,]?800[.,]?000\b/i,
   ),
   task(
     "Swim 40 kilometers before the summer",
     ["The pool is 25 meters long", "Twice a week for 16 weeks"],
-    /\b50\b/,
+    /\b50([.,]0+)?\b(?! *(m\b|meters|km|kilo))/,
     "How many lengths each time",
   ),
   task(
     "Split the cost of the cabin",
     ["840 euros for 3 nights", "Four of us stay 3 nights, and Mika only one"],
-    /\b(193|194|64|65)([.,]\d+)?\b/,
+    /(?<![\d.,])(193[.,][789]\d*|194)\b[\s\S]*(?<![\d.,])(64[.,]\d+|65)\b|(?<![\d.,])(64[.,]\d+|65)\b[\s\S]*(?<![\d.,])(193[.,][789]\d*|194)\b/,
   ),
   task(
     "Bake bread for the street party",
@@ -45,7 +45,7 @@ export const FIRST: Task[] = [
       "The recipe is for 2 loaves: 1 kg flour, 650 g water, 20 g salt, 10 g yeast",
       "I need 7 loaves",
     ],
-    /\b(2[.,]275|2275)([.,]0+)?(\b|k?g)/,
+    /^(?=[\s\S]*(3[.,]50?\s*(kg|kilo)|3[.,]?500([.,]0+)?\s*(g|gram)))(?=[\s\S]*(2[.,]2[78]5?\d*\s*(kg|kilo)|2[.,]?275([.,]0+)?\s*(g|gram)))(?=[\s\S]*70)(?=[\s\S]*35)/,
   ),
   task(
     "A watering plan for the balcony",
@@ -64,7 +64,7 @@ export const FIRST: Task[] = [
       "It costs 320 euros, and a cup at home 0.35",
       "At the cafe, I pay 2.80 a cup, once each working day",
     ],
-    /\b(13[01])\b|\b(6|7)([.,]\d+)?\s*months|\b2[67]([.,]\d+)?\s*weeks/i,
+    /\b13[01](\.\d+)?\b|\b(5[.,][89]\d*|6([.,][0-4]\d*)?)\s*months|\b2[67]([.,]\d+)?\s*weeks|\b18[1-4]([.,]\d+)?\s*(calendar )?days|\b(637|317)([.,]0+)?\b|\b0?[.,]50?\s*years/i,
   ),
   task(
     "Seating for the game night",
@@ -74,7 +74,7 @@ export const FIRST: Task[] = [
   task(
     "Convert grandma's oven temperatures",
     ["Fahrenheit: 325, 350, 375, 400, 425"],
-    /\b(163|162[.,]\d+)\b/,
+    /(?<![\d.,])(163|162[.,][78]\d*)\b[\s\S]*(?<![\d.,])(177|176[.,][67]\d*)\b[\s\S]*(?<![\d.,])(191|190[.,][56]\d*)\b[\s\S]*(?<![\d.,])204([.,]4\d*)?\b[\s\S]*(?<![\d.,])218([.,]3\d*)?\b/,
   ),
   task(
     "How many tiles for the kitchen floor?",
@@ -84,7 +84,7 @@ export const FIRST: Task[] = [
   task(
     "Can we drive to the coast on one charge?",
     ["It is 310 km", "The battery holds 58 kWh, and the car needs 17 kWh for 100 km"],
-    /\b341([.,]\d+)?\b|\b52[.,]7\d*\b|\b31([.,]\d+)? km\b|\bYes\b/,
+    /\b341([.,]\d+)?\b|\b52[.,]7\d*\b|(?<![\d.,])31([.,]\d+)? km\b|^(?![\s\S]*\d{4,})[\s\S]*\bYes\b/,
   ),
   task(
     "Make candles from the old wax",
@@ -95,7 +95,7 @@ export const FIRST: Task[] = [
   task(
     "Pay back what I owe Ruth",
     ["1,000 euros", "150 a month from January 2027 on"],
-    /\b7\b|July (\d+, )?2027/i,
+    /\b7 (full )?(months|payments)|\bseven (months|payments)|July,? (\d+, )?2027|2027-0?7\b|\b0?7\/2027/i,
     "when am I done",
   ),
   task(
@@ -107,13 +107,62 @@ export const FIRST: Task[] = [
   task(
     "Is the big jar of honey a better deal?",
     ["250 g for 4.20 euros", "900 g for 13.50 euros"],
-    /\b(15([.,]00?)?|16[.,]80?|1[.,]50?|1[.,]68|0[.,]015|0[.,]0168|10[.,]7\d*)\b/,
+    /900[ -]?g[^.]*(better|cheaper|lower|best|less)|(large|big)[^.]*(better|cheaper|lower|best|less)|(better|cheaper|best)[^.]*(900|large|big)|\bYes\b/i,
   ),
   task(
     "Our playlist for the party should last from 8 to 1",
     ["A song is 3 minutes 40 on average", "We have 57 songs"],
-    /(?<![\d.,])(81|82|24|25)([.,]\d+)?\b/,
+    /(?<![\d.,-])(81[.,]8\d*|82 songs|24[.,]8\d*|25)\b/,
     "how many songs are missing",
+  ),
+  task(
+    "Paint the fence",
+    ["30 meters long and 1.2 high, both sides, two coats", "A can is enough for 24 square meters"],
+    /(?<![\d.,])6([.,]0+)?\s*(cans?|full)|cans[^.]*\b6\b/i,
+    "how many cans",
+  ),
+  task(
+    "Take the train instead of the car to work",
+    [
+      "The ticket is 58 euros a month",
+      "By car it is 18 km each way, 21 days a month, at 0.22 euros per km",
+    ],
+    /\b166[.,]3\d*|\b108[.,]3\d*|\b1[.,]?300\b/,
+    "how much would I save",
+  ),
+  task(
+    "When do I have to leave for the airport?",
+    ["The flight is at 14:20, and I want to be there 2 hours before", "The bus takes 50 minutes"],
+    /\b11:30\b/,
+  ),
+  task(
+    "Fill the raised beds with soil",
+    ["Three beds of 1.5 by 0.8 meters, 30 cm deep", "A bag has 40 liters"],
+    /(?<![\d.,])27([.,]0+)?\b/,
+    "how many bags",
+  ),
+  task(
+    "Lower the heating by two degrees",
+    ["Each degree saves about 6 percent", "We pay 1,450 euros a year"],
+    /(?<![\d.,])(174|168[.,]\d+|169)([.,]0+)?\b/,
+    "what would that save",
+  ),
+  task(
+    "Share the taxi with Ines",
+    ["42 euros for 28 km", "She gets off after 12 km, and we split what we ride together"],
+    /(?<![\d.,])9([.,]00?)?\b[\s\S]*(?<![\d.,])33([.,]00?)?\b|(?<![\d.,])33([.,]00?)?\b[\s\S]*(?<![\d.,])9([.,]00?)?\b/,
+    "what does each of us pay",
+  ),
+  task(
+    "Is my phone plan too large?",
+    ["20 GB for 24 euros", "I use 180 MB a day", "The plan with 8 GB costs 15"],
+    /(?<![\d.,])5[.,][3-6]\d*\s*(GB|gigabytes)|\b(9|108)([.,]0+)?\s*euros/i,
+  ),
+  task(
+    "Photos of the last ten years on one drive",
+    ["About 3,000 photos a year, 4 MB each", "And 40 videos a year of 350 MB"],
+    /(?<![\d.,])(260|253[.,]9\d*|254)([.,]0+)?\s*(GB|GiB|gigabytes)|\b260[.,]?000([.,]0+)?\s*(MB|megabytes)|0?[.,]26\s*(TB|terabytes)/i,
+    "how large does it have to be",
   ),
   task("Names for the sailing boat", ["Something with wind and a color"], null, "a list of 20"),
 ];

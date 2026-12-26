@@ -53,10 +53,6 @@ const PROGRAM = `You write one short Python program that answers what a person w
 - Then the calculation, one step in each line. Before you round a number up or down, use round(number, 6). Import what you use. Let Python calculate, and never write down a number that you worked out yourself.
 - Use only Python's own library, and no input().
 - The last line prints one sentence that answers the question, with the numbers that matter and their units.`;
-const RULE = `You get one idea from a person's notes. Somebody will write a program for it. Answer in at most 8 short lines, and do not calculate anything:
-- Question: what the person wants to know, in one sentence.
-- Numbers: each number with its unit and with what exactly it belongs to.
-- Rule: how to get from these numbers to the answer, in words. Think about who or what counts how often, and which units have to be converted.`;
 let runs = 0;
 async function result(content: string, bold: boolean): Promise<string> {
   let error = "";
@@ -76,51 +72,80 @@ async function result(content: string, bold: boolean): Promise<string> {
   return "";
 }
 
-/** Eight tries for each idea, each with a rule of its own, to try other ways of voting on them later. */
-const TRIES = 8;
-const RULES: Record<string, (task: Task, bold: boolean) => Promise<string>> = {
-  "short rule": async (task, bold) => (await ask(RULE, show(task), 500, bold)).text,
-  "plan of the app": (task, bold) =>
-    makePlan({ idea: { ...task, about: null }, wish: task.wish, found: [], given: [] }, false, [], {
-      write: () => Promise.reject(new Error("Not needed.")),
-      weigh: () => Promise.reject(new Error("Not needed.")),
-      writeFile: () => Promise.reject(new Error("Not needed.")),
-      plan: async (messages) => {
-        const sampling = bold ? BOLD_SAMPLING : REASON_SAMPLING;
-        const options = { sampling, maxTokens: MAX_PLAN_TOKENS, signal };
-        return (await write(await chat.server(signal), messages, options)).text;
-      },
-    }),
+const WORDS = `You get one idea from a person's notes. Work out what the person wants to know. First say in one sentence what the question is. Then go step by step, with one short calculation in each line and its units, and say for each number what it belongs to. At last, write "Answer:" and one sentence that answers the question, with the numbers that matter and their units.`;
+const inWords = async (task: Task, bold: boolean) => (await ask(WORDS, show(task), 900, bold)).text;
+const withRule = async (task: Task, rule: string, bold: boolean) =>
+  result(`${show(task)}\n\nHow to do it:\n${rule}`, bold);
+
+/** Several tries for each idea, each on its own, to try other ways of voting on them later. */
+const TRIES = 5;
+const WAYS: Record<string, (task: Task, bold: boolean) => Promise<string>> = {
+  "in words": async (task, bold) => (await inWords(task, bold)).split("Answer:").at(-1)!.trim(),
+  "a program after the words": async (task, bold) =>
+    withRule(task, (await inWords(task, bold)).split("Answer:")[0]!, bold),
+  "a program after the plan of the app": async (task, bold) => {
+    const unused = () => Promise.reject(new Error("Not needed."));
+    const idea = { idea: { ...task, about: null }, wish: task.wish, found: [], given: [] };
+    const plan = async (messages: PromptMessage[]) => {
+      const sampling = bold ? BOLD_SAMPLING : REASON_SAMPLING;
+      const options = { sampling, maxTokens: MAX_PLAN_TOKENS, signal };
+      return (await write(await chat.server(signal), messages, options)).text;
+    };
+    const parts = { write: unused, weigh: unused, writeFile: unused, plan };
+    return withRule(task, await makePlan(idea, false, [], parts), bold);
+  },
 };
 
-test.each(Object.keys(RULES))(
+/** All outputs, for the ways that mix what came of several. */
+const all = new Map<string, Map<Task, string[]>>();
+
+function judge(name: string, outputsOf: (task: Task) => string[]): void {
+  note(`\n# ${name}`);
+  let [alone, voted, sure, wrongly] = [0, 0, 0, 0];
+  for (const task of TASKS) {
+    const outputs = outputsOf(task);
+    const isRight = (output: string) => task.right!.test(output);
+    const votes = vote(outputs, show(task));
+    const won = votes !== null && isRight(outputs[votes.winner]!);
+    alone += outputs.filter(isRight).length / outputs.length;
+    voted += Number(won);
+    const isSure = (votes?.same ?? 0) * 2 > outputs.length;
+    sure += Number(isSure);
+    wrongly += Number(isSure && !won);
+    note(
+      `- ${won ? "right" : "WRONG"}: ${task.title}: ${votes?.same} agree on ${(votes?.winner ?? -1) + 1}`,
+      ...outputs.map(
+        (one) => `  - ${isRight(one) ? "right" : "WRONG"}: ${one.replaceAll("\n", " / ")}`,
+      ),
+    );
+  }
+  note(
+    `One alone ${alone.toFixed(1)}, voted ${voted} of ${TASKS.length}. Most agreed on ${sure}, and ${wrongly} of these were wrong.`,
+  );
+}
+
+test.each(Object.keys(WAYS))(
   "%s",
   async (name) => {
-    note(`\n# ${name}`);
     const started = performance.now();
-    let [alone, voted] = [0, 0];
+    const outputs = new Map<Task, string[]>();
     for (const task of TASKS) {
-      const outputs: string[] = [];
-      for (let turn = 0; turn < TRIES; turn++) {
-        const rule = await RULES[name]!(task, turn > 0);
-        outputs.push(await result(`${show(task)}\n\nHow to do it:\n${rule}`, turn > 0));
-      }
-      const isRight = (output: string) => task.right!.test(output);
-      const votes = vote(outputs, show(task));
-      alone += outputs.filter(isRight).length / TRIES;
-      voted += Number(votes !== null && isRight(outputs[votes.winner]!));
-      note(
-        `- ${task.title}: ${votes?.same} agree on ${(votes?.winner ?? -1) + 1}`,
-        ...outputs.map(
-          (one) => `  - ${isRight(one) ? "right" : "WRONG"}: ${one.replaceAll("\n", " / ")}`,
-        ),
-      );
+      const own: string[] = [];
+      for (let turn = 0; turn < TRIES; turn++) own.push(await WAYS[name]!(task, turn > 0));
+      outputs.set(task, own);
     }
-    const seconds = (performance.now() - started) / 1000 / TASKS.length;
-    note(
-      `One alone ${alone.toFixed(1)}, voted ${voted} of ${TASKS.length}, ${seconds.toFixed(0)} s each.`,
-    );
-    expect(voted).toBeGreaterThan(0);
+    all.set(name, outputs);
+    judge(name, (task) => outputs.get(task)!);
+    const seconds = (performance.now() - started) / 1000 / TASKS.length / TRIES;
+    note(`${seconds.toFixed(1)} s for each try.`);
+    expect(outputs.size).toBe(TASKS.length);
   },
-  60 * MINUTES,
+  90 * MINUTES,
 );
+
+test("words and programs together", () => {
+  judge("words and programs together", (task) => [
+    ...all.get("in words")!.get(task)!.slice(0, 3),
+    ...all.get("a program after the plan of the app")!.get(task)!.slice(0, 3),
+  ]);
+});

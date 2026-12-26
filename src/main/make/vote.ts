@@ -31,10 +31,17 @@ function foundIn(output: string, known: number[]): number[] {
   return own.length ? own : all;
 }
 
+/** From 0 for no number in common to 1 for all of them. */
+function sharedBy(a: number[], b: number[]): number {
+  const shared = a.filter((number) => b.some((one) => isSame(one, number)));
+  return shared.length / Math.max(a.length, b.length, 1);
+}
+
+/** One may say more than the other. If both say much, most of it has to be the same. */
 function agree(a: number[], b: number[]): boolean {
   const [few, many] = a.length < b.length ? [a, b] : [b, a];
   const shared = few.filter((number) => many.some((one) => isSame(one, number)));
-  return few.length > 0 && shared.length * 2 >= few.length;
+  return few.length > 0 && shared.length > (few.length > 2 ? few.length * 0.6 : 0);
 }
 
 /** Null if there are no numbers that could be compared. */
@@ -43,6 +50,10 @@ export function vote(outputs: string[], idea: string): Vote | null {
   const found = outputs.map((output) => foundIn(output, known));
   if (found.every((numbers) => !numbers.length)) return null;
   const same = found.map((one) => found.filter((other) => agree(one, other)).length);
+  // Of those with as many votes, the one whose numbers come up most often.
+  const shared = found.map((one) => found.reduce((sum, other) => sum + sharedBy(one, other), 0));
   const most = Math.max(...same);
-  return { winner: same.indexOf(most), same: most };
+  const best = Math.max(...shared.filter((_, index) => same[index] === most));
+  const winner = same.findIndex((votes, index) => votes === most && shared[index] === best);
+  return { winner, same: most };
 }
