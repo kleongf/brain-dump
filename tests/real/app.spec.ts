@@ -76,6 +76,22 @@ test("dumps become linked ideas, and a question finds them again", async ({ app 
   await expect(app.page.locator("[data-lit=true]").first()).toBeVisible();
 });
 
+test("a question goes on from the last answer", async ({ app }) => {
+  await open(app);
+  await app.dump(
+    "I could grow tomatoes on the balcony, because it gets six hours of sun. The kitchen needs a new lamp, a green one like at my aunt's.",
+  );
+  await app.ask("What could I grow?");
+  await expect(app.entries.last()).toContainText(/tomato/i);
+  // Only the answer before it tells what is meant.
+  await app.ask("and how much sun do they get there?");
+  await expect(app.entries.last()).toContainText(/six|6/i);
+  await app.ask("What did I say about the kitchen?");
+  await expect(app.entries.last()).toContainText(/lamp/i);
+  await app.ask("what color should it be?");
+  await expect(app.entries.last()).toContainText(/green/i);
+});
+
 test("a page on the real web becomes ideas", async ({ app }) => {
   await open(app);
   const address = "https://en.wikipedia.org/wiki/Tomato_sauce";
