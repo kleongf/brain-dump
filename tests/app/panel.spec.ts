@@ -130,3 +130,16 @@ test("an idea can be moved to another space from its panel", async ({ app }) => 
   await app.space("Balcony").click();
   await expect(app.nodes).toHaveText(["Paint the balcony railing"]);
 });
+
+test("a todo is checked off at once, however long it takes to save", async ({ app }) => {
+  await app.open();
+  await app.dump("I need to call the dentist.");
+  await app.node("I need to call the dentist").click();
+  // It never answers.
+  await app.electron.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("updateNode");
+    ipcMain.handle("updateNode", () => new Promise(() => {}));
+  });
+  await app.panel.getByRole("checkbox", { name: "Done" }).check();
+  await expect(app.panel.getByRole("checkbox", { name: "Done" })).toBeChecked();
+});

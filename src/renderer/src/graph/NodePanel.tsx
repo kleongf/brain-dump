@@ -131,12 +131,7 @@ function Kind({ node }: { node: GraphNode }) {
       {node.kind === "todo" && (
         <div className="flex w-full items-center gap-4 text-[13px]">
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={node.done}
-              onChange={(event) => change(node.id, { done: event.target.checked })}
-              className="size-4 accent-(--accent-fill)"
-            />
+            <DoneBox node={node} />
             Done
           </label>
           <label className="flex items-center gap-2 text-ink-2">
@@ -156,6 +151,31 @@ function Kind({ node }: { node: GraphNode }) {
         </div>
       )}
     </div>
+  );
+}
+
+function DoneBox({ node }: { node: GraphNode }) {
+  const [done, setDone] = useState(node.done);
+  const [saved, setSaved] = useState(node.done);
+  // It can also be checked off in the list.
+  if (saved !== node.done) {
+    setSaved(node.done);
+    setDone(node.done);
+  }
+  return (
+    <input
+      type="checkbox"
+      checked={done}
+      onChange={({ target }) => {
+        // Otherwise it would spring back until it is saved.
+        setDone(target.checked);
+        window.brain.updateNode(node.id, { done: target.checked }).catch((error: unknown) => {
+          setDone(node.done);
+          showError(error);
+        });
+      }}
+      className="size-4 accent-(--accent-fill)"
+    />
   );
 }
 
