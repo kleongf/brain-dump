@@ -128,7 +128,9 @@ function ownScript(path: string, { folder, written }: Place): string | null {
 
 function judgeScript(program: string, args: Word[], place: Place, moves: boolean): Verdict {
   const [first] = args;
-  const name = first && isPlain(first) ? first.text : "";
+  // A name with spaces has quotes around it.
+  const isName = first && (isPlain(first) || /^"[\w ./-]+"$/.test(first.text));
+  const name = isName ? textOf(first) : "";
   if (!first || !RUNS_SCRIPTS[program]!.test(name)) {
     return unknown(`The app can’t tell what “${program}” would do here.`);
   }

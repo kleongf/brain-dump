@@ -609,8 +609,8 @@ export class Brain {
       plan: async (prompt) =>
         (await freely(prompt, BOLD_SAMPLING, MAX_THINKING_TOKENS, true)) ||
         freely(prompt, REASON_SAMPLING, MAX_PLAN_TOKENS),
-      writeFile: (prompt, again) =>
-        freely(prompt, again ? BOLD_SAMPLING : REASON_SAMPLING, MAX_FILE_TOKENS),
+      writeFile: (prompt, boldly) =>
+        freely(prompt, boldly ? BOLD_SAMPLING : REASON_SAMPLING, MAX_FILE_TOKENS),
     };
   }
 

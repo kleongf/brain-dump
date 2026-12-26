@@ -1,6 +1,13 @@
 import type { JobStep } from "@shared/types";
 import { expect, test } from "vitest";
-import { checkedResult, choices, filesOf, nextStep, withoutFence } from "../../src/main/make/steps";
+import {
+  checkedResult,
+  choices,
+  filesOf,
+  nextStep,
+  withoutFence,
+  writeFile,
+} from "../../src/main/make/steps";
 import { shortenMiddle } from "../../src/main/make/run";
 
 const wrote = (file: string, text: string): JobStep => ({ do: "write", file, text });
@@ -96,4 +103,50 @@ test("a long output keeps its start and its end", () => {
   const short = shortenMiddle(`start${"x".repeat(1000)}end`, 100);
   expect(short.length).toBeLessThanOrEqual(100);
   expect(short).toMatch(/^start.*left out here.*end$/s);
+});
+
+const idea = { title: "Count", about: null, notes: [] };
+const unused = () => Promise.reject(new Error("Not needed."));
+
+test("the app itself runs a program that was just written", async () => {
+  const task = { idea, wish: "", found: [], given: [] };
+  const next = (text: string) =>
+    nextStep(task, [plan(false), wrote("tip jar/tip.py", text)], { write: unused, weigh: unused });
+  const run = { do: "run", command: 'python3 "tip jar/tip.py"', destructive: false };
+  expect(await next("print(5)")).toEqual({ ...run, internet: false });
+  expect(await next("import urllib.request")).toEqual({ ...run, internet: true });
+});
+
+test("a program that is only comments is written again", async () => {
+  const answers = ["# It adds up.\n\n# Then it prints.", "print(5)"];
+  const task = {
+    idea,
+    wish: "",
+    found: [],
+    given: [
+      { name: "shed/costs.csv", text: "wood,180" },
+      { name: "shed/plan.png", text: null },
+    ],
+  };
+  const seen: string[] = [];
+  const text = await writeFile(task, [plan(false)], "a.py", {
+    write: unused,
+    weigh: unused,
+    plan: unused,
+    writeFile: (prompt, boldly) => {
+      seen.push(`${boldly} ${prompt.at(-1)!.content}`);
+      return Promise.resolve(answers.shift()!);
+    },
+  });
+  expect(text).toBe("print(5)\n");
+  expect(seen[0]).toMatch(/^false/);
+  expect(seen[1]).toMatch(/^true/);
+  expect(seen[0]).toContain("Their file shed/costs.csv says:\nwood,180");
+  expect(seen[0]).toContain("shed/plan.png");
+});
+
+test("a start has at most three files", () => {
+  const steps = [plan(true), wrote("a.md", ""), wrote("b.md", "")];
+  expect(offered(steps)).toContain("write");
+  expect(offered([...steps, wrote("c.md", "")])).toEqual(["finish"]);
 });

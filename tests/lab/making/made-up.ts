@@ -26,7 +26,7 @@ export const FIRST: Task[] = [
   task(
     "How much space would 40 minutes of audio a week take up in a year?",
     ["Recorded at 128 kbit per second"],
-    /\b(19[.,]?[0-9]*|2[.,]0|1[.,]9[0-9]*|1,?99[0-9]|1,?9[0-9]{2}|2)\b.*\b(GB|MB|GiB|MiB|gigabytes|megabytes)\b/i,
+    /\b(2([.,]0+)?|1[.,][89]\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)/i,
   ),
   task(
     "Swim 40 kilometers before the summer",

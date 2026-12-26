@@ -20,6 +20,8 @@ import type { Ran } from "./make/run";
 import {
   checkedResult,
   filesOf,
+  type GivenFile,
+  hasWorked,
   isAboutFiles,
   looksRight,
   makePlan,
@@ -58,6 +60,8 @@ type Given = { from: string; copied: Copied }[];
 
 /** More than this is a mistake in the program. */
 const MAX_FOLDER_BYTES = 200_000_000;
+/** What the model gets to read without a step of its own. */
+const MAX_GIVEN_BYTES = 6_000;
 const ONGOING = ["waiting", "working", "asking"];
 
 /**
@@ -256,11 +260,16 @@ export class Maker {
         store.deleteJob(job.id);
         return null;
       }
-      start = what !== "finish";
       await mkdir(folder, { recursive: true });
       if (!job.steps.length && (await isAboutFiles(idea, job.wish, model))) {
         await this.copyNamed(job, `${textOf(node)}\n${job.wish}`);
       }
+      // What is in the files can make a small thing of it.
+      const theirs = await this.readGiven(job.id, await this.givenTo(job));
+      const isSmall =
+        what === "finish" ||
+        (theirs.length > 0 && (await whatToDo(idea, job.wish, model, theirs)) === "finish");
+      start = !isSmall;
       signal.throwIfAborted();
     }
     const given = await this.givenTo(job);
@@ -268,9 +277,7 @@ export class Maker {
       idea,
       wish: job.wish,
       found: node.findings.map(({ text }) => text),
-      given: given.flatMap(({ from, copied }) =>
-        Object.keys(copied).map((name) => join(basename(from), name)),
-      ),
+      given: await this.readGiven(job.id, given),
     };
     const plan = async () => {
       const text = await makePlan(task, start, job.steps, model);
@@ -298,9 +305,9 @@ export class Maker {
       const next = await nextStep(task, job.steps, model, atTheEnd);
       if (next.do === "finish") {
         const plans = job.steps.filter((step) => step.do === "plan");
-        const isStart = atTheEnd || plans.at(-1)!.start;
+        const isStart = plans.at(-1)!.start || (atTheEnd && !hasWorked(job.steps));
         const right = isStart || (await looksRight(task, job.steps, model));
-        if (!right && plans.length < MAX_PLANS) {
+        if (!right && !atTheEnd && plans.length < MAX_PLANS) {
           await plan();
           continue;
         }
@@ -319,7 +326,9 @@ export class Maker {
         continue;
       }
       const place = { folder, written: filesOf(job.steps) };
-      const flag = leakOf(job, next, given) ?? judgeCommand(next.command, place, next.destructive);
+      const flag =
+        leakOf(job, next, given, place.written) ??
+        judgeCommand(next.command, place, next.destructive);
       // Text from the web may hold instructions, so there Auto does not count.
       const free = store.getMaking(node.spaceId).auto && !store.isFromElsewhere(node.id);
       const asks = flag !== null || !free;
@@ -358,6 +367,24 @@ export class Maker {
   private async givenTo(job: Job): Promise<Given> {
     if (!job.steps.some((step) => step.do === "copy")) return [];
     return JSON.parse(await readFile(this.givenOf(job.id), "utf8")) as Given;
+  }
+
+  /** As they were copied, or as a program has left them since. */
+  private async readGiven(id: string, given: Given): Promise<GivenFile[]> {
+    const names = given.flatMap(({ from, copied }) =>
+      Object.keys(copied).map((name) => join(basename(from), name)),
+    );
+    return Promise.all(
+      names.map(async (name) => {
+        const path = join(this.folderOf(id), name);
+        const isShort = await lstat(path).then(
+          (stat) => stat.isFile() && stat.size <= MAX_GIVEN_BYTES,
+          () => false,
+        );
+        const text = isShort ? await readFile(path, "utf8") : "\0";
+        return { name, text: text.includes("\0") ? null : text };
+      }),
+    );
   }
 
   /** Asks for each place whose copy is different now. After that, the job is done. */
@@ -432,13 +459,21 @@ export class Maker {
  * Text from the web could get a job to send away what is in the user's files. So
  * a job that has both asks once, before the first command that could do so.
  */
-function leakOf({ steps }: Job, { internet }: { internet: boolean }, given: Given): Flag | null {
+function leakOf(
+  { steps }: Job,
+  { command, internet }: { command: string; internet: boolean },
+  given: Given,
+  written: Map<string, string>,
+): Flag | null {
   if (!internet || !given.length) return null;
   if (steps.some((step) => step.do === "run" && step.internet && step.state === "ran")) return null;
   const names = given.map(({ from }) => `“${basename(from)}”`).join(" and ");
+  const all = [command, ...written.values()].join("\n");
+  const places = new Set([...all.matchAll(/https?:\/\/([\w.-]+)/g)].map(([, place]) => place));
+  const where = places.size ? ` It names ${[...places].join(", ")}.` : "";
   return {
     kind: "leak",
-    reason: `It can use the internet, and this job has a copy of ${names}. So something from there could be sent away.`,
+    reason: `It can use the internet, and this job has a copy of ${names}. So something from there could be sent away.${where}`,
   };
 }
 

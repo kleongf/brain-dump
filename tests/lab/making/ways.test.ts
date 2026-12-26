@@ -53,7 +53,7 @@ const show = ({ title, notes, wish }: Task) =>
   `The idea: ${[title, ...notes].join(" · ")}${wish && `\nWhat they want: ${wish}`}`;
 
 const PROGRAM = `You write one short Python program that answers what a person wants to know, from one idea in their notes. Answer with the program only, between \`\`\` marks.
-- First come comments: what the person wants to know, and for each number what exactly it belongs to and its unit.
+- First come comments, each line of them beginning with #: what the person wants to know, and for each number what exactly it belongs to and its unit.
 - Then each number of the idea becomes a variable whose name says its unit, such as length_m or price_eur_per_kg. Convert units in lines of their own, such as speed_bit_per_s = speed_kbit_per_s * 1000.
 - Then the calculation, one step in each line. Let Python calculate, and never write down a number that you worked out yourself.
 - Use only Python's own library, and no input().
@@ -66,13 +66,21 @@ const THINK = `You get one idea from a person's notes. Work out the answer to wh
 
 let runs = 0;
 async function result(content: string, bold: boolean): Promise<string> {
-  const { text } = await ask(PROGRAM, content, 1_500, bold);
-  const place = join(folder, String(runs++));
-  mkdirSync(place);
-  writeFileSync(join(place, "a.py"), withoutFence(text));
-  const options = { signal, python, internet: false, unprotected: process.platform !== "darwin" };
-  const { output, exitCode } = await runCommand("python3 a.py", place, options);
-  return exitCode === 0 ? output : "";
+  let error = "";
+  // In the app, too, a program that fails is written again.
+  for (let turn = 0; turn < 2; turn++) {
+    const { text } = await ask(PROGRAM, `${content}${error}`, 1_500, bold || turn > 0);
+    const program = withoutFence(text);
+    const place = join(folder, String(runs++));
+    mkdirSync(place);
+    writeFileSync(join(place, "a.py"), program);
+    const options = { signal, python, internet: false, unprotected: process.platform !== "darwin" };
+    const { output, exitCode } = await runCommand("python3 a.py", place, options);
+    if (exitCode === 0 && output) return output;
+    note(`  (failed: ${output.trim().split("\n").at(-1)})`);
+    error = `\n\nThis program failed:\n${program}\n${output.slice(-600)}\nWrite it again without the mistake.`;
+  }
+  return "";
 }
 /** The numbers in it, a little rounded, to compare two outputs. */
 const numbersOf = (output: string) =>
