@@ -11,6 +11,7 @@ import gc
 import json
 import os
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import mlx.core as mx
@@ -54,10 +55,13 @@ def main() -> None:
     del plain
     gc.collect()
     mx.clear_cache()
-    for name, more in (("together", {}), ("alone", {"seed": 1})):
+    for name, more, at_once in (("together", {}, 1), ("alone", {"seed": 1}, 1), ("three at once", {}, 3)):
         app = App(path)
         try:
-            texts[name] = [ask(app, one["question"], options.most, more) for one in sums]
+            with ThreadPoolExecutor(at_once) as pool:
+                texts[name] = list(
+                    pool.map(lambda one: ask(app, one["question"], options.most, more), sums)
+                )
         finally:
             app.close()
 

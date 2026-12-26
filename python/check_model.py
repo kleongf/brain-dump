@@ -142,7 +142,7 @@ class App:
 
 def number(text: str) -> float | None:
     """The number after the last "Answer:", or else the last one of all."""
-    said = re.findall(r"answer:?\W*(-?[\d,]*\.?\d+)", text, re.I)
+    said = re.findall(r"answer:?[^\w-]*(-?[\d,]*\.?\d+)", text, re.I)
     found = said or re.findall(r"-?[\d,]*\.?\d+", text)
     try:
         return float(found[-1].replace(",", "")) if found else None
