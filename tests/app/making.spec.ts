@@ -49,7 +49,7 @@ test("something can be made for an idea, and every command is asked about", asyn
   expect(made.notes.map(({ text }) => text)).toEqual(["It takes 35 hours."]);
   expect(edges).toMatchObject([{ reason: "made for this idea" }]);
   await app.node("Hours it takes").click();
-  await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(2);
+  await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(3);
   await app.panel.getByText("python3 job.py").click();
   await expect(app.panel.getByLabel("It printed")).toHaveText("It comes to 35 hours.");
 
@@ -112,7 +112,20 @@ test("a program that fails is written again", async ({ app }) => {
   await start(app);
   await app.node("Hours it takes").click();
   await expect(app.panel.getByText("Did not work")).toBeVisible();
-  await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(4);
+  await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(5);
+});
+
+test("what does not look right is planned and tried once more", async ({ app }) => {
+  await app.open();
+  await app.byItself("Auto");
+  await app.dump("Add up the doubtful hours.");
+  await app.node("Add up the doubtful hours").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  const steps = app.panel.getByRole("list", { name: "Steps" });
+  await expect(steps.getByRole("listitem")).toHaveCount(6);
+  await steps.getByText("Plan").last().click();
+  await expect(app.panel.getByLabel("In the plan").last()).toHaveText("Add up the hours again.");
 });
 
 test("a number that was not printed is not told", async ({ app }) => {

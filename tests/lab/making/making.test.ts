@@ -4,9 +4,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Job } from "../../../src/shared/types";
-import { MAX_FILE_TOKENS, MAX_LOOK_TOKENS, REASON_SAMPLING } from "../../../src/main/config";
+import {
+  BOLD_SAMPLING,
+  MAX_FILE_TOKENS,
+  MAX_LOOK_TOKENS,
+  MAX_PLAN_TOKENS,
+  REASON_SAMPLING,
+} from "../../../src/main/config";
 import { BrainStore } from "../../../src/main/db";
-import { weigh, write } from "../../../src/main/llm";
+import { type PromptMessage, weigh, write, type WriteOptions } from "../../../src/main/llm";
 import { runCommand } from "../../../src/main/make/run";
 import { isWorthMaking, type Maker as Model } from "../../../src/main/make/steps";
 import { Maker } from "../../../src/main/maker";
@@ -36,15 +42,25 @@ const chat = new ChatModel(
 const folder = mkdtempSync(join(tmpdir(), "lab-making-"));
 const note = (...lines: string[]) => appendFileSync(path, `${lines.join("\n")}\n`);
 
+/** LAB_THINKS=1 lets the model think before it plans, as long as it likes. */
+const thinks = process.env.LAB_THINKS === "1";
 const model = (signal: AbortSignal): Model => {
-  const ask = async (prompt: Parameters<Model["writeFile"]>[0], schema?: object) => {
-    const maxTokens = schema ? MAX_LOOK_TOKENS : MAX_FILE_TOKENS;
-    const options = { sampling: REASON_SAMPLING, maxTokens, signal, schema };
-    return (await write(await chat.server(signal), prompt, options)).text;
-  };
+  const ask = async (prompt: PromptMessage[], options: Omit<WriteOptions, "signal">) =>
+    (await write(await chat.server(signal), prompt, { ...options, signal })).text;
   return {
-    write: ask,
-    writeFile: (prompt) => ask(prompt),
+    write: (prompt, schema) =>
+      ask(prompt, { sampling: REASON_SAMPLING, maxTokens: MAX_LOOK_TOKENS, schema }),
+    plan: async (prompt) => {
+      const short = { sampling: REASON_SAMPLING, maxTokens: MAX_PLAN_TOKENS };
+      if (!thinks) return ask(prompt, short);
+      const long = { sampling: BOLD_SAMPLING, maxTokens: 5_000, thinks };
+      return (await ask(prompt, long)) || (await ask(prompt, short));
+    },
+    writeFile: (prompt, again) =>
+      ask(prompt, {
+        sampling: again ? BOLD_SAMPLING : REASON_SAMPLING,
+        maxTokens: MAX_FILE_TOKENS,
+      }),
     weigh: async (prompt) => weigh(await chat.server(signal), prompt, signal),
   };
 };
@@ -118,7 +134,8 @@ test.each(chosen)(
         `**${result || job.error}**`,
       );
       for (const step of job.steps) {
-        if (step.do === "write") note(`- wrote ${step.file}`, "```", step.text, "```");
+        if (step.do === "plan") note("- plan", step.text);
+        else if (step.do === "write") note(`- wrote ${step.file}`, "```", step.text, "```");
         else {
           note(`- ran \`${step.command}\` (exit code ${step.exitCode})`);
           if (step.flag) note(`  asks: ${step.flag.reason}`);

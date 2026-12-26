@@ -97,6 +97,8 @@ export interface Flag {
 
 /** One thing that was done while something was made. */
 export type JobStep =
+  /** How to work it out, in words. */
+  | { do: "plan"; text: string }
   | { do: "write"; file: string; text: string }
   | {
       do: "run";

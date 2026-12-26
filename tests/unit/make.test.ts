@@ -20,10 +20,13 @@ const offered = (steps: JobStep[]) =>
 
 test("nothing is finished before a program has worked", () => {
   expect(offered([])).toEqual(["write"]);
-  expect(offered([wrote("a.py", "")])).toEqual(["run", "write"]);
+  expect(offered([{ do: "plan", text: "Count." }])).toEqual(["write"]);
+  expect(offered([wrote("a.py", "")])).toEqual(["run"]);
+  expect(offered([wrote("a.csv", "")])).toEqual(["write", "run"]);
   expect(offered([wrote("a.py", ""), ran(1)])).not.toContain("finish");
-  expect(offered([wrote("a.py", ""), ran(0)])).toContain("finish");
-  expect(offered([wrote("a.py", ""), ran(0), wrote("a.py", "")])).not.toContain("finish");
+  expect(offered([wrote("a.py", ""), ran(0, "5")])).toContain("finish");
+  expect(offered([wrote("a.py", ""), ran(0)])).not.toContain("finish");
+  expect(offered([wrote("a.py", ""), ran(0, "5"), wrote("a.py", "")])).not.toContain("finish");
 });
 
 test("the model sees each file as it is now, and what the last command printed", async () => {
@@ -44,8 +47,10 @@ test("the model sees each file as it is now, and what the last command printed",
 });
 
 test("code is taken out of the marks around it", () => {
-  expect(withoutFence("Here it is:\n```python\nprint(1)\n```\nEnjoy!")).toBe("print(1)\n");
-  expect(withoutFence("```\nprint(1)")).toBe("print(1)\n");
+  expect(withoutFence("Here it is:\n```python\na = 1\n\nprint(a)\n```\nEnjoy!")).toBe(
+    "a = 1\n\nprint(a)\n",
+  );
+  expect(withoutFence("```\na = 1\nprint(a)")).toBe("a = 1\nprint(a)\n");
   expect(withoutFence("print(1)\n\n")).toBe("print(1)\n");
 });
 

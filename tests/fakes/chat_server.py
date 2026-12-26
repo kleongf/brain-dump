@@ -130,6 +130,10 @@ def make(system: str, prompt: str) -> str:
     if prompt.startswith("Printed:"):
         printed, told = prompt.split("\nTold: ")
         return "yes" if set(re.findall(r"\d+", told)) <= set(re.findall(r"\d+", printed)) else "no"
+    if "soon somebody writes" in system:
+        return "Add up the hours again." if "That was not right" in prompt else "Add up the hours."
+    if "what a program printed. Is that what" in system:
+        return "no" if "doubtful" in prompt and "again" not in prompt else "yes"
     if "Now you write one file" in system:
         if "broken" in prompt and "Failed" not in prompt:
             return "```python\nimport not_there\n```"
@@ -138,6 +142,8 @@ def make(system: str, prompt: str) -> str:
     ran = re.findall(r"You ran: (.+)\n(.+)\.", prompt)
     if "The folder is empty." in prompt or (ran and ran[-1][1].startswith("Failed")
                                             and not prompt.count("You wrote") > len(ran)):  # fmt: skip
+        return json.dumps({"do": "write", "file": "job.py"})
+    if "so you made a new plan" in prompt and len(ran) == 1 and prompt.count("You wrote") == 1:
         return json.dumps({"do": "write", "file": "job.py"})
     if not ran or prompt.count("You wrote") > len(ran):
         return json.dumps({"do": "run", "command": "python3 job.py", "destructive": False})
@@ -187,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
                 else name(prompt) if prompt.startswith("The group:")
                 else judge(system, prompt) if prompt.startswith("Idea A")
                 else make(system, prompt)
-                if "small Python program" in system or "make something small" in system
+                if "small Python program" in system or "what a program printed" in system
+                or "make something small" in system
                 or prompt.startswith("Printed:")
                 else look(system, prompt)
                 if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))

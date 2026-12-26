@@ -13,6 +13,7 @@ import {
 } from "@shared/types";
 import {
   ANSWER_SAMPLING,
+  BOLD_SAMPLING,
   AT_ONCE,
   CANDIDATES,
   DUMP_PART_TOKENS,
@@ -25,6 +26,7 @@ import {
   MAX_IDEA_TOKENS,
   MAX_FILE_TOKENS,
   MAX_LOOK_TOKENS,
+  MAX_PLAN_TOKENS,
   MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
   NAMED_FROM,
@@ -590,13 +592,19 @@ export class Brain {
   }
 
   maker(signal: AbortSignal): Maker {
+    const freely = (
+      prompt: PromptMessage[],
+      sampling: WriteOptions["sampling"],
+      maxTokens: number,
+    ) =>
+      this.whenQuiet(signal, async (server, stop) => {
+        return (await write(server, prompt, { sampling, maxTokens, signal: stop })).text;
+      });
     return {
       ...this.asked(signal),
-      writeFile: (prompt) =>
-        this.whenQuiet(signal, async (server, stop) => {
-          const options = { sampling: REASON_SAMPLING, maxTokens: MAX_FILE_TOKENS, signal: stop };
-          return (await write(server, prompt, options)).text;
-        }),
+      plan: (prompt) => freely(prompt, REASON_SAMPLING, MAX_PLAN_TOKENS),
+      writeFile: (prompt, again) =>
+        freely(prompt, again ? BOLD_SAMPLING : REASON_SAMPLING, MAX_FILE_TOKENS),
     };
   }
 

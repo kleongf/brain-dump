@@ -10,7 +10,10 @@ import {
   checkedResult,
   filesOf,
   isWorthMaking,
+  looksRight,
+  makePlan,
   type Maker as Model,
+  MAX_PLANS,
   MAX_STEPS,
   nextStep,
   writeFile as writeWith,
@@ -215,6 +218,13 @@ export class Maker {
       }
       await mkdir(folder, { recursive: true });
     }
+    const plan = async () => {
+      const text = await makePlan(idea, job.wish, job.steps, model);
+      signal.throwIfAborted();
+      job.steps.push({ do: "plan", text });
+      this.save(job);
+    };
+    if (!job.steps.length) await plan();
     for (;;) {
       signal.throwIfAborted();
       const last = job.steps.at(-1);
@@ -227,6 +237,11 @@ export class Maker {
       }
       const next = await nextStep(idea, job.wish, job.steps, model);
       if (next.do === "finish") {
+        const plans = job.steps.filter((step) => step.do === "plan").length;
+        if (plans < MAX_PLANS && !(await looksRight(idea, job.wish, job.steps, model))) {
+          await plan();
+          continue;
+        }
         const output = last?.do === "run" ? last.output : "";
         return { title: next.title, result: await checkedResult(next.result, output, model) };
       }

@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { Job, JobStep } from "@shared/types";
 import clsx from "clsx";
-import { FileText, LoaderCircle, SquareTerminal, TriangleAlert } from "lucide-react";
+import { FileText, ListOrdered, LoaderCircle, SquareTerminal, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { textButton } from "../components/buttons";
 import { showError } from "../errors";
@@ -31,7 +31,11 @@ export function MakeLine() {
   ) : news ? (
     <span className="truncate">Made {count(news, "thing")}</span>
   ) : (
-    jobs.length > 0 && <span className="truncate text-ink-3">Made by the app</span>
+    jobs.length > 0 && (
+      <span className="truncate text-ink-3">
+        {jobs.some(({ madeId }) => madeId) ? "Made by the app" : "Nothing was made so far"}
+      </span>
+    )
   );
   return (
     <>
@@ -210,11 +214,31 @@ type RunStep = Extract<JobStep, { do: "run" }>;
 const code =
   "max-h-60 overflow-auto rounded-control bg-field px-2.5 py-1.5 font-mono text-[12px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]";
 
+function shown(step: JobStep) {
+  switch (step.do) {
+    case "plan":
+      return { icon: ListOrdered, name: "Plan", note: null, label: "In the plan", text: step.text };
+    case "write":
+      return {
+        icon: FileText,
+        name: step.file,
+        note: null,
+        label: `In ${step.file}`,
+        text: step.text,
+      };
+    case "run":
+      return {
+        icon: SquareTerminal,
+        name: step.command,
+        note: endOf(step),
+        label: "It printed",
+        text: step.output,
+      };
+  }
+}
+
 function Step({ step }: { step: JobStep }) {
-  const isFile = step.do === "write";
-  const Icon = isFile ? FileText : SquareTerminal;
-  const name = isFile ? step.file : step.command;
-  const note = isFile ? null : endOf(step);
+  const { icon: Icon, name, note, label, text } = shown(step);
   return (
     <details className="group/step">
       <summary className="flex cursor-pointer items-start gap-1.5 rounded-control text-[12.5px] text-ink-2 hover:text-ink">
@@ -225,12 +249,8 @@ function Step({ step }: { step: JobStep }) {
         </span>
       </summary>
       {/* It may scroll, so the keyboard has to get to it. */}
-      <pre
-        tabIndex={0}
-        aria-label={isFile ? `In ${name}` : "It printed"}
-        className={`${code} mt-1`}
-      >
-        {(isFile ? step.text : step.output) || "Nothing"}
+      <pre tabIndex={0} aria-label={label} className={`${code} mt-1`}>
+        {text || "Nothing"}
       </pre>
     </details>
   );
