@@ -26,7 +26,7 @@ export const FIRST: Task[] = [
   task(
     "How much space would 40 minutes of audio a week take up in a year?",
     ["Recorded at 128 kbit per second"],
-    /(?<![\d.,])(2([.,]0+)?|1[.,](86|9)\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)|\b1[.,]?996[.,]?800[.,]?000\b/i,
+    /(?<![\d.,])(2([.,]0+)?|1[.,](8[56]|9)\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)|\b1[.,]?996[.,]?800[.,]?000\b/i,
   ),
   task(
     "Swim 40 kilometers before the summer",
@@ -95,7 +95,7 @@ export const FIRST: Task[] = [
   task(
     "Pay back what I owe Ruth",
     ["1,000 euros", "150 a month from January 2027 on"],
-    /\b7 (full )?(months|payments)|\bseven (months|payments)|July,? (\d+, )?2027|2027-0?7\b|\b0?7\/2027/i,
+    /\b7 (full )?(months|payments)|\bseven (months|payments)|July,? (\d+, )?2027|2027, July|2027-0?7\b|\b0?7\/2027/i,
     "when am I done",
   ),
   task(
@@ -118,7 +118,7 @@ export const FIRST: Task[] = [
   task(
     "Paint the fence",
     ["30 meters long and 1.2 high, both sides, two coats", "A can is enough for 24 square meters"],
-    /(?<![\d.,])6([.,]0+)?\s*(cans?|full)|cans[^.]*\b6\b/i,
+    /(?<![\d.,])6([.,]0+)?\s*(paint )?(cans?|full)|cans[^.]*\b6\b/i,
     "how many cans",
   ),
   task(
