@@ -254,7 +254,7 @@ function shown(step: JobStep) {
       return {
         icon: FileText,
         name: step.file,
-        note: step.tried ? `${step.tried.same} of ${step.tried.all} tries agree` : null,
+        note: step.tried ? `${step.tried.same} of ${step.tried.all} answers agree` : null,
         label: `In ${step.file}`,
         text: step.text,
       };

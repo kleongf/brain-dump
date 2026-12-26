@@ -100,10 +100,10 @@ test("Auto runs what the job wrote, and asks before it deletes something", async
     (await Promise.all((await folders(app)).map((one) => readdir(one)))).map((all) =>
       all.sort().join(),
     );
-  await expect.poll(async () => (await files()).includes("job.py")).toBe(true);
+  await expect.poll(async () => (await files()).includes("answer.py")).toBe(true);
   await back.click();
   await expect(back).toHaveCount(0);
-  expect(await files()).toEqual(["job.py,job.txt", "job.py,job.txt"]);
+  expect(await files()).toEqual(["answer.py,job.txt", "answer.py,job.txt"]);
 });
 
 test("a program that fails is written again", async ({ app }) => {
@@ -116,18 +116,33 @@ test("a program that fails is written again", async ({ app }) => {
   await expect(app.panel.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(5);
 });
 
-test("what does not look right is planned and tried once more", async ({ app }) => {
+test("answers that differ are told with a doubt", async ({ app }) => {
   await app.open();
   await app.dump("Add up the doubtful hours.");
   await app.node("Add up the doubtful hours").click();
   await start(app);
   await app.node("Hours it takes").click();
+  await expect(app.panel.getByText(/other tries came to something else/)).toBeVisible();
   const steps = app.panel.getByRole("list", { name: "Steps" });
-  await expect(steps.getByRole("listitem")).toHaveCount(6);
-  await steps.getByText("Plan").last().click();
-  await expect(app.panel.getByLabel("In the plan").last()).toHaveText("Add up the hours again.");
-  await expect(steps.getByText("1 of 6 tries agree")).toBeVisible();
-  await expect(steps.getByText("3 of 3 tries agree")).toBeVisible();
+  await expect(steps.getByText("1 of 8 answers agree")).toBeVisible();
+});
+
+test("a sum is worked out in words and with a program", async ({ app }) => {
+  await app.open();
+  await app.dump("Add up the hours. Add up the spoken hours.");
+  await app.node("Add up the hours").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText("4 of 4 answers agree")).toBeVisible();
+  await expect(app.panel.getByText(/may not be right/)).toHaveCount(0);
+  await app.panel.getByRole("button", { name: "Undo" }).click();
+
+  // If no program works, the words are kept.
+  await app.node("Add up the spoken hours").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  await app.panel.getByText("answer.md", { exact: true }).click();
+  await expect(app.panel.getByLabel("In answer.md")).toContainText("7 days with 5 hours each");
 });
 
 test("what still does not look right is told with a doubt", async ({ app }) => {

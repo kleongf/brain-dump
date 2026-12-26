@@ -18,12 +18,13 @@ import type { BrainStore } from "./db";
 import { applyChanges, changesIn, type Copied, copyIn, findNamed, takeBack } from "./make/files";
 import { judgeCommand } from "./make/judge";
 import type { Ran } from "./make/run";
-import { vote } from "./make/vote";
+import { type Vote, vote } from "./make/vote";
 import {
   checkedResult,
   filesOf,
   type GivenFile,
   hasWorked,
+  inWords,
   isOnline,
   isAboutFiles,
   looksRight,
@@ -70,9 +71,9 @@ const MAX_FOLDER_BYTES = 200_000_000;
 /** Web pages that an idea names. */
 const MOST_OPENED = 3;
 const MOST_READ_TOKENS = 1_200;
-/** So many programs have to say the same, out of at most so many. */
+/** So many answers have to say the same, some in words and some from programs. */
 const ENOUGH = 3;
-const MOST_TRIED = 6;
+const MOST_ROUNDS = 4;
 /** What the model gets to read without a step of its own. */
 const MAX_GIVEN_BYTES = 6_000;
 const ONGOING = ["waiting", "working", "asking"];
@@ -306,7 +307,9 @@ export class Maker {
     const isFree = () => store.getMaking(node.spaceId).auto && !store.isFromElsewhere(node.id);
     if (!isPlanned()) {
       if (isFree()) await this.openNamed(job, `${textOf(node)}\n${job.wish}`, model, signal);
-      await plan();
+      const isRead = job.steps.every((step) => step.do !== "open" || (step.text && step.whole));
+      const isSum = !start && isFree() && isRead && !task.given.length;
+      if (!isSum || !(await this.workOut(job, task, model, signal))) await plan();
     }
     for (;;) {
       signal.throwIfAborted();
@@ -329,29 +332,28 @@ export class Maker {
         const plans = job.steps.filter((step) => step.do === "plan");
         const isStart = plans.at(-1)!.start || (atTheEnd && !hasWorked(job.steps));
         const tried = job.steps.findLast((step) => step.do === "write")?.tried;
-        const right =
-          isStart || (tried ? tried.same >= ENOUGH : await looksRight(task, job.steps, model));
-        if (!right && !atTheEnd && plans.length < MAX_PLANS) {
+        // It was tried from the start several times already.
+        const isSure = tried ? tried.same >= ENOUGH && tried.same * 2 > tried.all : null;
+        const right = isStart || (isSure ?? (await looksRight(task, job.steps, model)));
+        if (!right && !tried && !atTheEnd && plans.length < MAX_PLANS) {
           await plan();
           continue;
         }
         const result = await checkedResult(next.result, job.steps, model);
-        const doubt = right ? "" : "\n\nThis may not be right, so look at how it was made.";
+        const doubt = right
+          ? ""
+          : isSure === false
+            ? "\n\nThis may not be right, because other tries came to something else."
+            : "\n\nThis may not be right, so look at how it was made.";
         const made = { title: next.title, result: `${result}${doubt}`, left: next.left ?? [] };
         signal.throwIfAborted();
         return this.offerChanges(job, made, given);
       }
       if (next.do === "write") {
-        const first = await writeWith(task, job.steps, next.file, model);
-        const before = job.steps.at(-1);
-        const isNew = before?.do === "plan" && !before.start;
-        const isSum = isNew && isFree() && next.file.endsWith(".py") && !isOnline(first);
-        const best = isSum
-          ? await this.trySeveral(job, task, next.file, first, model, signal)
-          : { text: first };
+        const text = await writeWith(task, job.steps, next.file, model);
         signal.throwIfAborted();
-        await this.write(folder, next.file, best.text);
-        job.steps.push({ do: "write", file: next.file, ...best });
+        await this.write(folder, next.file, text);
+        job.steps.push({ do: "write", file: next.file, text, thought: next.thought });
         this.save(job);
         continue;
       }
@@ -364,6 +366,7 @@ export class Maker {
       job.steps.push({
         do: "run",
         command: next.command,
+        thought: next.thought,
         internet: next.internet,
         flag,
         state: asks ? "asking" : "allowed",
@@ -472,44 +475,67 @@ export class Maker {
   }
 
   /**
-   * Has a few programs written for the same thing, and runs each in a copy of
-   * the folder. The one that most of the others agree with goes into the folder.
+   * Works out a sum in words and with programs, each time from the start, until
+   * enough answers say the same. The two ways go wrong in different places. False
+   * if there is nothing to compare, and then it goes the usual way.
    */
-  private async trySeveral(
+  private async workOut(job: Job, task: Task, model: Model, signal: AbortSignal): Promise<boolean> {
+    const idea = [task.idea.title, ...task.idea.notes, job.wish].join("\n");
+    const tries: { plan: string; answer: string; program: string | null }[] = [];
+    let votes: Vote | null = null;
+    for (let round = 0; round < MOST_ROUNDS; round++) {
+      const words = await inWords(task, job.steps, model, round > 0);
+      if (words) tries.push({ plan: words.text, answer: words.answer, program: null });
+      signal.throwIfAborted();
+      const program = await this.tryProgram(job, task, model, round > 0, signal);
+      if (program) tries.push(program);
+      votes = vote(
+        tries.map(({ answer }) => answer),
+        idea,
+      );
+      const isBoth = new Set(votes?.same.map((index) => tries[index]!.program === null)).size === 2;
+      if (votes && votes.same.length >= ENOUGH && isBoth) break;
+      // A table or a list of names has no answer in one line.
+      if (!votes && round > 0) return false;
+    }
+    if (!votes) return false;
+    const same = votes.same.map((index) => tries[index]!);
+    // A program is of more use later, and what it says was calculated.
+    const best = same.find(({ program }) => program !== null) ?? same[0]!;
+    const file = best.program === null ? "answer.md" : "answer.py";
+    const text = best.program ?? `${best.plan}\n`;
+    await this.write(this.folderOf(job.id), file, text);
+    job.steps.push(
+      { do: "plan", text: best.plan, start: false },
+      { do: "write", file, text, tried: { all: tries.length, same: same.length } },
+    );
+    this.save(job);
+    return true;
+  }
+
+  /** Writes a program from a plan of its own, and runs it in a copy of the folder. Null if it does not work. */
+  private async tryProgram(
     job: Job,
     task: Task,
-    file: string,
-    first: string,
     model: Model,
+    boldly: boolean,
     signal: AbortSignal,
-  ): Promise<{ text: string; tried?: { all: number; same: number } }> {
+  ): Promise<{ plan: string; answer: string; program: string } | null> {
+    const plan = await makePlan(task, false, job.steps, model, boldly);
+    const steps: JobStep[] = [...job.steps, { do: "plan", text: plan, start: false }];
+    const program = await writeWith(task, steps, "answer.py", model, boldly);
+    signal.throwIfAborted();
+    // None of them goes online, whatever it was told on a web page.
+    if (isOnline(program)) return null;
     const place = `${this.folderOf(job.id)}.tried`;
-    const words = [task.idea.title, ...task.idea.notes, job.wish].join("\n");
-    const worked: { text: string; output: string }[] = [];
-    for (let all = 1; ; all++) {
-      const text = all === 1 ? first : await writeWith(task, job.steps, file, model, true);
+    try {
+      await cp(this.folderOf(job.id), place, { recursive: true, verbatimSymlinks: true });
+      await this.write(place, "answer.py", program);
+      const { output, exitCode } = await this.parts.run("python3 answer.py", place, false, signal);
       signal.throwIfAborted();
-      // None of them goes online, whatever it was told on a web page.
-      if (!isOnline(text)) {
-        try {
-          await cp(this.folderOf(job.id), place, { recursive: true, verbatimSymlinks: true });
-          await this.write(place, file, text);
-          const ran = await this.parts.run(`python3 "${file}"`, place, false, signal);
-          signal.throwIfAborted();
-          // The others would take as long, so it goes the usual way.
-          if (ran.timedOut) return { text };
-          if (ran.exitCode === 0 && ran.output) worked.push({ text, output: ran.output });
-        } finally {
-          await rm(place, { recursive: true, force: true });
-        }
-      }
-      const outputs = worked.map(({ output }) => output);
-      const votes = vote(outputs, words);
-      // Without numbers, there is nothing to compare.
-      if (worked.length >= 2 && !votes) return { text: worked[0]!.text };
-      if (all < MOST_TRIED && (votes?.same ?? 0) < ENOUGH) continue;
-      if (!votes) return { text: worked[0]?.text ?? first };
-      return { text: worked[votes.winner]!.text, tried: { all, same: votes.same } };
+      return exitCode === 0 && output ? { plan, answer: output, program } : null;
+    } finally {
+      await rm(place, { recursive: true, force: true });
     }
   }
 

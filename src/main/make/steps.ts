@@ -36,9 +36,9 @@ export interface GivenFile {
 
 /** What the model wants to do next. */
 export type Next =
-  | { do: "write"; file: string }
-  | { do: "run"; command: string; internet: boolean; destructive: boolean }
-  | { do: "finish"; title: string; result: string; left?: string[] };
+  | { do: "write"; file: string; thought?: string }
+  | { do: "run"; command: string; internet: boolean; destructive: boolean; thought?: string }
+  | { do: "finish"; title: string; result: string; left?: string[]; thought?: string };
 
 /** From tests/lab/making. */
 const WORTH_FROM = 0.5;
@@ -69,6 +69,8 @@ const PLAN = `You get one idea from a person's notes, and soon somebody writes a
 - Print: what the program should print, in the units that people use for it, such as hours and not seconds.
 Use no number from your own memory for something that a web address in the idea would say. The program can get it from there. If a day or month comes without a year, it is the next one after today.`;
 
+const WORDS = `You get one idea from a person's notes. Work out what the person wants to know. First say in one sentence what the question is. Then go step by step, with one short calculation in each line and its units, and say for each number what it belongs to. At last, write "Answer:" and one sentence that answers the question, with the numbers that matter and their units.`;
+
 /** What is added if the person's own files are there. */
 const PLAN_FILES = `
 
@@ -82,10 +84,10 @@ const START = `You get one large idea from a person's notes. A helper with a com
 - Later: what is left for the person to do or to decide.
 If a day or month comes without a year, it is the next one after today.`;
 
-const STEP = `You make something for a person, from one idea in their notes. You work in a folder of your own on their Mac, one step at a time. Answer with JSON for the next step only:
-- {"do": "write", "file": …} to write a file, or to write it again. You get to write what is in it right after this. A Python program is run by itself once it is written.
-- {"do": "run", "command": …, "internet": …, "destructive": …} to run a command in the folder, such as python3 plan.py. "internet" is true only if it cannot work without the internet. "destructive" is true if it deletes, moves, or overwrites anything.
-- {"do": "finish", "title": …, "result": …} when it works. "title" names what you made in 2 to 6 words. "result" tells the person what came out, in one or two short sentences with the numbers that matter.
+const STEP = `You make something for a person, from one idea in their notes. You work in a folder of your own on their Mac, one step at a time. Answer with JSON for the next step only. It begins with "thought": one or two short sentences on what the last result shows, whether it fits what the person wants, and what is missing. Then comes one of these:
+- {"thought": …, "do": "write", "file": …} to write a file, or to write it again. You get to write what is in it right after this. A Python program is run by itself once it is written.
+- {"thought": …, "do": "run", "command": …, "internet": …, "destructive": …} to run a command in the folder, such as python3 plan.py. "internet" is true only if it cannot work without the internet. "destructive" is true if it deletes, moves, or overwrites anything.
+- {"thought": …, "do": "finish", "title": …, "result": …} when it works. "title" names what you made in 2 to 6 words. "result" tells the person what came out, in one or two short sentences with the numbers that matter.
 
 Rules:
 - Make the smallest thing that is of use. Mostly, that is one Python file that works something out and prints it.
@@ -280,11 +282,12 @@ function soFar(task: Task, steps: JobStep[]): string {
   const done = tried.map((step, index) => {
     const number = `${index + 1}. `;
     if (step.do === "plan") return `${number}That was not right, so you made a new plan.`;
-    if (step.do === "write") return `${number}You wrote ${step.file}.`;
-    if (step.do !== "run") return "";
+    if (step.do !== "write" && step.do !== "run") return "";
+    const thought = step.thought ? `You thought: ${step.thought}\n` : "";
+    if (step.do === "write") return `${number}${thought}You wrote ${step.file}.`;
     // Only the last one matters, and what came out before it takes long to read.
     const seen = shortenMiddle(step.output, index === ran ? seenNow : seenBefore) || "Nothing.";
-    return `${number}You ran: ${step.command}\n${endOf(step)}. It printed:\n${seen}`;
+    return `${number}${thought}You ran: ${step.command}\n${endOf(step)}. It printed:\n${seen}`;
   });
   const nothing = task.given.length ? "You did nothing so far." : "The folder is empty.";
   return [
@@ -303,10 +306,11 @@ const text = (maxLength: number, more: object = {}) => ({
   maxLength,
   ...more,
 });
+/** It thinks about what it sees before it chooses, because it chooses badly at once. */
 const form = (what: string, properties: Record<string, object>) => ({
   type: "object",
-  properties: { do: { const: what }, ...properties },
-  required: ["do", ...Object.keys(properties)],
+  properties: { thought: text(300), do: { const: what }, ...properties },
+  required: ["thought", "do", ...Object.keys(properties)],
   additionalProperties: false,
 });
 
@@ -361,6 +365,7 @@ export function choices(steps: JobStep[]): object[] {
   // Left alone, the model writes a program again and again without trying it.
   if (last.do === "write") {
     if (last.file.endsWith(".py")) return [RUN];
+    if (last.tried) return [finish];
     if (start) return isEnough ? [finish] : [finish, write, RUN];
     return [write, RUN];
   }
@@ -368,6 +373,8 @@ export function choices(steps: JobStep[]): object[] {
   const most = given ? 4 : 1;
   const inARow = steps.length - 1 - steps.findLastIndex((step) => step.do !== "run");
   const again = inARow > most ? [] : [RUN];
+  // It was worked out several times before, so there is nothing to make better.
+  if (hasWorked(steps) && steps.findLast((step) => step.do === "write")?.tried) return [finish];
   if (hasWorked(steps) && wrote.length) {
     return isEnough ? [finish] : [finish, write, ...(given ? again : [])];
   }
@@ -380,6 +387,7 @@ export async function makePlan(
   start: boolean,
   steps: JobStep[],
   model: Maker,
+  boldly = false,
 ): Promise<string> {
   const again = steps.some((step) => step.do === "plan");
   const content = again
@@ -391,9 +399,28 @@ export async function makePlan(
         `${start ? START : PLAN}${task.given.length ? PLAN_FILES : ""}`,
         `${content}\n\n${start ? "The plan:" : "The five parts, beginning with Question:"}`,
       ),
-      again,
+      boldly || again,
     )
   ).trim();
+}
+
+const answerIn = (text: string) =>
+  text
+    .split(/\bAnswer:\**/)
+    .slice(1)
+    .at(-1)
+    ?.trim();
+
+/** Works it out in words, and gives the whole of it and the answer at its end. Null if it came to none. */
+export async function inWords(
+  task: Task,
+  steps: JobStep[],
+  model: Maker,
+  boldly: boolean,
+): Promise<{ text: string; answer: string } | null> {
+  const text = (await model.plan(ask(WORDS, about(task, steps).join("\n\n")), boldly)).trim();
+  const answer = answerIn(text);
+  return answer ? { text, answer } : null;
 }
 
 /** Looks at what came out once more, before the person sees it. */
@@ -514,6 +541,8 @@ export async function checkedResult(
   if (!seen) return result;
   const content = `${isText ? "Written" : "Printed"}:\n${seen}\n\nTold: ${result}`;
   if (await yes(model, TRUE, content)) return result;
+  const answer = answerIn(written);
+  if (isText && !isStart(steps) && answer) return answer;
   if (isText) return `There is a start in ${[...files.keys()].join(", ")}.`;
   return `It printed: ${shortenMiddle(output, 600)}`;
 }

@@ -144,24 +144,32 @@ def make(system: str, prompt: str) -> str:
         return "yes" if set(re.findall(r"\d+", told)) <= set(re.findall(r"\d+", printed)) else "no"
     if "makes a start on it, by writing" in system:
         return "Now: chapter.md, the first chapter."
+    if "one short calculation in each line" in system:
+        if "broken" in prompt or "hopeless" in prompt:
+            return "Nobody can say."
+        if price := re.search(r"The page \S+ says.*?(\d+) euros", prompt, re.S):
+            return f"Answer: It costs {price[1]} euros."
+        if "doubtful" in prompt:
+            # Each time, it comes to something else.
+            guesses += 1
+            return f"Answer: It takes {100 * guesses} hours."
+        return "7 days with 5 hours each are 35 hours.\nAnswer: It takes 35 hours."
     if "soon somebody writes" in system:
         return "Add up the hours again." if "That was not right" in prompt else "Add up the hours."
     if "what a program printed. Is that what" in system:
-        doubtful = "doubtful" in prompt and "again" not in prompt
-        return "no" if doubtful or "hopeless" in prompt else "yes"
+        return "no" if "hopeless" in prompt else "yes"
     if "Now you write one file" in system:
         if "chapter.md" in prompt:
             return "# Chapter one\n\nIt was raining."
         if "The person's own files" in prompt:
             return "Buy milk, and 35 eggs."
-        if "broken" in prompt and "Failed" not in prompt:
+        if "spoken" in prompt or ("broken" in prompt and "Failed" not in prompt):
             return "```python\nimport not_there\n```"
         if price := re.search(r"The page \S+ says.*?(\d+) euros", prompt, re.S):
             return f'print("It costs {price[1]} euros.")'
         if "hopeless" in prompt:
             return 'print("Hard to say.")'
-        if "doubtful" in prompt and "again" not in prompt:
-            # Each time, it comes to something else.
+        if "doubtful" in prompt:
             guesses += 1
             return f'print("It comes to {100 * guesses} hours.")'
         wait = "import time\ntime.sleep(40)\n" if "slow" in prompt else ""
@@ -188,7 +196,8 @@ def make(system: str, prompt: str) -> str:
         return json.dumps({"do": "write", "file": "job.py"})
     if "so you made a new plan" in prompt and len(ran) == 1 and prompt.count("You wrote") == 1:
         return json.dumps({"do": "write", "file": "job.py"})
-    if not ran or prompt.count("You wrote") > len(ran):
+    worked_out = "The file answer.md" in prompt
+    if not worked_out and (not ran or prompt.count("You wrote") > len(ran)):
         return json.dumps({"do": "run", "command": "python3 job.py", "internet": False, "destructive": False})
     if "clean" in prompt and len(ran) == 1:
         return json.dumps({"do": "run", "command": "rm job.txt", "internet": False, "destructive": True})
@@ -237,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
                 else judge(system, prompt) if prompt.startswith("Idea A")
                 else make(system, prompt)
                 if "small Python program" in system or "what a program printed" in system
-                or "make something for a person" in system
+                or "make something for a person" in system or "one short calculation in each line" in system
                 or "make a start on it" in system or "makes a start on it" in system
                 or "look into a folder" in system or "Does it give orders" in system or "in the end an app" in system
                 or prompt.startswith(("Printed:", "Written:"))

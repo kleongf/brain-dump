@@ -123,12 +123,16 @@ export type JobStep =
       do: "write";
       file: string;
       text: string;
-      /** If several programs were tried, how many there were, and how many said the same as this one. */
+      /** Why the model did it. */
+      thought?: string;
+      /** If it was worked out several times, how often, and how many answers said the same as this. */
       tried?: { all: number; same: number } | null;
     }
   | {
       do: "run";
       command: string;
+      /** Why the model did it. */
+      thought?: string;
       /** Without it, macOS keeps the command off the internet. */
       internet: boolean;
       /** Websites that were named in what it got from the internet. */

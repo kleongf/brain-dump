@@ -106,14 +106,14 @@ function judge(name: string, outputsOf: (task: Task) => string[]): void {
     const outputs = outputsOf(task);
     const isRight = (output: string) => task.right!.test(output);
     const votes = vote(outputs, show(task));
-    const won = votes !== null && isRight(outputs[votes.winner]!);
+    const won = votes !== null && isRight(outputs[votes.same[0]!]!);
     alone += outputs.filter(isRight).length / outputs.length;
     voted += Number(won);
-    const isSure = (votes?.same ?? 0) * 2 > outputs.length;
+    const isSure = (votes?.same.length ?? 0) * 2 > outputs.length;
     sure += Number(isSure);
     wrongly += Number(isSure && !won);
     note(
-      `- ${won ? "right" : "WRONG"}: ${task.title}: ${votes?.same} agree on ${(votes?.winner ?? -1) + 1}`,
+      `- ${won ? "right" : "WRONG"}: ${task.title}: ${votes?.same.map((one) => one + 1).join(", ")} agree`,
       ...outputs.map(
         (one) => `  - ${isRight(one) ? "right" : "WRONG"}: ${one.replaceAll("\n", " / ")}`,
       ),
