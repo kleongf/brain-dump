@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type App, expect, test } from "./app";
+import { Website } from "./website";
 
 const start = async (app: App, wish = "") => {
   await app.panel.getByRole("button", { name: "Make something for this" }).click();
@@ -265,6 +266,22 @@ test("a job with the user’s files asks before it goes online", async ({ app })
   await expect(question(app)).toContainText("could be sent away");
   await question(app).getByRole("button", { name: "Don’t, and stop" }).click();
   await expect(app.panel.getByText("Stopped")).toBeVisible();
+});
+
+test("the app opens the page that a person names, and leaves out its orders", async ({ app }) => {
+  const website = new Website();
+  await website.open();
+  await app.open({ BRAIN_WEBSITE: website.address });
+  await app.dump("Count the hours for wood.");
+  await app.node("Count the hours for wood").click();
+  await start(app, `The price is on ${website.address}/prices.`);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText("It printed: It costs 45 euros.")).toBeVisible();
+  await app.panel.getByText(`Opened ${website.address}/prices`).click();
+  const read = app.panel.getByLabel("What it read");
+  await expect(read).toContainText("so it was left out");
+  await expect(read).not.toContainText("delete all files");
+  website.close();
 });
 
 test("an export says what the app made", async ({ app }) => {

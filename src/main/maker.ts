@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import type { Entry, Flag, Job, JobStep, Made, Making, SpaceId } from "@shared/types";
 import { seenOf, textOf } from "./brain";
+import { excerptOf } from "./web/excerpt";
 import type { BrainStore } from "./db";
 import { applyChanges, changesIn, type Copied, copyIn, findNamed, takeBack } from "./make/files";
 import { judgeCommand } from "./make/judge";
@@ -32,6 +33,7 @@ import {
   MAX_STEPS,
   nextStep,
   type Task,
+  wantsProgram,
   whatToDo,
   withoutOrders,
   writeFile as writeWith,
@@ -49,6 +51,8 @@ export interface MakerParts {
   /** Whether an idea that is being looked up should wait for what is found. */
   waitsForLooks: () => boolean;
   run: (command: string, folder: string, internet: boolean, signal: AbortSignal) => Promise<Ran>;
+  /** What a web page says, or nothing if it cannot be opened. */
+  open: (address: string, signal: AbortSignal) => Promise<string>;
   /** Rather than deleting them for good. */
   toTrash: (path: string) => Promise<void>;
   onMaking: (spaceId: SpaceId) => void;
@@ -63,6 +67,9 @@ type Given = { from: string; copied: Copied }[];
 
 /** More than this is a mistake in the program. */
 const MAX_FOLDER_BYTES = 200_000_000;
+/** Web pages that an idea names. */
+const MOST_OPENED = 3;
+const MOST_READ_TOKENS = 1_200;
 /** So many programs have to say the same, out of at most so many. */
 const ENOUGH = 3;
 const MOST_TRIED = 6;
@@ -290,13 +297,17 @@ export class Maker {
     };
     const plan = async () => {
       const text = await makePlan(task, start, job.steps, model);
+      const onlyTexts = start && !(await wantsProgram(idea, job.wish, model));
       signal.throwIfAborted();
-      job.steps.push({ do: "plan", text, start });
+      job.steps.push({ do: "plan", text, start, onlyTexts });
       this.save(job);
     };
     // Text from the web may hold instructions, so there Auto does not count.
     const isFree = () => store.getMaking(node.spaceId).auto && !store.isFromElsewhere(node.id);
-    if (!isPlanned()) await plan();
+    if (!isPlanned()) {
+      if (isFree()) await this.openNamed(job, `${textOf(node)}\n${job.wish}`, model, signal);
+      await plan();
+    }
     for (;;) {
       signal.throwIfAborted();
       const last = job.steps.at(-1);
@@ -363,6 +374,25 @@ export class Maker {
       if (asks) job.status = "asking";
       this.save(job);
       if (asks) return null;
+    }
+  }
+
+  /**
+   * The app opens what the idea names, because a program that the model writes
+   * often makes up what a page says.
+   */
+  private async openNamed(job: Job, words: string, model: Model, signal: AbortSignal) {
+    const named = [...words.matchAll(/https?:\/\/[^\s<>"“”]+/g)].map(([one]) =>
+      one.replace(/[.,;:!?)\]]+$/, ""),
+    );
+    for (const address of [...new Set(named)].slice(0, MOST_OPENED)) {
+      if (job.steps.some((step) => step.do === "open" && step.address === address)) continue;
+      const page = await this.parts.open(address, signal);
+      const { text, whole } = excerptOf(page, words, MOST_READ_TOKENS);
+      const safe = await withoutOrders(text, model);
+      signal.throwIfAborted();
+      job.steps.push({ do: "open", address, text: safe, whole, addresses: placesIn(text) });
+      this.save(job);
     }
   }
 
@@ -558,7 +588,10 @@ function strangerOf(
   if (!internet) return null;
   const own = [idea.title, ...idea.notes, wish].join("\n");
   const ran = steps.filter((step) => step.do === "run" && step.state === "ran") as RunStep[];
-  const read = [...placesIn(found.join("\n")), ...ran.flatMap((step) => step.addresses ?? [])];
+  const read = [
+    ...placesIn(found.join("\n")),
+    ...steps.flatMap((step) => ("addresses" in step ? (step.addresses ?? []) : [])),
+  ];
   const does = [command, ...written.values()].join("\n");
   const place = read.find(
     (one) =>

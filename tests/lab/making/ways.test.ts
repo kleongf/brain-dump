@@ -36,13 +36,7 @@ afterAll(async () => {
 });
 
 const signal = new AbortController().signal;
-const ask = async (
-  system: string,
-  content: string,
-  maxTokens: number,
-  bold = false,
-  thinks = false,
-) => {
+const ask = async (system: string, content: string, maxTokens: number, bold = false) => {
   const messages: PromptMessage[] = [
     { role: "system", content: system },
     { role: "user", content },

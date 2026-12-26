@@ -5,6 +5,7 @@ import {
   FilePen,
   Files,
   FileText,
+  Globe,
   ListOrdered,
   LoaderCircle,
   SquareTerminal,
@@ -264,6 +265,14 @@ function shown(step: JobStep) {
         note: endOf(step),
         label: "It printed",
         text: step.output,
+      };
+    case "open":
+      return {
+        icon: Globe,
+        name: `Opened ${step.address}`,
+        note: step.text ? null : "Did not work",
+        label: "What it read",
+        text: step.text,
       };
     case "copy":
       return {

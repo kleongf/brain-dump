@@ -45,7 +45,7 @@ import { SearchKeys } from "./search-keys";
 import { SettingsFile } from "./settings";
 import { prepare, type SetupPaths } from "./setup";
 import { Updates } from "./updates";
-import { openWeb, placesIn, searchWith } from "./web";
+import { openNamed, openWeb, placesIn, searchWith } from "./web";
 
 // Now and then, Node loses this one while it starts, and then cannot load its
 // own Request and Response. The window would stay blank until the next launch.
@@ -382,6 +382,7 @@ function main(): void {
         // The app is for the Mac. Elsewhere, only its tests run.
         unprotected: process.platform !== "darwin" && !!process.env.BRAIN_DATA_DIR,
       }),
+    open: async (address, signal) => (await openNamed(address, searchPlaces, signal))?.text ?? "",
     toTrash: (path) => shell.trashItem(path),
     onMaking: (spaceId) => send(EVENTS.making, spaceId),
     onGraph: graphChanged,

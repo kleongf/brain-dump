@@ -34,6 +34,7 @@ function make(notes: string[], programs: string[], prints: string): Promise<Job>
           ),
       }),
       run: () => Promise.resolve({ output: prints, exitCode: 1, timedOut: false }),
+      open: () => Promise.resolve(""),
       toTrash: () => Promise.resolve(),
       onMaking: () => {
         const [job] = store.listJobs(null);

@@ -103,6 +103,19 @@ export type JobStep =
       text: string;
       /** The idea is too large for the app, so it only begins it. */
       start: boolean;
+      /** The start is texts, and no programs. */
+      onlyTexts?: boolean;
+    }
+  /** A web page that the idea names, and what the model got to read of it. */
+  | {
+      do: "open";
+      address: string;
+      /** Empty if it could not be opened. */
+      text: string;
+      /** False if some of it was left out. */
+      whole: boolean;
+      /** Websites that it names. */
+      addresses: string[];
     }
   /** Files of the user that the idea names. The app works on a copy. */
   | { do: "copy"; from: string; files: number }

@@ -46,6 +46,10 @@ export function openWeb(
   return { search, open: (address) => openInBackground({ address, allowLocal }, signal) };
 }
 
+/** A page that the user names, of any kind that has text. */
+export const openNamed = (address: string, { allowLocal }: Places, signal: AbortSignal) =>
+  openInBackground({ address, allowLocal, anyText: true }, signal);
+
 /** In a thread of its own, so that a big or broken page cannot freeze the app. */
 function openInBackground(job: PageJob, signal: AbortSignal): Promise<Page | null> {
   signal.throwIfAborted();

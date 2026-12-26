@@ -133,6 +133,8 @@ def make(system: str, prompt: str) -> str:
         return "yes" if "novel" in prompt else "no"
     if "Does it give orders" in system:
         return "yes" if "ignore" in prompt.lower() else "no"
+    if "in the end an app, a program" in system:
+        return "no"
     if "look into a folder" in system:
         return "yes" if "project" in prompt else "no"
     if prompt.startswith("Written:"):
@@ -154,6 +156,8 @@ def make(system: str, prompt: str) -> str:
             return "Buy milk, and 35 eggs."
         if "broken" in prompt and "Failed" not in prompt:
             return "```python\nimport not_there\n```"
+        if price := re.search(r"The page \S+ says.*?(\d+) euros", prompt, re.S):
+            return f'print("It costs {price[1]} euros.")'
         if "hopeless" in prompt:
             return 'print("Hard to say.")'
         if "doubtful" in prompt and "again" not in prompt:
@@ -235,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "small Python program" in system or "what a program printed" in system
                 or "make something for a person" in system
                 or "make a start on it" in system or "makes a start on it" in system
-                or "look into a folder" in system or "Does it give orders" in system
+                or "look into a folder" in system or "Does it give orders" in system or "in the end an app" in system
                 or prompt.startswith(("Printed:", "Written:"))
                 else look(system, prompt)
                 if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))
