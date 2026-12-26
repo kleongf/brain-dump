@@ -1,8 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getCACertificates } from "node:tls";
 import { promisify } from "node:util";
 import stripAnsi from "strip-ansi";
 
@@ -28,6 +29,8 @@ export interface RunOptions {
   /** Only tests, on a computer that is no Mac, run commands without limits. */
   unprotected: boolean;
 }
+
+const CERTIFICATES = ["bundled", "system"] as const;
 
 const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
@@ -106,6 +109,14 @@ export async function runCommand(
     await Promise.all([mkdir(programs), mkdir(temporary)]);
     await symlink(program, join(programs, "python3"));
     await symlink(program, join(programs, "python"));
+    // The list that comes with macOS lacks some that real websites use.
+    const certificates = join(beside, "certificates.pem");
+    if (internet) {
+      await writeFile(
+        certificates,
+        [...new Set(CERTIFICATES.flatMap(getCACertificates))].join("\n"),
+      );
+    }
     const line = `export TMPDIR=${quoted(temporary)}; ulimit -f ${MAX_FILE_BLOCKS}; ${command}`;
     const whole = unprotected
       ? line
@@ -118,6 +129,7 @@ export async function runCommand(
       NO_COLOR: "1",
       PYTHONUNBUFFERED: "1",
       PYTHONDONTWRITEBYTECODE: "1",
+      ...(internet && { SSL_CERT_FILE: certificates, CURL_CA_BUNDLE: certificates }),
     };
     return await start(whole, own, env, signal);
   } finally {

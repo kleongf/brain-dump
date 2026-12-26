@@ -15,7 +15,7 @@ export interface WriteOptions {
   sampling: { temperature: number; top_p: number; top_k: number };
   maxTokens: number;
   signal: AbortSignal;
-  /** Lets the model think before it answers. That can take a minute, and is not kept. */
+  /** Lets the model think before it answers. That can take a minute. */
   thinks?: boolean;
   /** A JSON schema. The model cannot write anything that does not fit it. */
   schema?: object;
@@ -26,6 +26,8 @@ export interface Written {
   text: string;
   /** It was cut off at the length limit. */
   cutOff: boolean;
+  /** What it thought before, if it was allowed to. */
+  thoughts: string;
 }
 
 /**
@@ -54,7 +56,7 @@ async function* readLines(body: AsyncIterable<Uint8Array>): AsyncGenerator<strin
 }
 
 interface StreamChunk {
-  choices?: { finish_reason?: string | null; delta?: { content?: string } }[];
+  choices?: { finish_reason?: string | null; delta?: { content?: string; reasoning?: string } }[];
 }
 
 /** Thinking is mostly off, because it takes too long while somebody waits. */
@@ -115,13 +117,15 @@ export async function write(
   const response = await request(server, messages, options, signal, schema, thinks);
   if (!response.body) throw new Error(MODEL_STOPPED);
   let text = "";
+  let thoughts = "";
   let cutOff = false;
   for await (const line of readLines(response.body)) {
     if (!line.startsWith("data: ")) continue;
     const event = line.slice("data: ".length);
-    if (event === "[DONE]") return { text: text.trim(), cutOff };
+    if (event === "[DONE]") return { text: text.trim(), cutOff, thoughts: thoughts.trim() };
     const choice = (JSON.parse(event) as StreamChunk).choices?.[0];
     if (choice?.finish_reason === "length") cutOff = true;
+    thoughts += choice?.delta?.reasoning ?? "";
     if (!choice?.delta?.content) continue;
     text += choice.delta.content;
     onText?.(text.trimStart());

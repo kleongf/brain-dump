@@ -76,6 +76,45 @@ export const FIRST: Task[] = [
     ["Fahrenheit: 325, 350, 375, 400, 425"],
     /\b(163|162[.,]\d+)\b/,
   ),
+  task(
+    "How many tiles for the kitchen floor?",
+    ["3.6 by 2.4 meters", "Tiles of 30 by 30 cm, and 10 percent more in case some break"],
+    /\b(106|105[.,]6)\b/,
+  ),
+  task(
+    "Can we drive to the coast on one charge?",
+    ["It is 310 km", "The battery holds 58 kWh, and the car needs 17 kWh for 100 km"],
+    /\b341([.,]\d+)?\b|\b52[.,]7\d*\b|\b31([.,]\d+)? km\b/,
+  ),
+  task(
+    "Make candles from the old wax",
+    ["2.4 kg of wax", "Each jar takes 180 ml, and wax weighs 0.9 g per ml"],
+    /\b14([.,]8\d*)?\b/,
+    "how many jars can I fill",
+  ),
+  task(
+    "Pay back what I owe Ruth",
+    ["1,000 euros", "150 a month from January 2027 on"],
+    /\b7\b|July 2027/i,
+    "when am I done",
+  ),
+  task(
+    "Work four days a week",
+    ["I earn 3,200 euros for 40 hours a week", "Each of the four days would have 8.5 hours"],
+    /\b2[.,]?720\b/,
+    "what would I earn",
+  ),
+  task(
+    "Is the big jar of honey a better deal?",
+    ["250 g for 4.20 euros", "900 g for 13.50 euros"],
+    /\b(15([.,]00?)?|16[.,]80?|1[.,]50?|1[.,]68|0[.,]015|0[.,]0168|10[.,]7\d*)\b/,
+  ),
+  task(
+    "Our playlist for the party should last from 8 to 1",
+    ["A song is 3 minutes 40 on average", "We have 57 songs"],
+    /\b(81|82|24|25)([.,]\d+)?\b/,
+    "how many songs are missing",
+  ),
   task("Names for the sailing boat", ["Something with wind and a color"], null, "a list of 20"),
 ];
 
