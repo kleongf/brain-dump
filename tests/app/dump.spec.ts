@@ -52,6 +52,19 @@ test("ideas about different things are linked if one helps with the other", asyn
   expect(await app.links()).toEqual([expect.stringMatching(/tomatoes.* - .*sauce/)]);
 });
 
+test("an idea finds what helps with it, however much there is about the same thing", async ({
+  app,
+}) => {
+  await app.open();
+  await app.dump("For the hallway, two round lamps that hang from the ceiling.");
+  const things = "basil mint thyme cushions parasol grill rug candles herbs bench".split(" ");
+  await app.dump(things.map((thing) => `For the balcony, ${thing}.`).join(" "));
+  await app.dump("For the balcony, lamps.");
+  await expect(app.nodes).toHaveCount(12);
+  // Ten ideas are more like it than the one with the lamps.
+  expect(await app.links()).toContainEqual(expect.stringMatching(/balcony, lamps - .*hallway/));
+});
+
 const THINGS =
   "roof stairs garden kitchen cellar attic garage fence gutter chimney boiler carpet balcony hallway pantry shed driveway porch bathroom window doorbell mailbox lawn hedge pond patio";
 /** More ideas than the model may name in one answer and its second look. */

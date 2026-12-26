@@ -25,8 +25,10 @@ export const TODO_LIKELY = 0.2;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
-/** Those are mostly about the same thing as the new one. So that it can also
- * meet something else, at least so many are not. */
+/** Those are the most alike. So many more are about something else, and were
+ * found like the answers to a question: by what they have to do with it, and by
+ * their words. In a graph of 360 ideas, that finds twice as many of the pairs in
+ * tests/lab/apart.ts as four more that are alike. */
 export const ELSEWHERE = 4;
 /** How many of them the model reads side by side. More takes more memory. */
 export const AT_ONCE = 3;

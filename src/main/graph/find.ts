@@ -1,8 +1,6 @@
 import {
   ANSWER_BESIDE_BEST,
   ANSWER_FROM,
-  CANDIDATES,
-  ELSEWHERE,
   FOUND,
   FOUND_BESIDE_BEST,
   FOUND_FROM,
@@ -33,18 +31,6 @@ export function nearest(
     .filter(({ score }) => score >= from)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
-}
-
-/**
- * The ideas that the model compares a new one with: those that are most alike,
- * and a few that are most alike among those about something else. `same` has
- * those that are about the same thing. In a large topic, they would take all
- * the places.
- */
-export function toCompare(vector: Float32Array, among: Vector[], same: Set<string>) {
-  const all = nearest(vector, among, Infinity);
-  const elsewhere = all.filter(({ id }) => !same.has(id)).slice(0, ELSEWHERE);
-  return [...new Set([...all.slice(0, CANDIDATES), ...elsewhere])];
 }
 
 /** The ideas that a search finds. It has to be quick, so the chat model is not asked. */

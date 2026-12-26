@@ -1,12 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  answersTo,
-  chooseAnswers,
-  meaningOf,
-  merge,
-  nearest,
-  toCompare,
-} from "../../src/main/graph/find";
+import { answersTo, chooseAnswers, meaningOf, merge, nearest } from "../../src/main/graph/find";
 import {
   chooseLinks,
   closeness,
@@ -315,23 +308,6 @@ describe("linking", () => {
     expect(chooseLinks([])).toEqual([]);
     // Alike in words only, or only by the model's word.
     expect(chooseLinks(rated(closeness(0.6, 0.5), closeness(0.2, 2.5)))).toEqual([]);
-  });
-
-  test("ideas about something else are compared as well, however large a topic is", () => {
-    const at = (id: string, likeness: number) => ({
-      id,
-      vector: new Float32Array([likeness, Math.sqrt(1 - likeness ** 2)]),
-    });
-    const topic = Array.from({ length: 12 }, (_, index) => at(`same-${index}`, 0.9 - index / 100));
-    const others = [0.5, 0.3, 0.6, 0.1].map((likeness) => at(`other-${likeness}`, likeness));
-    const same = new Set(topic.map(({ id }) => id));
-    const vector = new Float32Array([1, 0]);
-    const ids = (among: typeof topic, isSame = same) =>
-      toCompare(vector, among, isSame).map(({ id }) => id);
-    const nearest = topic.slice(0, 8).map(({ id }) => id);
-    expect(ids([...others, ...topic])).toEqual([...nearest, "other-0.6", "other-0.5", "other-0.3"]);
-    // None comes twice.
-    expect(ids(topic, new Set())).toEqual(nearest);
   });
 
   test("ideas about different things are linked if one helps with the other", async () => {
