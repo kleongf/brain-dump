@@ -125,8 +125,10 @@ const BALL = `
       if (shape > 0) ball = away < REACH[shape] * 1.1 + 2.0 * edge ? solid(edge, normal) : 0.0;
       // Light that wraps around it, as on paper or clay, with no highlight.
       float day = 0.5 + 0.5 * dot(normal, normalize(vec3(-0.35, 0.6, 0.7)));
-      // Flat faces need more of a difference to stand out from each other.
-      vec3 lit = color * (shape > 0 ? 0.2 + 0.85 * day : 0.5 + 0.5 * day);
+      // Flat faces need more of a difference to stand out from each other. If the idea
+      // lights up, it needs less, or the faces that look away from the light would stay dark.
+      float even = shape > 0 ? clamp((bright - 1.0) / 0.35, 0.0, 1.0) : 1.0;
+      vec3 lit = color * mix(0.2 + 0.85 * day, 0.5 + 0.5 * day, even);
       lit *= min(bright, 1.0);
       lit += color * max(bright - 1.0, 0.0) * 0.45;
       // Beside a solid, the glow can be seen closer to the middle, where it must have no edge.
