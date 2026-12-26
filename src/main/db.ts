@@ -1324,6 +1324,14 @@ export class BrainStore {
     ).map(toVector);
   }
 
+  idsAbout(about: string, spaceId: SpaceId): string[] {
+    return this.all(
+      "SELECT id FROM nodes WHERE about = ? COLLATE NOCASE AND space_id IS ?",
+      about,
+      spaceId,
+    ).map(({ id }) => id as string);
+  }
+
   /** Ideas that are new to the model that finds them by meaning. */
   withoutVector(limit: number): GraphNode[] {
     return this.all(

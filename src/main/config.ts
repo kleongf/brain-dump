@@ -25,6 +25,9 @@ export const TODO_LIKELY = 0.2;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
+/** Those are mostly about the same thing as the new one. So that it can also
+ * meet something else, at least so many are not. */
+export const ELSEWHERE = 4;
 /** How many of them the model reads side by side. More takes more memory. */
 export const AT_ONCE = 3;
 /** The most links that may be drawn from a new idea. */
@@ -46,6 +49,20 @@ export const ALIKE_COUNTS = 5;
 export const LINK_FROM = 4.8;
 /** Enough for the best link of an idea that would have none otherwise. */
 export const ONLY_LINK_FROM = 4.2;
+/**
+ * Growing tomatoes on the balcony and cooking sauce for winter are about two
+ * things, so they are less alike, and the model finds them less close. But one
+ * helps with the other, and to find that is what the app is for. So for two
+ * ideas about different things that have at least this grade, the model also
+ * says how likely it is that one helps with the other. The best of them is
+ * linked from HELPS_FROM, and none is linked that has less than HELPS_AT_ALL.
+ *
+ * From tests/lab, with 48 pairs of things that a person might say on different
+ * days, and that belong together, and 48 that only share a word.
+ */
+export const HELPS_GRADE = 1;
+export const HELPS_FROM = 0.58;
+export const HELPS_AT_ALL = 0.3;
 /** Taken when the model for meaning is not there. */
 export const USUAL_LIKENESS = 0.4;
 /** Less alike than this, and the model is not even asked. */

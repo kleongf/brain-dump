@@ -216,6 +216,13 @@ describe("finding", () => {
     expect(store.withoutTopicVector(9).map(({ id }) => id)).toEqual([tune, photos]);
   });
 
+  test("ideas about one thing are found in their space", () => {
+    const space = store.createSpace("Podcast");
+    dump([plan("blankets", { about: "Podcast" }), plan("dentist", { about: "Dentist" })]);
+    dump([plan("tune", { about: "Podcast" })], space.id);
+    expect(store.idsAbout("podcast", null)).toEqual([idOf("blankets")]);
+  });
+
   test("where ideas lie is remembered", () => {
     dump([plan("one")]);
     store.savePlaces({ [idOf("one")]: [1, -2.5, 3], gone: [0, 0, 0] });

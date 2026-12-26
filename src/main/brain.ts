@@ -46,6 +46,7 @@ import {
   merge,
   nearest,
   type Seen,
+  toCompare,
   type Vector,
 } from "./graph/find";
 import { findIdeas } from "./graph/ideas";
@@ -53,10 +54,9 @@ import type { Asked } from "./graph/look";
 import type { Maker } from "./make/steps";
 import {
   chooseLinks,
-  closeness,
-  gradeOf,
-  gradePrompt,
+  isAboutSame,
   type Links,
+  rate,
   readReason,
   reasonPrompt,
   samePrompt,
@@ -471,7 +471,7 @@ export class Brain {
   ): Promise<Links> {
     const planned = plan.flatMap(({ key, vector }) => (vector ? [{ id: key, vector }] : []));
     const read = [...known, ...planned];
-    const near = vector ? nearest(vector, read, CANDIDATES) : [];
+    const near = vector ? toCompare(vector, read, this.aboutSame(idea, spaceId, plan)) : [];
     const alike = new Map(near.map(({ id, score }) => [id, score]));
     // Those that the model for meaning has not read are found by their words.
     const isRead = new Set(vector && read.map(({ id }) => id));
@@ -480,7 +480,7 @@ export class Brain {
       ...plan.map(({ key }) => key),
     ].filter((id) => !isRead.has(id) && !leaveOut.includes(id));
     const candidates = [...alike.keys(), ...others]
-      .slice(0, CANDIDATES)
+      .slice(0, Math.max(near.length, CANDIDATES))
       .flatMap((id): Candidate[] => {
         const planned = plan.find(({ key }) => key === id);
         if (planned) return [{ ...planned, id }];
@@ -493,9 +493,11 @@ export class Brain {
 
     const rated = await this.forEach(candidates, signal, async (server, candidate) => {
       const likeness = alike.get(candidate.id) ?? USUAL_LIKENESS;
-      const grade = gradeOf(await weigh(server, gradePrompt(idea, candidate), signal));
+      const rating = await rate(idea, candidate, likeness, (prompt) =>
+        weigh(server, prompt, signal),
+      );
       const isSame = await this.isSame(server, idea, candidate, likeness, signal);
-      return { candidate, closeness: closeness(likeness, grade), isSame };
+      return { ...rating, candidate, isSame };
     });
     const twin = rated.find(({ isSame }) => isSame);
     const chosen = chooseLinks(rated.filter((one) => one !== twin));
@@ -505,6 +507,12 @@ export class Brain {
       return { to: candidate.id, reason: readReason(text, idea, candidate) };
     });
     return { sameAs: twin?.candidate.id ?? null, links };
+  }
+
+  private aboutSame(idea: Seen, spaceId: SpaceId, plan: PlannedIdea[]): Set<string> {
+    const known = idea.about ? this.store.idsAbout(idea.about, spaceId) : [];
+    const planned = plan.filter((one) => isAboutSame(one, idea)).map(({ key }) => key);
+    return new Set([...known, ...planned]);
   }
 
   private async isSame(
