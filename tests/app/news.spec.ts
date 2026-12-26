@@ -24,27 +24,27 @@ const focus = (app: App, event: "focus" | "blur") =>
 
 test("an old idea that fits the last dumps comes back, and says why", async ({ app }) => {
   await app.open();
-  await app.dump("Collect rain water in a barrel. Also the drain pipe is close. Paint the fence.");
+  await app.dump("Collect rain water in a barrel. Also a second barrel. Paint the fence.");
   await away(app, { days: 10 });
   // There is nothing new, so nothing is in the way.
   await expect(app.nodes).toHaveCount(2);
   await expect(page(app)).toBeHidden();
   await expect(row(app)).toBeHidden();
-  await app.dump("A barrel could be a table.");
+  await app.dump("A barrel could be a table. Also a small barrel.");
   expect(await app.links()).toEqual(["A barrel could be a table - Collect rain water in a barrel"]);
 
   await away(app, { days: 1 });
   await expect(page(app)).toContainText("That was yesterday at");
   const old = part(app, "Worth another look");
   await expect(old.getByRole("listitem")).toHaveCount(1);
-  await expect(old).toContainText("the drain pipe is close");
+  await expect(old).toContainText("a second barrel");
   await expect(old).toContainText("Fits “A barrel could be a table” from yesterday, both about");
   await expect(page(app)).not.toContainText("Paint the fence");
 
   // It leads to the idea, with both of them lit up.
   await old.getByRole("button", { name: "Collect rain water in a barrel" }).click();
   await expect(page(app)).toBeHidden();
-  await expect(app.panel).toContainText("the drain pipe is close");
+  await expect(app.panel).toContainText("a second barrel");
   await expect(app.page.locator("[data-lit=true]").first()).toBeAttached();
   await expect(app.node("Collect rain water in a barrel")).toHaveAttribute("data-lit", "true");
   await expect(app.node("A barrel could be a table")).toHaveAttribute("data-lit", "true");
@@ -69,11 +69,11 @@ test("it opens in a window that stayed open, and a dump goes back to the graph",
   app,
 }) => {
   await app.open();
-  await app.dump("Collect rain water in a barrel.");
+  await app.dump("Collect rain water in a barrel. Also a second barrel.");
   await focus(app, "blur");
   later(app.dataFolder, { days: 10 });
   await focus(app, "focus");
-  await app.dump("A barrel could be a table.");
+  await app.dump("A barrel could be a table. Also a small barrel.");
   await focus(app, "blur");
   later(app.dataFolder, { hours: 5 });
   await focus(app, "focus");
@@ -89,9 +89,9 @@ test("it stays closed if the user wants that", async ({ app }) => {
   await app.page.keyboard.press("Meta+,");
   await app.page.getByRole("switch", { name: "Show what is new when I come back" }).click();
   await app.page.getByRole("button", { name: "Done" }).click();
-  await app.dump("Collect rain water in a barrel.");
+  await app.dump("Collect rain water in a barrel. Also a second barrel.");
   await away(app, { days: 10 });
-  await app.dump("A barrel could be a table.");
+  await app.dump("A barrel could be a table. Also a small barrel.");
   await away(app, { days: 1 });
   await expect(row(app)).toBeVisible();
   await expect(page(app)).toBeHidden();

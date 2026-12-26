@@ -39,16 +39,25 @@ export class Visits {
   /** The model has compared these ideas already, so nothing has to be asked again. */
   private bringBack(now: number): void {
     const links = this.store.listOldLinks(LATELY_MS, now - NOT_AGAIN_MS);
-    const vectors = new Map<string, Float32Array | null>();
-    const vectorOf = (id: string) => {
-      if (!vectors.has(id)) vectors.set(id, this.store.getVector(id));
-      return vectors.get(id)!;
+    const read = new Map<string, { vector: Float32Array | null; onlyName: boolean }>();
+    const ideaOf = (id: string) => {
+      const known = read.get(id);
+      if (known) return known;
+      const idea = {
+        vector: this.store.getVector(id),
+        onlyName: !this.store.getNode(id)?.notes.length,
+      };
+      read.set(id, idea);
+      return idea;
     };
     const chosen = chooseOld(
       links,
       ({ id, beside }) => {
-        const [one, other] = [vectorOf(id), vectorOf(beside)];
-        return one && other && likeness(one, other);
+        const [one, other] = [ideaOf(id), ideaOf(beside)];
+        return {
+          likeness: one.vector && other.vector && likeness(one.vector, other.vector),
+          onlyName: one.onlyName || other.onlyName,
+        };
       },
       BRING_BACK,
     );

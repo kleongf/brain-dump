@@ -152,16 +152,20 @@ for (const colorScheme of ["light", "dark"] as const) {
     const env = { BRAIN_WEBSITE: await website.open() };
     await app.open(env);
     await app.dump(
-      "Collect rain water in a barrel. Also the drain pipe is close. Why is bread flat?",
+      "Collect rain water in a barrel. Also the drain pipe is close. Why is bread flat? Also the bread is sour.",
     );
     await app.newSpace("Balcony");
     await app.dump("Cook tomato soup. Also roast them with garlic first.");
     await app.close();
     later(app.dataFolder, { days: 12 });
     await app.open(env);
-    await app.dump("Grow tomato plants in pots. Edit in hours and clean up. Paint hours of work.");
+    await app.dump(
+      "Grow tomato plants in pots. Also a tomato that is small. Edit in hours and clean up. Paint hours of work.",
+    );
     await app.space("Overall").click();
-    await app.dump("A barrel could be a table. Bread for the neighbours.");
+    await app.dump(
+      "A barrel could be a table. Also a small one. Bread for the neighbours. Also bread for us.",
+    );
     await app.space("Balcony").click();
     await app.electron.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.emit("blur"),

@@ -37,7 +37,7 @@ function dump(ideas: Record<string, string[]>, source: string | null = null): st
     due: null,
     about: null,
     passages: [{ start: 0, end: 4 }],
-    vector: null,
+    vector: new Float32Array([0.8, 0.6]),
     sameAs: null,
     links: links.map((to) => ({ to: idOf(to), reason: "both about gardens" })),
   }));
