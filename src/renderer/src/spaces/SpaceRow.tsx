@@ -12,7 +12,9 @@ import { Due, Row } from "./SidebarRow";
 /** A space in the sidebar, with a menu to rename or delete it. */
 export default function SpaceRow({ space }: { space: Space }) {
   const spaces = useStore((state) => state.spaces);
-  const active = useStore((state) => state.spaceId === space.id && !state.settingsOpen);
+  const active = useStore(
+    (state) => state.spaceId === space.id && !state.settingsOpen && !state.newsOpen,
+  );
   const renaming = useStore((state) => state.renaming === space.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);

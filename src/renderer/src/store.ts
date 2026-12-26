@@ -10,12 +10,14 @@ import {
   type Looking,
   type Making,
   MAX_FILE_BYTES,
+  type SinceLast,
   type Space,
   type SpaceId,
 } from "@shared/types";
 import { create } from "zustand";
 import { readPage, webAddress } from "./chat/page";
 import { showError } from "./errors";
+import { useSettings } from "./settings";
 
 declare global {
   interface Window {
@@ -67,6 +69,10 @@ interface State {
   due: Record<string, number>;
   /** Settings cover everything beside the sidebar, which comes back afterwards. */
   settingsOpen: boolean;
+  /** What is new since the user was last here, or null if they were not away. */
+  news: SinceLast | null;
+  /** The page about it, in place of the graph. */
+  newsOpen: boolean;
   /** Null until the window has asked. */
   update: AppUpdate | null;
 }
@@ -99,6 +105,8 @@ export const useStore = create<State>(() => ({
   renaming: null,
   due: {},
   settingsOpen: false,
+  news: null,
+  newsOpen: false,
   update: null,
 }));
 
@@ -115,6 +123,7 @@ export async function connect(): Promise<void> {
   });
   api.onGraph((spaceId) => {
     loadDue().catch(showError);
+    loadNews().catch(showError);
     if (spaceId !== get().spaceId) return;
     refreshGraph().catch(showError);
     // An idea takes what was looked up for it along to another space.
@@ -125,9 +134,11 @@ export async function connect(): Promise<void> {
     if (spaceId === get().spaceId) loadLooking(spaceId).catch(showError);
   });
   api.onMaking((spaceId) => {
+    loadNews().catch(showError);
     if (spaceId === get().spaceId) loadMaking(spaceId).catch(showError);
   });
   api.onEntry(entryChanged);
+  api.onBack(() => void loadNews().catch(showError));
   // It may be another day by now.
   window.addEventListener("focus", () => void loadDue().catch(showError));
   api.onOpenSettings(() => setSettingsOpen(true));
@@ -140,6 +151,34 @@ export async function connect(): Promise<void> {
   set({ status, spaces, update });
   const last = localStorage.getItem(LAST_SPACE);
   await Promise.all([openSpace(spaces.some(({ id }) => id === last) ? last : null), loadDue()]);
+  connected = true;
+  await loadNews();
+}
+
+// ── since the last visit ──────────────────────────────
+
+/** Whether there is anything to show. */
+export const hasNews = (news: SinceLast | null): boolean =>
+  !!news && [news.asking, news.made, news.found, news.back].some((part) => part.length > 0);
+
+/** Until then, a space is about to open, which would close the page. */
+let connected = false;
+
+async function loadNews(): Promise<void> {
+  if (!connected) return;
+  const news = await api.getSinceLast();
+  // It opens by itself once for each time that the user comes back.
+  const opens = !!news?.isNew && useSettings.getState().showNews;
+  set(({ newsOpen }) => ({ news, newsOpen: (newsOpen || opens) && hasNews(news) }));
+}
+
+export const setNewsOpen = (newsOpen: boolean): void =>
+  set({ newsOpen, ...(newsOpen && { settingsOpen: false }) });
+
+/** From the page to one of its ideas, with the recent one that it fits beside it. */
+export async function goToNews(node: GraphNode, beside?: GraphNode): Promise<void> {
+  await goToNode(node);
+  if (beside) lightUp([node.id, beside.id]);
 }
 
 // ── spaces ────────────────────────────────────────────
@@ -155,6 +194,7 @@ export async function openSpace(spaceId: SpaceId): Promise<void> {
   const nodeId = null;
   set({ spaceId, graph, entries, looking, making, nodeId, lit: [] });
   set({ settingsOpen: false, exportOpen: false, looksOpen: false, jobsOpen: false });
+  set({ newsOpen: false });
 }
 
 async function loadMaking(spaceId: SpaceId): Promise<void> {
@@ -228,13 +268,13 @@ async function loadGraph(spaceId: SpaceId): Promise<void> {
 }
 
 export function openNode(nodeId: string | null): void {
-  set({ nodeId });
+  set({ nodeId, newsOpen: false });
 }
 
 /** Go to an idea that may be in another space. */
 export async function goToNode({ id, spaceId }: GraphNode): Promise<void> {
   if (spaceId !== get().spaceId) await openSpace(spaceId);
-  set({ nodeId: id, settingsOpen: false });
+  set({ nodeId: id, settingsOpen: false, newsOpen: false });
 }
 
 export function lightUp(lit: string[]): void {
@@ -251,7 +291,7 @@ export async function savePlaces(places: Record<string, [number, number, number]
 }
 
 export function setView(view: View): void {
-  set({ view, settingsOpen: false });
+  set({ view, settingsOpen: false, newsOpen: false });
 }
 
 // ── dumps and questions ───────────────────────────────
@@ -275,6 +315,8 @@ export function setMode(mode: EntryKind): void {
 /** Does with a text what the switch under the text box says. */
 export async function send(text: string): Promise<void> {
   const { mode, spaceId } = get();
+  // What comes of it appears in the graph.
+  set({ newsOpen: false });
   const address = mode === "dump" ? webAddress(text) : null;
   await (address
     ? addPage(spaceId, address)
@@ -303,6 +345,7 @@ async function addPage(spaceId: SpaceId, address: string): Promise<void> {
 }
 
 export async function addFiles(files: File[]): Promise<void> {
+  set({ newsOpen: false });
   const { spaceId } = get();
   const added = files.map((file) => ({ file, waiting: { name: file.name, spaceId } }));
   set(({ reading }) => ({ reading: [...reading, ...added.map(({ waiting }) => waiting)] }));

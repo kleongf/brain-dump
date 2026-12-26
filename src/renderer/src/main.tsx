@@ -9,12 +9,15 @@ import { holdUpdates } from "./updates";
 import "./styles.css";
 
 listenForShortcuts();
-void Promise.all([loadSettings(), connect()]).then(() => {
-  followSettings();
-  holdUpdates();
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
-});
+// What opens at first depends on the settings.
+void loadSettings()
+  .then(connect)
+  .then(() => {
+    followSettings();
+    holdUpdates();
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  });

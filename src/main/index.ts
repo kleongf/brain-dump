@@ -11,6 +11,7 @@ import {
   Menu,
   nativeTheme,
   net,
+  powerMonitor,
   protocol,
   safeStorage,
   session,
@@ -45,6 +46,7 @@ import { SearchKeys } from "./search-keys";
 import { SettingsFile } from "./settings";
 import { prepare, type SetupPaths } from "./setup";
 import { Updates } from "./updates";
+import { Visits } from "./visits";
 import { openNamed, openWeb, placesIn, searchWith } from "./web";
 
 // Now and then, Node loses this one while it starts, and then cannot load its
@@ -388,6 +390,7 @@ function main(): void {
     onGraph: graphChanged,
     log,
   });
+  const visits = new Visits(store, () => send(EVENTS.back, null));
   const searchService = (name: unknown): SearchService => {
     if (!Object.hasOwn(SEARCH_SERVICES, text(name))) throw new Error("Invalid search service.");
     return name as SearchService;
@@ -588,6 +591,8 @@ function main(): void {
       return brain.search(text(words, 500), where === null ? null : { spaceId: space(spaceId) });
     },
 
+    getSinceLast: () => visits.news(),
+
     previewExport: preview,
     saveExport: async (spaceId, options) => {
       const { text: content, fileName } = await preview(spaceId, options);
@@ -668,12 +673,30 @@ function main(): void {
     ]),
   );
   // What the window was holding on to is gone with it.
-  const openWindow = () => createWindow(log, () => updates.hold(false));
+  const openWindow = () => {
+    visits.arrive();
+    createWindow(log, () => {
+      updates.hold(false);
+      visits.leave();
+    });
+    window!.on("focus", () => visits.arrive());
+    window!.on("blur", () => visits.leave());
+  };
   openWindow();
   brain.start();
   looker.start();
   maker.start();
   void startModels();
+
+  // A Mac can go to sleep, or be locked, with the window still in front.
+  const leave = () => visits.leave();
+  const comeBack = () => {
+    if (window?.isFocused()) visits.arrive();
+  };
+  powerMonitor.on("suspend", leave);
+  powerMonitor.on("lock-screen", leave);
+  powerMonitor.on("resume", comeBack);
+  powerMonitor.on("unlock-screen", comeBack);
 
   app.on("activate", () => {
     if (!window) openWindow();
@@ -686,6 +709,7 @@ function main(): void {
     if (process.platform !== "darwin") app.quit();
   });
   app.on("will-quit", () => {
+    visits.close();
     updates.close();
     looker.close();
     maker.close();

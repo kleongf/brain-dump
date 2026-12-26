@@ -43,6 +43,7 @@ export const REQUESTS = [
   "hasSearchKey",
   "saveSearchKey",
   "search",
+  "getSinceLast",
   "previewExport",
   "saveExport",
   "askForMicrophone",
@@ -64,6 +65,7 @@ export const EVENTS = {
   entry: "event:entry",
   looking: "event:looking",
   making: "event:making",
+  back: "event:back",
   openSettings: "event:open-settings",
   update: "event:update",
 } as const;

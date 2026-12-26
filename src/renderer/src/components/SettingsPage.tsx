@@ -156,9 +156,9 @@ function HueSlider() {
 }
 
 function Writing() {
-  const { sendKeys, keyHints } = useSettings();
+  const { sendKeys, keyHints, showNews } = useSettings();
   return (
-    <Part title="Writing">
+    <Part title="Everyday use">
       <Rows>
         <Row
           label="Send with"
@@ -179,6 +179,16 @@ function Writing() {
             label="Show keys under the text box"
             on={keyHints}
             onChange={(on) => changeSettings({ keyHints: on })}
+          />
+        </Row>
+        <Row
+          label="Show what is new when I come back"
+          about="After four hours or more. It is always in the sidebar, too."
+        >
+          <Toggle
+            label="Show what is new when I come back"
+            on={showNews}
+            onChange={(on) => changeSettings({ showNews: on })}
           />
         </Row>
       </Rows>

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
+import { later } from "./later";
 import { fill } from "./old";
 import { Website } from "./website";
 
@@ -142,6 +143,51 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(app.panel.getByText("May the app change your files?")).toBeVisible();
     expect.soft(await problems(app.page)).toEqual([]);
     await app.page.screenshot({ path: info.outputPath("changes.png") });
+  });
+
+  test(`the page about what is new is readable in the ${colorScheme} theme`, async ({
+    app,
+  }, info) => {
+    const website = new Website();
+    const env = { BRAIN_WEBSITE: await website.open() };
+    await app.open(env);
+    await app.dump(
+      "Collect rain water in a barrel. Also the drain pipe is close. Why is bread flat?",
+    );
+    await app.newSpace("Balcony");
+    await app.dump("Cook tomato soup. Also roast them with garlic first.");
+    await app.close();
+    later(app.dataFolder, { days: 12 });
+    await app.open(env);
+    await app.dump("Grow tomato plants in pots. Edit in hours and clean up. Paint hours of work.");
+    await app.space("Overall").click();
+    await app.dump("A barrel could be a table. Bread for the neighbours.");
+    await app.space("Balcony").click();
+    await app.electron.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.emit("blur"),
+    );
+    later(app.dataFolder, { hours: 15 });
+    await app.node("Grow tomato plants in pots").click();
+    await app.panel.getByRole("button", { name: "Look into this" }).click();
+    await expect(app.page.getByText("Found something for 1 idea")).toBeVisible();
+    for (const title of ["Paint hours of work", "Edit in hours and clean up"]) {
+      await app.node(title).click();
+      await app.panel.getByRole("button", { name: "Make something for this" }).click();
+      await app.panel.getByRole("button", { name: "Start" }).click();
+      await expect(app.panel.getByRole("button", { name: "Start" })).toBeHidden();
+    }
+    await expect(app.panel.getByText("It deletes files.")).toBeVisible();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await app.electron.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.emit("focus"),
+    );
+    const page = app.page.getByRole("region", { name: "Since you were last here" });
+    await expect(page.getByRole("region")).toHaveCount(4);
+    expect.soft(await problems(app.page)).toEqual([]);
+    await app.page.screenshot({ path: info.outputPath("news.png") });
+    await page.getByRole("region", { name: "Worth another look" }).scrollIntoViewIfNeeded();
+    await app.page.screenshot({ path: info.outputPath("news-old.png") });
+    website.close();
   });
 
   test(`a long history is readable in the ${colorScheme} theme`, async ({ app }, info) => {

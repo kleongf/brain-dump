@@ -66,6 +66,8 @@ export interface Settings {
   sendKeys: SendKeys;
   /** Shows the most useful keys under the text box. */
   keyHints: boolean;
+  /** Opens the page about what is new when the user was away for a while. */
+  showNews: boolean;
   searchService: SearchService;
   /** Asks GitHub for a new version now and then. */
   checkUpdates: boolean;
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   solids: true,
   sendKeys: "enter",
   keyHints: true,
+  showNews: true,
   searchService: "duckduckgo",
   checkUpdates: true,
   keys: {},
@@ -107,6 +110,7 @@ const CHECKS: { [Name in keyof Settings]: (value: unknown) => boolean } = {
   solids: isBoolean,
   sendKeys: oneOf(SEND_KEYS),
   keyHints: isBoolean,
+  showNews: isBoolean,
   searchService: oneOf(Object.keys(SEARCH_SERVICES)),
   checkUpdates: isBoolean,
   keys: isKeys,

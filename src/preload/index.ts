@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("brain", {
   onEntry: listen(EVENTS.entry),
   onLooking: listen(EVENTS.looking),
   onMaking: listen(EVENTS.making),
+  onBack: listen(EVENTS.back),
   onOpenSettings: listen(EVENTS.openSettings),
   onUpdate: listen(EVENTS.update),
 });

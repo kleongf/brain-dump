@@ -329,6 +329,37 @@ export interface SearchResult {
   spaceName: string | null;
 }
 
+/** Something new about an idea, for the page about what is new. */
+export interface News {
+  node: GraphNode;
+  /** Null for the overall graph. */
+  spaceName: string | null;
+}
+
+/** What there is to see for someone who was away for a while. */
+export interface SinceLast {
+  /** They just came back, and nobody asked for this since. */
+  isNew: boolean;
+  /** When they were last here. */
+  since: number;
+  /** Ideas for which the app wants to do something, and asks first. */
+  asking: News[];
+  /** Ideas that the app made, and the names of those that they are for. */
+  made: (News & { madeFor: string | null })[];
+  /** Ideas for which the app found something, with only what is new. */
+  found: (News & { findings: Finding[] })[];
+  /** Older ideas that fit recent ones. */
+  back: Back[];
+}
+
+/** An older idea that is worth another look. */
+export interface Back extends News {
+  /** The recent idea that it fits. */
+  beside: GraphNode;
+  /** What both are about, such as "both about sounds", or empty. */
+  reason: string;
+}
+
 export interface ExportOptions {
   format: "markdown" | "json";
   /** Also the passages from the dumps, word for word. */
@@ -458,6 +489,11 @@ export interface BrainApi {
 
   /** Best first. With no space, looks everywhere. */
   search(text: string, where: { spaceId: SpaceId } | null): Promise<SearchResult[]>;
+
+  /** Null if they were never away for long. */
+  getSinceLast(): Promise<SinceLast | null>;
+  /** They are back after being away for a while. */
+  onBack(listener: () => void): () => void;
 
   previewExport(spaceId: SpaceId, options: ExportOptions): Promise<ExportPreview>;
   /** Lets the user pick where to save it. False if they changed their mind. */

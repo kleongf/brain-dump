@@ -236,7 +236,9 @@ test("after a crash, dumps wait again and questions do not", () => {
   after.close();
 });
 
-const WITHOUT_LOOKS = `
+const WITHOUT_VISITS = `
+  DROP TABLE visit; DROP TABLE brought_back; ALTER TABLE findings DROP COLUMN created_at;`;
+const WITHOUT_LOOKS = `${WITHOUT_VISITS}
   DROP TABLE jobs; DROP TABLE making;
   DROP TABLE findings; DROP TABLE looks; DROP TABLE look_off; DROP TRIGGER nodes_removed_findings;
   DROP TABLE findings_fts;`;
@@ -372,7 +374,7 @@ describe("looking things up", () => {
     new BrainStore(path).close();
     const before = new DatabaseSync(path);
     before.exec(`
-      DROP TABLE look_off; DROP TABLE jobs; DROP TABLE making;
+      ${WITHOUT_VISITS} DROP TABLE look_off; DROP TABLE jobs; DROP TABLE making;
       CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
       PRAGMA user_version = 6;
     `);
