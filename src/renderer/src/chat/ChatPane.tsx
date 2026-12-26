@@ -3,6 +3,7 @@ import { addFiles, useSpace, useStore } from "../store";
 import Composer from "./Composer";
 import { DropArea } from "./FileInput";
 import History from "./History";
+import { LookLine, LookSwitch } from "./Looking";
 
 /** Everything that was put into the open space, and the text box for more. */
 export default function ChatPane() {
@@ -11,11 +12,15 @@ export default function ChatPane() {
 
   return (
     <section aria-label="Dumps and questions" className="relative flex w-95 shrink-0 flex-col">
-      <header className="drag flex h-13 shrink-0 items-center px-5">
-        <h1 className="truncate text-[14px] font-semibold">{space?.name ?? "Overall"}</h1>
+      <header className="drag flex h-13 shrink-0 items-center gap-3 px-5">
+        <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold">
+          {space?.name ?? "Overall"}
+        </h1>
+        <LookSwitch />
       </header>
       <History>{empty && <Welcome />}</History>
       <Reading />
+      <LookLine />
       <Composer />
       <DropArea onFiles={(files) => void addFiles(files)} />
     </section>

@@ -23,6 +23,7 @@ import {
   LOOKED_AT_FROM,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
+  MAX_LOOK_TOKENS,
   MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
   NAMED_FROM,
@@ -45,6 +46,7 @@ import {
   type Vector,
 } from "./graph/find";
 import { findIdeas } from "./graph/ideas";
+import type { Asked } from "./graph/look";
 import {
   chooseLinks,
   closeness,
@@ -76,6 +78,8 @@ export interface Models {
 export interface BrainEvents {
   onEntry: (entry: Entry) => void;
   onGraph: (spaceId: SpaceId) => void;
+  /** Its ideas are in the graph. */
+  onSorted: (entry: Entry) => void;
   log: (line: string) => void;
 }
 
@@ -98,6 +102,9 @@ export class Brain {
   private catchingUp = false;
   /** While it does what can wait. Stopped as soon as there is something else to do. */
   private idling: AbortController | null = null;
+  /** What a look is asking the model. Stopped and asked again later if somebody waits. */
+  private step: AbortController | null = null;
+  private readonly waitingForQuiet: (() => void)[] = [];
   private readonly topics: Topics;
   private closed = false;
 
@@ -221,6 +228,7 @@ export class Brain {
       const [vector] = await this.models.meaning([text], "question");
       lists.push(answersTo(vector!, this.store.getVectors(spaceId), limit * 2));
     }
+    lists.push(this.store.searchFindings(searchWords(text), spaceId, limit));
     const called = this.store.withTitle(text.trim(), spaceId);
     const ids = new Set([...called, ...merge(lists, limit)]);
     return this.store.getNodes([...ids].slice(0, limit));
@@ -340,6 +348,7 @@ export class Brain {
     if (this.lanes[kind]) return;
     this.lanes[kind] = true;
     this.idling?.abort();
+    this.step?.abort();
     try {
       for (;;) {
         const entry = this.closed ? null : this.store.nextEntry(kind);
@@ -348,6 +357,7 @@ export class Brain {
       }
     } finally {
       this.lanes[kind] = false;
+      if (!this.busy) for (const go of this.waitingForQuiet.splice(0)) go();
     }
     void this.whileIdle();
   }
@@ -364,6 +374,7 @@ export class Brain {
         // First, so that the new ideas appear where their topic is.
         await this.catchUp();
         this.events.onGraph(this.store.getEntry(entry.id)!.spaceId);
+        this.events.onSorted(this.store.getEntry(entry.id)!);
       } else {
         await this.answer(entry, signal);
       }
@@ -560,6 +571,45 @@ export class Brain {
     );
   }
 
+  // ── looking things up ───────────────────────────────
+
+  /** The model for work that nobody waits for. Dumps and questions always go first. */
+  asked(signal: AbortSignal): Asked {
+    return {
+      write: (prompt, schema) =>
+        this.whenQuiet(signal, async (server, stop) => {
+          const options = { sampling: REASON_SAMPLING, maxTokens: MAX_LOOK_TOKENS, schema };
+          return (await write(server, prompt, { ...options, signal: stop })).text;
+        }),
+      weigh: (prompt) => this.whenQuiet(signal, (server, stop) => weigh(server, prompt, stop)),
+    };
+  }
+
+  private async whenQuiet<T>(
+    signal: AbortSignal,
+    ask: (server: ChatServer, signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    for (;;) {
+      while (this.busy) {
+        await new Promise<void>((resolve, reject) => {
+          this.waitingForQuiet.push(resolve);
+          signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+        });
+      }
+      const step = new AbortController();
+      const either = AbortSignal.any([signal, step.signal]);
+      this.step = step;
+      try {
+        const server = await this.models.chat(either);
+        return await this.turns.take(false, either, () => ask(server, either));
+      } catch (error) {
+        if (signal.aborted || !step.signal.aborted) throw error;
+      } finally {
+        if (this.step === step) this.step = null;
+      }
+    }
+  }
+
   // ── questions ───────────────────────────────────────
 
   /** Ideas that may have to do with a question, and how alike they are to it. */
@@ -629,12 +679,12 @@ async function fewAtOnce<T, R>(items: T[], ask: (item: T) => Promise<R>): Promis
 
 type Candidate = Seen & { id: string };
 
-const seenOf = ({ title, about, notes }: GraphNode): Seen => ({
+export const seenOf = ({ title, about, notes }: GraphNode): Seen => ({
   title,
   about,
   notes: notes.map(({ text }) => text),
 });
-const textOf = (node: GraphNode) => meaningOf(seenOf(node));
+export const textOf = (node: GraphNode) => meaningOf(seenOf(node));
 
 /** A file or a web page is a node of its own, linked to every idea that came out of it. */
 function sourceNode(name: string, address: string | null, plan: PlannedIdea[]): PlannedIdea {

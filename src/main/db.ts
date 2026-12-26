@@ -6,9 +6,12 @@ import type {
   Entry,
   EntryKind,
   EntryStatus,
+  Finding,
   Graph,
   GraphEdge,
   GraphNode,
+  Look,
+  LookStatus,
   Moved,
   NodeChanges,
   NodeKind,
@@ -163,7 +166,56 @@ const MIGRATIONS = [
     others BLOB
   ) STRICT;
   `,
+  `
+  -- Every time that the app looked something up for an idea. It stays when the
+  -- idea goes, because it says what was sent to the web.
+  CREATE TABLE looks (
+    rowid INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    node_id TEXT REFERENCES nodes (id) ON DELETE SET NULL,
+    space_id TEXT REFERENCES spaces (id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    -- What the idea said, to notice when it says something else.
+    words TEXT NOT NULL,
+    alone INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    searches TEXT NOT NULL DEFAULT '[]',
+    pages TEXT NOT NULL DEFAULT '[]',
+    error TEXT,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX looks_by_node ON looks (node_id);
+  CREATE INDEX looks_by_space ON looks (space_id);
+
+  -- They are not notes, so that text from the web changes neither links nor topics.
+  CREATE TABLE findings (
+    rowid INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    node_id TEXT NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
+    look_id TEXT NOT NULL REFERENCES looks (id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    sentence TEXT NOT NULL,
+    title TEXT NOT NULL,
+    address TEXT NOT NULL,
+    -- The user took it out. It is kept, so that it is not added again.
+    removed INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE INDEX findings_by_node ON findings (node_id);
+  CREATE INDEX findings_by_look ON findings (look_id);
+
+  -- The findings of each node, under its rowid. Only a search looks here.
+  CREATE VIRTUAL TABLE findings_fts USING fts5 (text, tokenize='porter unicode61');
+  CREATE TRIGGER nodes_removed_findings AFTER DELETE ON nodes BEGIN
+    DELETE FROM findings_fts WHERE rowid = old.rowid;
+  END;
+
+  -- Spaces in which the app looks into new ideas by itself. '' is the overall graph.
+  CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
+  `,
 ];
+
+/** What a look came to. */
+export type LookResult = Pick<Look, "searches" | "pages"> & { findings: Omit<Finding, "id">[] };
 
 /** An idea that a dump adds to the graph. */
 export interface PlannedIdea {
@@ -250,6 +302,7 @@ const toNode = (row: Row): GraphNode => ({
   about: (row.about as string | null) || null,
   address: row.address as string | null,
   notes: JSON.parse(row.notes as string) as GraphNode["notes"],
+  findings: JSON.parse(row.findings as string) as GraphNode["findings"],
   done: row.done === 1,
   due: row.due as string | null,
   mentions: row.mentions as number,
@@ -257,6 +310,19 @@ const toNode = (row: Row): GraphNode => ({
   place: row.x === null ? null : [row.x as number, row.y as number, row.z as number],
   createdAt: row.created_at as number,
   updatedAt: row.updated_at as number,
+});
+
+const toLook = (row: Row): Look => ({
+  id: row.id as string,
+  nodeId: row.node_id as string | null,
+  title: row.title as string,
+  status: row.status as LookStatus,
+  alone: row.alone === 1,
+  searches: JSON.parse(row.searches as string) as string[],
+  pages: JSON.parse(row.pages as string) as Look["pages"],
+  found: row.found as number,
+  error: row.error as string | null,
+  createdAt: row.created_at as number,
 });
 
 const toBytes = (vector: Float32Array) =>
@@ -272,9 +338,19 @@ const NODES = `
   SELECT nodes.*,
     (SELECT json_group_array(json_object('id', id, 'text', text))
       FROM (SELECT id, text FROM notes WHERE node_id = nodes.id ORDER BY position)) AS notes,
+    (SELECT json_group_array(json_object('id', id, 'text', text, 'sentence', sentence, 'title', title,
+        'address', address) ORDER BY rowid)
+      FROM findings WHERE node_id = nodes.id AND removed = 0) AS findings,
     (SELECT COUNT(DISTINCT entry_id) FROM passages WHERE node_id = nodes.id) AS mentions,
     (SELECT address FROM entries WHERE id = nodes.entry_id AND nodes.kind = 'source') AS address
   FROM nodes`;
+
+const LOOKS = `
+  SELECT looks.*,
+    (SELECT COUNT(*) FROM findings WHERE look_id = looks.id) AS found
+  FROM looks LEFT JOIN nodes ON nodes.id = looks.node_id`;
+/** An idea may have moved since. */
+const LOOKS_SPACE = "CASE WHEN nodes.id IS NULL THEN looks.space_id ELSE nodes.space_id END";
 
 /** Ideas of a space whose topic was read. Those that were compared in it have a number. */
 const COMPARED = `
@@ -319,6 +395,7 @@ export class BrainStore {
     this.run(
       "UPDATE entries SET status = 'stopped' WHERE status IN ('waiting', 'working') AND kind = 'question'",
     );
+    this.run("UPDATE looks SET status = 'waiting' WHERE status = 'working'");
   }
 
   close(): void {
@@ -378,6 +455,7 @@ export class BrainStore {
 
   /** Its ideas and entries go to the overall graph. */
   deleteSpace(id: string): void {
+    this.run("DELETE FROM look_alone WHERE space = ?", id);
     this.run("DELETE FROM spaces WHERE id = ?", id);
   }
 
@@ -870,6 +948,152 @@ export class BrainStore {
     });
   }
 
+  // ── looking things up ───────────────────────────────
+
+  looksAlone(spaceId: SpaceId): boolean {
+    return !!this.get("SELECT 1 FROM look_alone WHERE space = ?", spaceId ?? "");
+  }
+
+  /** Turned off, it also forgets what it was going to look into. */
+  setLookAlone(spaceId: SpaceId, on: boolean): void {
+    const space = spaceId ?? "";
+    if (on) {
+      this.run("INSERT OR IGNORE INTO look_alone VALUES (?)", space);
+      return;
+    }
+    this.run("DELETE FROM look_alone WHERE space = ?", space);
+    this.run(
+      `DELETE FROM looks WHERE status = 'waiting' AND alone = 1 AND id IN
+         (SELECT looks.id FROM looks LEFT JOIN nodes ON nodes.id = looks.node_id
+          WHERE ${LOOKS_SPACE} IS ?)`,
+      spaceId,
+    );
+  }
+
+  /** Ideas that a dump added or added to. Each comes once, until it says something else. */
+  addLooksFor(entryId: string, wordsOf: (node: GraphNode) => string): number {
+    return this.together(() => {
+      const ids = this.all("SELECT DISTINCT node_id FROM passages WHERE entry_id = ?", entryId);
+      const nodes = this.getNodes(ids.map(({ node_id }) => node_id as string));
+      return nodes.filter((node) => {
+        const last = this.get(
+          "SELECT words FROM looks WHERE node_id = ? ORDER BY rowid DESC LIMIT 1",
+          node.id,
+        );
+        if (last?.words === wordsOf(node)) return false;
+        this.addLook(node, wordsOf(node), true);
+        return true;
+      }).length;
+    });
+  }
+
+  /** Does nothing if the idea is waiting for one already. */
+  addLook({ id, spaceId, title }: GraphNode, words: string, alone: boolean): void {
+    // Those that the user asks for do not wait behind the others.
+    this.run("DELETE FROM looks WHERE node_id = ? AND status = 'waiting'", id);
+    this.run(
+      `INSERT INTO looks (id, node_id, space_id, title, words, alone, status, created_at)
+       SELECT ?, ?, ?, ?, ?, ?, 'waiting', ?
+       WHERE NOT EXISTS (SELECT 1 FROM looks WHERE node_id = ? AND status = 'working')`,
+      randomUUID(),
+      id,
+      spaceId,
+      title,
+      words,
+      Number(alone),
+      Date.now(),
+      id,
+    );
+  }
+
+  /** What was found for an idea, also what the user took out since. */
+  knownFor(nodeId: string): string[] {
+    const rows = this.all("SELECT text FROM findings WHERE node_id = ? ORDER BY rowid", nodeId);
+    return rows.map(({ text }) => text as string);
+  }
+
+  getLook(id: string): Look | null {
+    const row = this.get(`${LOOKS} WHERE looks.id = ?`, id);
+    return row ? toLook(row) : null;
+  }
+
+  /** The newest first. */
+  listLooks(spaceId: SpaceId, limit = 200): Look[] {
+    return this.all(
+      `${LOOKS} WHERE ${LOOKS_SPACE} IS ? ORDER BY looks.rowid DESC LIMIT ?`,
+      spaceId,
+      limit,
+    ).map(toLook);
+  }
+
+  /** What the user asked for comes first, and then the oldest. */
+  nextLook(): Look | null {
+    // Their idea was taken out before its turn came.
+    this.run("DELETE FROM looks WHERE status = 'waiting' AND node_id IS NULL");
+    const row = this.get(
+      `${LOOKS} WHERE looks.status = 'waiting' ORDER BY looks.alone, looks.rowid LIMIT 1`,
+    );
+    return row ? toLook(row) : null;
+  }
+
+  setLook(id: string, status: LookStatus, error: string | null = null): void {
+    this.run("UPDATE looks SET status = ?, error = ? WHERE id = ?", status, error, id);
+  }
+
+  /** Written down before they are sent, so that the log never leaves one out. */
+  saveSearches(id: string, searches: string[]): void {
+    this.run("UPDATE looks SET searches = ? WHERE id = ?", JSON.stringify(searches), id);
+  }
+
+  finishLook(id: string, { searches, pages, findings }: LookResult): void {
+    this.together(() => {
+      const nodeId = this.getLook(id)?.nodeId;
+      this.run(
+        "UPDATE looks SET status = 'done', error = NULL, searches = ?, pages = ? WHERE id = ?",
+        JSON.stringify(searches),
+        JSON.stringify(pages),
+        id,
+      );
+      if (!nodeId) return;
+      for (const { text, sentence, title, address } of findings) {
+        // Also not if the user took it out.
+        this.run(
+          `INSERT INTO findings (id, node_id, look_id, text, sentence, title, address)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+           WHERE NOT EXISTS (SELECT 1 FROM findings WHERE node_id = ?2 AND sentence = ?5)`,
+          randomUUID(),
+          nodeId,
+          id,
+          text,
+          sentence,
+          title,
+          address,
+        );
+      }
+      this.indexFindings(nodeId);
+    });
+  }
+
+  /** Returns the idea that it was about, or null if that is gone. */
+  undoLook(id: string): GraphNode | null {
+    return this.together(() => {
+      this.run("UPDATE findings SET removed = 1 WHERE look_id = ?", id);
+      this.run("UPDATE looks SET status = 'undone' WHERE id = ? AND status = 'done'", id);
+      const nodeId = this.getLook(id)?.nodeId;
+      if (nodeId) this.indexFindings(nodeId);
+      return nodeId ? this.getNode(nodeId) : null;
+    });
+  }
+
+  deleteFinding(id: string): GraphNode | null {
+    return this.together(() => {
+      const row = this.get("UPDATE findings SET removed = 1 WHERE id = ? RETURNING node_id", id);
+      if (!row) return null;
+      this.indexFindings(row.node_id as string);
+      return this.getNode(row.node_id as string);
+    });
+  }
+
   // ── finding ideas ───────────────────────────────────
 
   saveVector(nodeId: string, vector: Float32Array): void {
@@ -895,6 +1119,20 @@ export class BrainStore {
 
   /** IDs of ideas with any of these words, best first. */
   searchWords(words: string[], spaceId?: SpaceId, limit = 30): string[] {
+    return this.searchIn("nodes_fts", words, spaceId, limit);
+  }
+
+  /** The same, by what was found for them on the web. */
+  searchFindings(words: string[], spaceId?: SpaceId, limit = 30): string[] {
+    return this.searchIn("findings_fts", words, spaceId, limit);
+  }
+
+  private searchIn(
+    table: "nodes_fts" | "findings_fts",
+    words: string[],
+    spaceId: SpaceId | undefined,
+    limit: number,
+  ): string[] {
     if (!words.length) return [];
     const where = spaceId === undefined ? "" : "AND nodes.space_id IS ?";
     // The whole word counts beside its start. Otherwise "5" would find "57" just as well.
@@ -903,8 +1141,8 @@ export class BrainStore {
       .map((word) => `${word} OR ${word}*`)
       .join(" OR ");
     return this.all(
-      `SELECT nodes.id FROM nodes_fts JOIN nodes ON nodes.rowid = nodes_fts.rowid
-       WHERE nodes_fts MATCH ? ${where} ORDER BY bm25(nodes_fts) LIMIT ?`,
+      `SELECT nodes.id FROM ${table} JOIN nodes ON nodes.rowid = ${table}.rowid
+       WHERE ${table} MATCH ? ${where} ORDER BY bm25(${table}) LIMIT ?`,
       query,
       ...(spaceId === undefined ? [] : [spaceId]),
       limit,
@@ -997,6 +1235,19 @@ export class BrainStore {
       "INSERT INTO nodes_fts (rowid, text) VALUES (?, ?)",
       node.rowid!,
       texts.filter(Boolean).join("\n"),
+    );
+  }
+
+  private indexFindings(nodeId: string): void {
+    this.run(
+      "DELETE FROM findings_fts WHERE rowid = (SELECT rowid FROM nodes WHERE id = ?)",
+      nodeId,
+    );
+    this.run(
+      `INSERT INTO findings_fts (rowid, text)
+       SELECT nodes.rowid, group_concat(text, char(10)) FROM findings JOIN nodes ON nodes.id = node_id
+       WHERE node_id = ? AND removed = 0 GROUP BY nodes.rowid`,
+      nodeId,
     );
   }
 }

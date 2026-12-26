@@ -98,6 +98,31 @@ def answer(prompt: str) -> str:
     return f"You wrote about {used}."
 
 
+def look(system: str, prompt: str) -> str:
+    """Looks for the idea itself, and takes over what fits it word for word."""
+    if "Could a page on the public web" in system:
+        return "no" if re.search(r"\bmy\b", prompt, re.I) else "yes"
+    if "prepare to look it up" in system:
+        idea = prompt.split(": ", 1)[1].split(" · ")[0]
+        return json.dumps({"searches": [{"question": idea, "words": idea}]})
+    if prompt.startswith("The question:"):
+        question, page = prompt.split("\n\n", 1)
+        wanted = set(telling(question))
+        fitting = [int(number) for number, text in re.findall(r"^(\d+)\. (.+)$", page, re.M)
+                   if wanted & set(telling(text))]  # fmt: skip
+        return json.dumps({"sentences": fitting[:4]})
+    if '"findings"' in system:
+        sentences = re.findall(r"^(\d+)\. (.+)$", prompt, re.M)
+        return json.dumps({"findings": [
+            {"sentence": int(number), "about": text, "text": text} for number, text in sentences
+        ]})  # fmt: skip
+    if prompt.startswith("The first:"):
+        first, second = re.findall(r"^The (?:first|second): (.+)$", prompt, re.M)
+        return "yes" if first == second else "no"
+    # An advert is of no use.
+    return "no" if "Buy" in prompt else "yes"
+
+
 def special(system: str, prompt: str) -> str | None:
     global garbled
     if "crash now" in prompt:
@@ -137,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
                 else abouts(prompt) if prompt.startswith("What they said:")
                 else name(prompt) if prompt.startswith("The group:")
                 else judge(system, prompt) if prompt.startswith("Idea A")
+                else look(system, prompt)
+                if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))
                 else answer(prompt)
             )  # fmt: skip
         if not body.get("stream"):

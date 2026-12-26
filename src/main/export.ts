@@ -75,6 +75,10 @@ function toMarkdown({ name, nodes, edges, topics, originals, now }: Content): st
     return [
       `### ${byNumber(node.id)}${facts.length ? ` (${facts.join(", ")})` : ""}`,
       ...node.notes.map(({ text }) => `- ${text.trim().replace(/\n\s*/g, "\n  ")}`),
+      ...node.findings.map(
+        ({ text, title, address }) =>
+          `- Found on the web: ${oneLine(text)} (${oneLine(title) || "page"}, ${address})`,
+      ),
       ...(linksOf.get(node.id) ?? []),
       ...(originals?.(node.id) ?? []).map(({ text }) => `\n${text.trim().replace(/^/gm, "> ")}`),
     ].join("\n");
@@ -88,6 +92,8 @@ function toMarkdown({ name, nodes, edges, topics, originals, now }: Content): st
     `${count(nodes.length, "idea")} and ${count(edges.length, "link")}, exported from Brain Dump on ${dayOf(now)}.`,
     "These are one person’s brain dumps, which a small language model sorted into ideas.",
     edges.length && "Each link is listed once, under the first of its two ideas.",
+    nodes.some(({ findings }) => findings.length) &&
+      "What was found on the web was added by the app, and is not from the person.",
     originals && "Quotes are the person’s own words.",
   ];
   return (
@@ -143,6 +149,14 @@ function toJson({ name, nodes, edges, topics, originals, now }: Content): string
       ...(node.about && { about: node.about }),
       ...(node.address && { address: node.address }),
       notes: node.notes.map(({ text }) => text),
+      ...(node.findings.length && {
+        foundOnTheWeb: node.findings.map(({ text, sentence, title, address }) => ({
+          text,
+          sentence,
+          title,
+          address,
+        })),
+      }),
       ...(node.kind === "todo" && { done: node.done, due: node.due }),
       mentions: node.mentions,
       createdAt: new Date(node.createdAt).toISOString(),

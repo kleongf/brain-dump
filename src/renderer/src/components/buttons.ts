@@ -10,3 +10,7 @@ export const textButton =
 
 export const menuPopup =
   "max-h-(--available-height) min-w-44 max-w-64 overflow-y-auto rounded-card bg-surface p-1 text-ink shadow-overlay outline-none";
+
+/** Shows up when its row (a "group") is pointed at. */
+export const smallButton =
+  "flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover-2 hover:text-ink focus-visible:opacity-100";

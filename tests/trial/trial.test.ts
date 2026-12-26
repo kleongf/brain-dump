@@ -51,6 +51,7 @@ const brain = new Brain(
       waiting.get(entry.id)?.(entry);
     },
     onGraph: () => {},
+    onSorted: () => {},
     log,
   },
 );

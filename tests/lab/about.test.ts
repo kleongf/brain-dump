@@ -42,6 +42,7 @@ const brain = new Brain(
       if (status === "done" || status === "error") onDone({ status, ...entry });
     },
     onGraph: quiet,
+    onSorted: quiet,
     log: (line) => report.push(line),
   },
 );

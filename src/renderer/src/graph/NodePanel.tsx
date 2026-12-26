@@ -1,7 +1,7 @@
 import type { GraphNode, NodeChanges, NodeKind, Passage } from "@shared/types";
 import { ExternalLink, FolderInput, Plus, Trash2, Unlink, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { textButton } from "../components/buttons";
+import { smallButton, textButton } from "../components/buttons";
 import DeleteDialog, { type Question } from "../components/DeleteDialog";
 import KindMark, { KIND_NAMES } from "../components/KindMark";
 import { Choices } from "../components/SettingControls";
@@ -9,6 +9,7 @@ import { showError } from "../errors";
 import MoveMenu from "../spaces/MoveMenu";
 import { openNode, useStore } from "../store";
 import { EditableText, TextBox } from "./EditableText";
+import Findings from "./Findings";
 import LinkPicker from "./LinkPicker";
 
 /** Everything about the open idea. */
@@ -17,8 +18,6 @@ export default function NodePanel() {
   return node ? <Panel key={node.id} node={node} /> : null;
 }
 
-const smallButton =
-  "flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-3 opacity-0 group-hover:opacity-100 hover:bg-hover-2 hover:text-ink focus-visible:opacity-100";
 const footButton =
   "flex h-7 items-center gap-1.5 rounded-control px-2 text-[12.5px] text-ink-3 hover:bg-hover";
 const heading = "mb-1 text-[12px] font-medium text-ink-3";
@@ -76,6 +75,7 @@ function Panel({ node }: { node: GraphNode }) {
         )}
       </header>
       <Notes node={node} />
+      {node.kind !== "source" && <Findings node={node} />}
       <Links node={node} />
       <Passages node={node} />
       <footer className="mt-auto flex gap-1">
