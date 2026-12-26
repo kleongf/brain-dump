@@ -94,7 +94,7 @@ export const SECOND: TrialIdea[] = [
   },
   {
     ...idea("answer", "Can dogs eat blueberries?"),
-    right: /\b(safe|can eat|can have|healthy|yes|good for|treat)\b/i,
+    right: /\b(safe|safely|can eat|can have|healthy|yes|good for|treat)\b/i,
   },
   {
     ...idea("answer", "For how long is a US passport valid for an adult?"),
