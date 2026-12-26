@@ -3,6 +3,7 @@ import {
   HELPS_AT_ALL,
   HELPS_FROM,
   HELPS_GRADE,
+  HELPS_SURELY,
   LINK_FROM,
   MAX_LINKS,
   ONLY_LINK_FROM,
@@ -114,15 +115,17 @@ export async function rate(
   const grade = gradeOf(await ask(gradePrompt(idea, other)));
   const rating = { closeness: closeness(likeness, grade) };
   if (isAboutSame(idea, other) || grade < HELPS_GRADE) return rating;
-  // The model leans towards one of them, depending on which comes first.
+  // The model leans towards yes or no, depending on which of them comes first.
   const there = yesOf(await ask(helpsPrompt(idea, other)));
+  // Then not even a clear yes would be enough.
+  if ((there + 1) / 2 < HELPS_FROM && rating.closeness < ONLY_LINK_FROM) return rating;
   const back = yesOf(await ask(helpsPrompt(other, idea)));
   return { ...rating, helps: (there + back) / 2 };
 }
 
 /**
  * Best first. An idea that fits nowhere well still gets its best link, if it
- * makes some sense. The last place is for something else that it helps with.
+ * makes some sense. The last places are for something else that it helps with.
  */
 export function chooseLinks<T extends Rating>(rated: T[]): T[] {
   const sorted = rated
@@ -132,10 +135,12 @@ export function chooseLinks<T extends Rating>(rated: T[]): T[] {
   const close = good.length
     ? good
     : sorted.slice(0, 1).filter((one) => one.closeness >= ONLY_LINK_FROM);
-  const [helpful] = sorted
+  const helpful = sorted
     .filter((one) => (one.helps ?? 0) >= HELPS_FROM && !close.includes(one))
-    .toSorted((one, other) => other.helps! - one.helps!);
-  return helpful ? [...close.slice(0, MAX_LINKS - 1), helpful] : close;
+    .toSorted((one, other) => other.helps! - one.helps!)
+    .filter(({ helps }, index) => index === 0 || helps! >= HELPS_SURELY)
+    .slice(0, MAX_LINKS - 1);
+  return [...close.slice(0, MAX_LINKS - helpful.length), ...helpful];
 }
 
 const plain = (text: string) =>

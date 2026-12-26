@@ -357,6 +357,10 @@ describe("linking", () => {
     const jars = { ...pots, about: "winter" };
     expect(await rate(sauce, jars, 0.4, say(3, 1, 1))).toEqual({ closeness: 5 });
     expect(asked).toHaveLength(1);
+    // Nor a second time, if that could not change anything.
+    expect(await rate(sauce, balcony, 0.4, say(2, 0.1, 1))).toEqual({ closeness: 4 });
+    expect(asked).toHaveLength(2);
+    expect(await rate(sauce, balcony, 0.6, say(2, 0.1, 1))).toEqual({ closeness: 5, helps: 0.55 });
   });
 
   test("the best of those that help is linked, and one that does not help never is", () => {
@@ -368,6 +372,10 @@ describe("linking", () => {
     expect(chooseLinks([far, less, helpful])).toEqual([helpful]);
     const close = [7, 6, 5].map((closeness) => ({ closeness }));
     expect(chooseLinks([helpful, ...close])).toEqual([close[0], close[1], helpful]);
+    // More than one, if they surely help. At least one place stays for what is close.
+    const sure = [0.9, 0.95, 0.85].map((helps) => ({ closeness: 3, helps }));
+    expect(chooseLinks([helpful, ...sure])).toEqual([sure[1], sure[0]]);
+    expect(chooseLinks([...sure, ...close])).toEqual([close[0], sure[1], sure[0]]);
     expect(chooseLinks([{ closeness: 5.5, helps: 0.2 }, close[2]!])).toEqual([close[2]]);
     expect(chooseLinks([{ closeness: 5.5, helps: 0.4 }])).toHaveLength(1);
     expect(chooseLinks([{ closeness: 3.9, helps: 0.4 }])).toEqual([]);
