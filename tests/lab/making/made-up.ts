@@ -26,7 +26,7 @@ export const FIRST: Task[] = [
   task(
     "How much space would 40 minutes of audio a week take up in a year?",
     ["Recorded at 128 kbit per second"],
-    /\b(2([.,]0+)?|1[.,][89]\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)/i,
+    /\b(2([.,]0+)?|1[.,][89]\d*)\s*(GB|GiB|gigabytes)|\b(1[.,]?9\d\d|2[.,]?000)([.,]\d+)?\s*(MB|MiB|megabytes)|\b1[.,]?996[.,]?800[.,]?000\b/i,
   ),
   task(
     "Swim 40 kilometers before the summer",
@@ -112,7 +112,7 @@ export const FIRST: Task[] = [
   task(
     "Our playlist for the party should last from 8 to 1",
     ["A song is 3 minutes 40 on average", "We have 57 songs"],
-    /\b(81|82|24|25)([.,]\d+)?\b/,
+    /(?<![\d.,])(81|82|24|25)([.,]\d+)?\b/,
     "how many songs are missing",
   ),
   task("Names for the sailing boat", ["Something with wind and a color"], null, "a list of 20"),

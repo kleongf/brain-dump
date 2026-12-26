@@ -9,7 +9,6 @@ import {
   MAX_FILE_TOKENS,
   MAX_LOOK_TOKENS,
   MAX_PLAN_TOKENS,
-  MAX_THINKING_TOKENS,
   REASON_SAMPLING,
 } from "../../../src/main/config";
 import { BrainStore } from "../../../src/main/db";
@@ -59,11 +58,11 @@ const model = (signal: AbortSignal): Model => {
   return {
     write: (prompt, schema) =>
       ask(prompt, { sampling: REASON_SAMPLING, maxTokens: MAX_LOOK_TOKENS, schema }),
-    plan: async (prompt) => {
-      const short = { sampling: REASON_SAMPLING, maxTokens: MAX_PLAN_TOKENS };
-      const long = { sampling: BOLD_SAMPLING, maxTokens: MAX_THINKING_TOKENS, thinks: true };
-      return (await ask(prompt, long)) || (await ask(prompt, short));
-    },
+    plan: (prompt, boldly) =>
+      ask(prompt, {
+        sampling: boldly ? BOLD_SAMPLING : REASON_SAMPLING,
+        maxTokens: MAX_PLAN_TOKENS,
+      }),
     writeFile: (prompt, boldly) =>
       ask(prompt, {
         sampling: boldly ? BOLD_SAMPLING : REASON_SAMPLING,
@@ -164,7 +163,12 @@ function noteSteps(job: Job): void {
         note(`- copied ${step.files} files of ${basename(step.from)}`);
         break;
       case "write":
-        note(`- wrote ${step.file}`, "````", step.text, "````");
+        note(
+          `- wrote ${step.file}${step.tried ? ` (${step.tried.same} of ${step.tried.all} programs agree)` : ""}`,
+          "````",
+          step.text,
+          "````",
+        );
         break;
       case "run":
         note(
@@ -201,7 +205,7 @@ test.each(chosen)(
       note(
         `\n## ${task.title}`,
         `${task.notes.join(" · ")}${task.wish && ` (${task.wish})`}`,
-        `${job.status}, ${job.steps.length} steps, ${seconds} s${isRight === null ? "" : isRight ? ", right" : ", WRONG"}`,
+        `${job.status}, ${job.steps.length} steps, ${seconds} s${isRight === null ? "" : isRight ? ", right" : ", WRONG"}${result.includes("may not be right") ? ", and in doubt" : ""}`,
         `**${result || job.error}**`,
       );
       noteSteps(job);
@@ -264,7 +268,7 @@ test.each(chosen)(
       right += Number(isRight);
       note(
         `\n## ${task.title}`,
-        `${job.status}, ${job.steps.length} steps${isRight ? ", right" : ", WRONG"}`,
+        `${job.status}, ${job.steps.length} steps${isRight ? ", right" : ", WRONG"}${result.includes("may not be right") ? ", and in doubt" : ""}`,
         `**${result || job.error}**`,
         ...now.map((text) => `A file now: ${JSON.stringify(text)}`),
       );

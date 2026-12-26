@@ -106,7 +106,13 @@ export type JobStep =
     }
   /** Files of the user that the idea names. The app works on a copy. */
   | { do: "copy"; from: string; files: number }
-  | { do: "write"; file: string; text: string }
+  | {
+      do: "write";
+      file: string;
+      text: string;
+      /** If several programs were tried, how many there were, and how many said the same as this one. */
+      tried?: { all: number; same: number } | null;
+    }
   | {
       do: "run";
       command: string;

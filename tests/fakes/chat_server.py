@@ -22,6 +22,7 @@ from words import telling
 TOKEN = os.environ["BRAIN_TOKEN"]
 SPEED = float(os.environ.get("FAKE_SECONDS_PER_WORD", "0.003"))
 garbled = 0
+guesses = 0
 
 
 def sort(prompt: str, most: int, again: bool = False) -> str:
@@ -125,6 +126,7 @@ def look(system: str, prompt: str) -> str:
 
 def make(system: str, prompt: str) -> str:
     """Writes a small program for the idea, runs it, and tells what it printed."""
+    global guesses
     if "Could one small Python program" in system:
         return "yes" if "hours" in prompt else "no"
     if "make a start on it" in system:
@@ -150,6 +152,12 @@ def make(system: str, prompt: str) -> str:
             return "Buy milk, and 35 eggs."
         if "broken" in prompt and "Failed" not in prompt:
             return "```python\nimport not_there\n```"
+        if "hopeless" in prompt:
+            return 'print("Hard to say.")'
+        if "doubtful" in prompt and "again" not in prompt:
+            # Each time, it comes to something else.
+            guesses += 1
+            return f'print("It comes to {100 * guesses} hours.")'
         wait = "import time\ntime.sleep(40)\n" if "slow" in prompt else ""
         return f'{wait}open("job.txt", "w").write("35")\nprint("It comes to 35 hours.")'
     ran = re.findall(r"You ran: (.+)\n(.+)\.", prompt)

@@ -125,6 +125,8 @@ test("what does not look right is planned and tried once more", async ({ app }) 
   await expect(steps.getByRole("listitem")).toHaveCount(6);
   await steps.getByText("Plan").last().click();
   await expect(app.panel.getByLabel("In the plan").last()).toHaveText("Add up the hours again.");
+  await expect(steps.getByText("1 of 6 tries agree")).toBeVisible();
+  await expect(steps.getByText("3 of 3 tries agree")).toBeVisible();
 });
 
 test("what still does not look right is told with a doubt", async ({ app }) => {
@@ -187,11 +189,15 @@ test("a program can be stopped while it runs", async ({ app }) => {
   await app.dump("Wait for slow hours.");
   await app.node("Wait for slow hours").click();
   await start(app);
-  await expect(app.panel.getByText("Running")).toBeVisible();
+  await expect(app.panel.getByText("Making something…")).toBeVisible();
+  // The program runs in a copy first, to see what comes out.
+  const copies = async () => (await folders(app)).filter((path) => path.endsWith(".tried")).length;
+  await expect.poll(copies).toBe(1);
   // A dump goes on meanwhile.
   await app.dump("Something else.");
   await app.panel.getByRole("button", { name: "Stop" }).click();
   await expect(app.panel.getByText("Stopped")).toBeVisible();
+  await expect.poll(copies).toBe(0);
 });
 
 test("a large idea gets a start, and what is left is said", async ({ app }) => {

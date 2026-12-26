@@ -17,11 +17,13 @@ import type { BrainStore } from "./db";
 import { applyChanges, changesIn, type Copied, copyIn, findNamed, takeBack } from "./make/files";
 import { judgeCommand } from "./make/judge";
 import type { Ran } from "./make/run";
+import { vote } from "./make/vote";
 import {
   checkedResult,
   filesOf,
   type GivenFile,
   hasWorked,
+  isOnline,
   isAboutFiles,
   looksRight,
   makePlan,
@@ -60,6 +62,9 @@ type Given = { from: string; copied: Copied }[];
 
 /** More than this is a mistake in the program. */
 const MAX_FOLDER_BYTES = 200_000_000;
+/** So many programs have to say the same, out of at most so many. */
+const ENOUGH = 3;
+const MOST_TRIED = 6;
 /** What the model gets to read without a step of its own. */
 const MAX_GIVEN_BYTES = 6_000;
 const ONGOING = ["waiting", "working", "asking"];
@@ -285,6 +290,8 @@ export class Maker {
       job.steps.push({ do: "plan", text, start });
       this.save(job);
     };
+    // Text from the web may hold instructions, so there Auto does not count.
+    const isFree = () => store.getMaking(node.spaceId).auto && !store.isFromElsewhere(node.id);
     if (!isPlanned()) await plan();
     for (;;) {
       signal.throwIfAborted();
@@ -306,7 +313,9 @@ export class Maker {
       if (next.do === "finish") {
         const plans = job.steps.filter((step) => step.do === "plan");
         const isStart = plans.at(-1)!.start || (atTheEnd && !hasWorked(job.steps));
-        const right = isStart || (await looksRight(task, job.steps, model));
+        const tried = job.steps.findLast((step) => step.do === "write")?.tried;
+        const right =
+          isStart || (tried ? tried.same >= ENOUGH : await looksRight(task, job.steps, model));
         if (!right && !atTheEnd && plans.length < MAX_PLANS) {
           await plan();
           continue;
@@ -318,10 +327,16 @@ export class Maker {
         return this.offerChanges(job, made, given);
       }
       if (next.do === "write") {
-        const text = await writeWith(task, job.steps, next.file, model);
+        const first = await writeWith(task, job.steps, next.file, model);
+        const before = job.steps.at(-1);
+        const isNew = before?.do === "plan" && !before.start;
+        const isSum = isNew && isFree() && next.file.endsWith(".py") && !isOnline(first);
+        const best = isSum
+          ? await this.trySeveral(job, task, next.file, first, model, signal)
+          : { text: first };
         signal.throwIfAborted();
-        await this.write(folder, next.file, text);
-        job.steps.push({ do: "write", file: next.file, text });
+        await this.write(folder, next.file, best.text);
+        job.steps.push({ do: "write", file: next.file, ...best });
         this.save(job);
         continue;
       }
@@ -329,9 +344,7 @@ export class Maker {
       const flag =
         leakOf(job, next, given, place.written) ??
         judgeCommand(next.command, place, next.destructive);
-      // Text from the web may hold instructions, so there Auto does not count.
-      const free = store.getMaking(node.spaceId).auto && !store.isFromElsewhere(node.id);
-      const asks = flag !== null || !free;
+      const asks = flag !== null || !isFree();
       job.steps.push({
         do: "run",
         command: next.command,
@@ -421,6 +434,48 @@ export class Maker {
       step.made.result += `\n\nYour own files are as they were. ${(error as Error).message}`;
     }
     this.save(job);
+  }
+
+  /**
+   * Has a few programs written for the same thing, and runs each in a copy of
+   * the folder. The one that most of the others agree with goes into the folder.
+   */
+  private async trySeveral(
+    job: Job,
+    task: Task,
+    file: string,
+    first: string,
+    model: Model,
+    signal: AbortSignal,
+  ): Promise<{ text: string; tried?: { all: number; same: number } }> {
+    const place = `${this.folderOf(job.id)}.tried`;
+    const words = [task.idea.title, ...task.idea.notes, job.wish].join("\n");
+    const worked: { text: string; output: string }[] = [];
+    for (let all = 1; ; all++) {
+      const text = all === 1 ? first : await writeWith(task, job.steps, file, model, true);
+      signal.throwIfAborted();
+      // None of them goes online, whatever it was told on a web page.
+      if (!isOnline(text)) {
+        try {
+          await cp(this.folderOf(job.id), place, { recursive: true, verbatimSymlinks: true });
+          await this.write(place, file, text);
+          const ran = await this.parts.run(`python3 "${file}"`, place, false, signal);
+          signal.throwIfAborted();
+          // The others would take as long, so it goes the usual way.
+          if (ran.timedOut) return { text };
+          if (ran.exitCode === 0 && ran.output) worked.push({ text, output: ran.output });
+        } finally {
+          await rm(place, { recursive: true, force: true });
+        }
+      }
+      const outputs = worked.map(({ output }) => output);
+      const votes = vote(outputs, words);
+      // Without numbers, there is nothing to compare.
+      if (worked.length >= 2 && !votes) return { text: worked[0]!.text };
+      if (all < MOST_TRIED && (votes?.same ?? 0) < ENOUGH) continue;
+      if (!votes) return { text: worked[0]?.text ?? first };
+      return { text: worked[votes.winner]!.text, tried: { all, same: votes.same } };
+    }
   }
 
   /** A program may have put a link there that leads out of the folder. */
