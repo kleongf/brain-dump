@@ -1,4 +1,13 @@
-import { ALIKE_COUNTS, LINK_FROM, MAX_LINKS, ONLY_LINK_FROM } from "../config";
+import {
+  ALIKE_COUNTS,
+  HELPS_AT_ALL,
+  HELPS_FROM,
+  HELPS_GRADE,
+  HELPS_SURELY,
+  LINK_FROM,
+  MAX_LINKS,
+  ONLY_LINK_FROM,
+} from "../config";
 import { harmless, type PromptMessage } from "../llm";
 import { stemOf, tellingWords } from "../words";
 import { type Seen, withAbout } from "./find";
@@ -18,6 +27,33 @@ const GRADE = `${TWO} Decide how closely they belong together. Answer with one d
 Most pairs are 0 or 1. In brackets is what they were talking about. Take it into account: the same words mean little if the two are about different things.`;
 
 const SAME = `${TWO} Are they one and the same idea, written down twice, so that they should be put together? Two steps, two parts, or two examples of one plan are different ideas. Answer only yes or no.`;
+
+const HELPS = `People write down thoughts on different days and forget them. You get two from one person. Decide if the app should say "by the way, you once wrote this", because one could help with the other, explain it, or get in its way. Look at what they mean, and not at the words that they share. The same word, day, place, or broad area is not enough. Answer only yes or no.
+
+Examples:
+Idea A: The printer is too loud for the bedroom
+Idea B: Clear out the closet under the stairs
+Answer: yes
+
+Idea A: The credit card runs out in May
+Idea B: Get a birthday card for Ana
+Answer: no
+
+Idea A: Bake a cake for the family lunch
+Idea B: My sister is allergic to nuts
+Answer: yes
+
+Idea A: Paint the front door red
+Idea B: Clean the windows before the guests come
+Answer: no
+
+Idea A: The elevator is broken again
+Idea B: Grandpa visits next week · Stairs are hard for him
+Answer: yes
+
+Idea A: Take the trash out tonight
+Idea B: The concert is tonight
+Answer: no`;
 
 const REASON = `${TWO} Name what both of them are about, in 1 to 4 words, so that it fits behind "Both are about". Be as exact as you can. Answer with those words only.
 
@@ -42,9 +78,12 @@ const askAbout =
 
 export const gradePrompt = askAbout(GRADE);
 export const samePrompt = askAbout(SAME);
-/** Without it, because "both about the podcast" would then be the reason for every link there. */
-export const reasonPrompt = (idea: Seen, other: Seen) =>
-  askAbout(REASON)({ ...idea, about: null }, { ...other, about: null });
+const askWithoutAbout = (system: string) => (idea: Seen, other: Seen) =>
+  askAbout(system)({ ...idea, about: null }, { ...other, about: null });
+/** What they are about is different, and that would only count against them. */
+export const helpsPrompt = askWithoutAbout(HELPS);
+/** "Both about the podcast" would otherwise be the reason for every link there. */
+export const reasonPrompt = askWithoutAbout(REASON);
 
 /** The average of the grades that the model might have given. */
 export function gradeOf(likely: Record<string, number>): number {
@@ -60,11 +99,48 @@ export function yesOf({ yes = 0, no = 0 }: Record<string, number>): number {
 /** How much two ideas belong together. `likeness` is the cosine of what they mean. */
 export const closeness = (likeness: number, grade: number) => likeness * ALIKE_COUNTS + grade;
 
-/** Best first. An idea that fits nowhere well still gets its best link, if it makes some sense. */
-export function chooseLinks<T extends { closeness: number }>(rated: T[]): T[] {
-  const sorted = rated.toSorted((one, other) => other.closeness - one.closeness);
+export interface Rating {
+  closeness: number;
+  /** How likely one helps with the other. Only asked if they are about different things. */
+  helps?: number;
+}
+
+/** `ask` says how likely each word is to be the model's answer. */
+export async function rate(
+  idea: Seen,
+  other: Seen,
+  likeness: number,
+  ask: (prompt: PromptMessage[]) => Promise<Record<string, number>>,
+): Promise<Rating> {
+  const grade = gradeOf(await ask(gradePrompt(idea, other)));
+  const rating = { closeness: closeness(likeness, grade) };
+  if (isAboutSame(idea, other) || grade < HELPS_GRADE) return rating;
+  // The model leans towards yes or no, depending on which of them comes first.
+  const there = yesOf(await ask(helpsPrompt(idea, other)));
+  // Then not even a clear yes would be enough.
+  if ((there + 1) / 2 < HELPS_FROM && rating.closeness < ONLY_LINK_FROM) return rating;
+  const back = yesOf(await ask(helpsPrompt(other, idea)));
+  return { ...rating, helps: (there + back) / 2 };
+}
+
+/**
+ * Best first. An idea that fits nowhere well still gets its best link, if it
+ * makes some sense. The last places are for something else that it helps with.
+ */
+export function chooseLinks<T extends Rating>(rated: T[]): T[] {
+  const sorted = rated
+    .filter(({ helps = 1 }) => helps >= HELPS_AT_ALL)
+    .toSorted((one, other) => other.closeness - one.closeness);
   const good = sorted.filter(({ closeness }) => closeness >= LINK_FROM).slice(0, MAX_LINKS);
-  return good.length ? good : sorted.slice(0, 1).filter((one) => one.closeness >= ONLY_LINK_FROM);
+  const close = good.length
+    ? good
+    : sorted.slice(0, 1).filter((one) => one.closeness >= ONLY_LINK_FROM);
+  const helpful = sorted
+    .filter((one) => (one.helps ?? 0) >= HELPS_FROM && !close.includes(one))
+    .toSorted((one, other) => other.helps! - one.helps!)
+    .filter(({ helps }, index) => index === 0 || helps! >= HELPS_SURELY)
+    .slice(0, MAX_LINKS - 1);
+  return [...close.slice(0, MAX_LINKS - helpful.length), ...helpful];
 }
 
 const plain = (text: string) =>
@@ -75,10 +151,12 @@ const plain = (text: string) =>
 
 const isTitle = ({ title }: Seen, text: string) => plain(title) === plain(text);
 
+export const isAboutSame = (one: Seen, other: Seen) =>
+  plain(one.about ?? "") === plain(other.about ?? "");
+
 /** "The list" for the party is not "The list" of books. */
 export const sameName = (one: Seen, other: Seen) =>
-  isTitle(one, other.title) &&
-  (!one.about || !other.about || plain(one.about) === plain(other.about));
+  isTitle(one, other.title) && (!one.about || !other.about || isAboutSame(one, other));
 
 /** Longer than this, it is no name for what two ideas share, but a whole story. */
 const LONGEST_REASON = 60;

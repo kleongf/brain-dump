@@ -5,6 +5,7 @@ import {
   closeness,
   gradeOf,
   gradePrompt,
+  rate,
   readReason,
   reasonPrompt,
   sameName,
@@ -22,6 +23,7 @@ import {
   withoutRepeats,
 } from "../../src/main/graph/split";
 import { checkTodos } from "../../src/main/graph/todo";
+import type { PromptMessage } from "../../src/main/llm";
 
 const TEXT = `Okay so the balcony gets six hours of sun. I could grow tomatoes there!
 - call the dentist on Monday
@@ -306,6 +308,53 @@ describe("linking", () => {
     expect(chooseLinks([])).toEqual([]);
     // Alike in words only, or only by the model's word.
     expect(chooseLinks(rated(closeness(0.6, 0.5), closeness(0.2, 2.5)))).toEqual([]);
+  });
+
+  test("ideas about different things are linked if one helps with the other", async () => {
+    const sauce = { title: "Tomato sauce", notes: [], about: "Winter" };
+    const balcony = { ...tomatoes, about: "Balcony" };
+    const asked: string[] = [];
+    const say = (grade: number, there: number, back: number) => {
+      asked.length = 0;
+      return (prompt: PromptMessage[]) => {
+        const text = prompt[1]!.content;
+        asked.push(text);
+        if (prompt[0]!.content.includes("one digit")) return Promise.resolve({ [grade]: 1 });
+        const yes = text.startsWith("Idea A: Tomato sauce") ? there : back;
+        return Promise.resolve({ yes, no: 1 - yes });
+      };
+    };
+    expect(await rate(sauce, balcony, 0.4, say(2, 0.9, 0.5))).toEqual({ closeness: 4, helps: 0.7 });
+    // What they are about stays out of that question.
+    expect(asked[1]).toMatch(/^Idea A: Tomato sauce\nIdea B: Grow tomatoes/);
+    expect(asked[2]).toMatch(/^Idea A: Grow tomatoes/);
+    // Not asked about what has nothing to do with it, or is about the same thing.
+    expect(await rate(sauce, balcony, 0.4, say(0, 1, 1))).toEqual({ closeness: 2 });
+    const jars = { ...pots, about: "winter" };
+    expect(await rate(sauce, jars, 0.4, say(3, 1, 1))).toEqual({ closeness: 5 });
+    expect(asked).toHaveLength(1);
+    // Nor a second time, if that could not change anything.
+    expect(await rate(sauce, balcony, 0.4, say(2, 0.1, 1))).toEqual({ closeness: 4 });
+    expect(asked).toHaveLength(2);
+    expect(await rate(sauce, balcony, 0.6, say(2, 0.1, 1))).toEqual({ closeness: 5, helps: 0.55 });
+  });
+
+  test("the best of those that help is linked, and one that does not help never is", () => {
+    const [far, helpful, less] = [
+      { closeness: 3 },
+      { closeness: 3.5, helps: 0.8 },
+      { closeness: 3.9, helps: 0.6 },
+    ];
+    expect(chooseLinks([far, less, helpful])).toEqual([helpful]);
+    const close = [7, 6, 5].map((closeness) => ({ closeness }));
+    expect(chooseLinks([helpful, ...close])).toEqual([close[0], close[1], helpful]);
+    // More than one, if they surely help. At least one place stays for what is close.
+    const sure = [0.9, 0.95, 0.85].map((helps) => ({ closeness: 3, helps }));
+    expect(chooseLinks([helpful, ...sure])).toEqual([sure[1], sure[0]]);
+    expect(chooseLinks([...sure, ...close])).toEqual([close[0], sure[1], sure[0]]);
+    expect(chooseLinks([{ closeness: 5.5, helps: 0.1 }, close[2]!])).toEqual([close[2]]);
+    expect(chooseLinks([{ closeness: 5.5, helps: 0.2 }])).toHaveLength(1);
+    expect(chooseLinks([{ closeness: 3.9, helps: 0.4 }])).toEqual([]);
   });
 
   test("a link says what both ideas are about", () => {

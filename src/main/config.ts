@@ -25,6 +25,11 @@ export const TODO_LIKELY = 0.2;
 
 /** How many ideas the model may compare a new one with. */
 export const CANDIDATES = 8;
+/** Those are the most alike. So many more are about something else, and were
+ * found like the answers to a question: by what they have to do with it, and by
+ * their words. In a graph of 360 ideas, that finds twice as many of the pairs in
+ * tests/lab/apart.ts as four more that are alike. */
+export const ELSEWHERE = 4;
 /** How many of them the model reads side by side. More takes more memory. */
 export const AT_ONCE = 3;
 /** The most links that may be drawn from a new idea. */
@@ -38,14 +43,32 @@ export const MAX_REASON_TOKENS = 32;
  *
  * These numbers come from the lab, tests/lab, where a person judged 410 pairs.
  * There, they find 85% of the links that should be there, and 6% of the links
- * that they draw are nonsense. If short dumps about 37 subjects are in one
- * graph, 85% of the links stay within a subject. It was 16% when the models did
- * not know what an idea is about.
+ * that they draw are nonsense. With those that HELPS_FROM adds, it is 89% and
+ * 13%. If short dumps about 37 subjects are in one graph, 85% of the links stay
+ * within a subject. It was 16% when the models did not know what an idea is
+ * about.
  */
 export const ALIKE_COUNTS = 5;
 export const LINK_FROM = 4.8;
 /** Enough for the best link of an idea that would have none otherwise. */
 export const ONLY_LINK_FROM = 4.2;
+/**
+ * Growing tomatoes on the balcony and cooking sauce for winter are about two
+ * things, so they are less alike, and the model finds them less close. But one
+ * helps with the other, and to find that is what the app is for. So for two
+ * ideas about different things that have at least this grade, the model also
+ * says how likely it is that one helps with the other. The best of them is
+ * linked from HELPS_FROM, and more of them from HELPS_SURELY. None is linked
+ * that has less than HELPS_AT_ALL. Up to 0.3, that would leave out a few more
+ * links that make no sense, but also some that hold a topic together.
+ *
+ * From tests/lab, with 48 pairs of things that a person might say on different
+ * days, and that belong together, and 48 that only share a word.
+ */
+export const HELPS_GRADE = 1;
+export const HELPS_FROM = 0.58;
+export const HELPS_SURELY = 0.8;
+export const HELPS_AT_ALL = 0.15;
 /** Taken when the model for meaning is not there. */
 export const USUAL_LIKENESS = 0.4;
 /** Less alike than this, and the model is not even asked. */

@@ -41,6 +41,30 @@ test("a later dump links to earlier ideas, and the same idea grows", async ({ ap
   expect((await app.graph()).nodes[0]).toMatchObject({ mentions: 1, notes: [] });
 });
 
+test("ideas about different things are linked if one helps with the other", async ({ app }) => {
+  await app.open();
+  await app.dump("For the balcony, tomatoes in pots. For the hallway, a round mirror.");
+  // The model finds these two less close, and links them only because the one helps with the other.
+  await app.dump("For the winter, someday a sauce from tomatoes. Buy thick socks.");
+  const { nodes, edges } = await app.graph();
+  expect(nodes.map(({ about }) => about)).toEqual(["balcony", "hallway", "winter", "winter"]);
+  expect(edges).toHaveLength(1);
+  expect(await app.links()).toEqual([expect.stringMatching(/tomatoes.* - .*sauce/)]);
+});
+
+test("an idea finds what helps with it, however much there is about the same thing", async ({
+  app,
+}) => {
+  await app.open();
+  await app.dump("For the hallway, two round lamps that hang from the ceiling.");
+  const things = "basil mint thyme cushions parasol grill rug candles herbs bench".split(" ");
+  await app.dump(things.map((thing) => `For the balcony, ${thing}.`).join(" "));
+  await app.dump("For the balcony, lamps.");
+  await expect(app.nodes).toHaveCount(12);
+  // Ten ideas are more like it than the one with the lamps.
+  expect(await app.links()).toContainEqual(expect.stringMatching(/balcony, lamps - .*hallway/));
+});
+
 const THINGS =
   "roof stairs garden kitchen cellar attic garage fence gutter chimney boiler carpet balcony hallway pantry shed driveway porch bathroom window doorbell mailbox lawn hedge pond patio";
 /** More ideas than the model may name in one answer and its second look. */

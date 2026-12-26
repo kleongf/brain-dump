@@ -17,6 +17,7 @@ import {
   AT_ONCE,
   CANDIDATES,
   DUMP_PART_TOKENS,
+  ELSEWHERE,
   FILE_PART_TOKENS,
   FOUND,
   GRAPH_SAMPLING,
@@ -53,10 +54,9 @@ import type { Asked } from "./graph/look";
 import type { Maker } from "./make/steps";
 import {
   chooseLinks,
-  closeness,
-  gradeOf,
-  gradePrompt,
+  isAboutSame,
   type Links,
+  rate,
   readReason,
   reasonPrompt,
   samePrompt,
@@ -451,9 +451,9 @@ export class Brain {
   }
 
   /** Without the model for it, ideas are still linked by their words. */
-  private async meanings(ideas: Seen[]): Promise<(Float32Array | null)[]> {
+  private async meanings(ideas: Seen[], as: ReadAs = "idea"): Promise<(Float32Array | null)[]> {
     try {
-      return await this.models.meaning(ideas.map(meaningOf), "idea");
+      return await this.models.meaning(ideas.map(meaningOf), as);
     } catch (error) {
       this.events.log(`[meaning] ${String(error)}`);
       return ideas.map(() => null);
@@ -471,8 +471,14 @@ export class Brain {
   ): Promise<Links> {
     const planned = plan.flatMap(({ key, vector }) => (vector ? [{ id: key, vector }] : []));
     const read = [...known, ...planned];
-    const near = vector ? nearest(vector, read, CANDIDATES) : [];
-    const alike = new Map(near.map(({ id, score }) => [id, score]));
+    const near = vector ? nearest(vector, read, Infinity) : [];
+    const alike = new Map(near.slice(0, CANDIDATES).map(({ id, score }) => [id, score]));
+    const same = new Set(this.aboutSame(idea, spaceId, plan));
+    const rest = new Map(
+      near.slice(CANDIDATES).flatMap(({ id, score }) => (same.has(id) ? [] : [[id, score]])),
+    );
+    const among = read.filter(({ id }) => rest.has(id));
+    for (const id of await this.elsewhere(spaceId, idea, among)) alike.set(id, rest.get(id)!);
     // Those that the model for meaning has not read are found by their words.
     const isRead = new Set(vector && read.map(({ id }) => id));
     const others = [
@@ -480,7 +486,7 @@ export class Brain {
       ...plan.map(({ key }) => key),
     ].filter((id) => !isRead.has(id) && !leaveOut.includes(id));
     const candidates = [...alike.keys(), ...others]
-      .slice(0, CANDIDATES)
+      .slice(0, Math.max(alike.size, CANDIDATES))
       .flatMap((id): Candidate[] => {
         const planned = plan.find(({ key }) => key === id);
         if (planned) return [{ ...planned, id }];
@@ -493,9 +499,11 @@ export class Brain {
 
     const rated = await this.forEach(candidates, signal, async (server, candidate) => {
       const likeness = alike.get(candidate.id) ?? USUAL_LIKENESS;
-      const grade = gradeOf(await weigh(server, gradePrompt(idea, candidate), signal));
+      const rating = await rate(idea, candidate, likeness, (prompt) =>
+        weigh(server, prompt, signal),
+      );
       const isSame = await this.isSame(server, idea, candidate, likeness, signal);
-      return { candidate, closeness: closeness(likeness, grade), isSame };
+      return { ...rating, candidate, isSame };
     });
     const twin = rated.find(({ isSame }) => isSame);
     const chosen = chooseLinks(rated.filter((one) => one !== twin));
@@ -505,6 +513,22 @@ export class Brain {
       return { to: candidate.id, reason: readReason(text, idea, candidate) };
     });
     return { sameAs: twin?.candidate.id ?? null, links };
+  }
+
+  private aboutSame(idea: Seen, spaceId: SpaceId, plan: PlannedIdea[]): string[] {
+    const known = idea.about ? this.store.idsAbout(idea.about, spaceId) : [];
+    return [...known, ...plan.filter((one) => isAboutSame(one, idea)).map(({ key }) => key)];
+  }
+
+  /** What has to do with an idea is not always much like it. */
+  private async elsewhere(spaceId: SpaceId, idea: Seen, among: Vector[]): Promise<string[]> {
+    if (!among.length) return [];
+    const isThere = new Set(among.map(({ id }) => id));
+    const byWords = this.store.searchWords(searchWords(meaningOf(idea)), spaceId);
+    const lists = [byWords.filter((id) => isThere.has(id))];
+    const [question] = await this.meanings([idea], "question");
+    if (question) lists.push(nearest(question, among, ELSEWHERE * 5).map(({ id }) => id));
+    return merge(lists, ELSEWHERE);
   }
 
   private async isSame(

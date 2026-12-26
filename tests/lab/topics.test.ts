@@ -11,7 +11,7 @@ import { BrainStore, type PlannedIdea } from "../../src/main/db";
 import { findAbouts } from "../../src/main/graph/about";
 import { meaningOf, nearest } from "../../src/main/graph/find";
 import { namePrompt, readName, Topics } from "../../src/main/graph/topics";
-import { chooseLinks, closeness, gradeOf, gradePrompt } from "../../src/main/graph/link";
+import { chooseLinks, rate } from "../../src/main/graph/link";
 import { type PromptMessage, weigh, write } from "../../src/main/llm";
 import { ChatModel, MeaningModel } from "../../src/main/models";
 import { TOPICS } from "../app/sample";
@@ -61,8 +61,8 @@ async function linked(ideas: Omit<Known, "links">[]): Promise<Known[]> {
     const before = vectors.slice(0, index).map((vector, at) => ({ id: String(at), vector }));
     const rated = [];
     for (const { id, score } of nearest(vectors[index]!, before, CANDIDATES)) {
-      const grade = gradeOf(await weigh(server, gradePrompt(idea, ideas[Number(id)]!), signal));
-      rated.push({ to: Number(id), closeness: closeness(score, grade) });
+      const ask = (prompt: PromptMessage[]) => weigh(server, prompt, signal);
+      rated.push({ to: Number(id), ...(await rate(idea, ideas[Number(id)]!, score, ask)) });
     }
     result.push({ ...idea, links: chooseLinks(rated).map(({ to }) => to) });
   }
