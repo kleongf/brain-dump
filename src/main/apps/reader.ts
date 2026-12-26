@@ -19,6 +19,8 @@ export interface Source {
   find: (text: string, spaceId: SpaceId, limit: number) => Promise<GraphNode[]>;
   nodes: (ids: string[]) => GraphNode[];
   passages: (nodeId: string) => Passage[];
+  /** Whether it is from a file or web page, and not what the user said. */
+  isFromElsewhere: (nodeId: string) => boolean;
   /** Has to work before anything is handed out. */
   record: (read: Omit<AppRead, "id" | "at">) => void;
 }
@@ -163,7 +165,6 @@ export class Reader {
         linked.set(idea.id, idea);
         return [`- ${oneLine(idea.title)}${reason && `: ${oneLine(reason)}`} [${idea.id}]`];
       });
-      const fromElsewhere = node.kind === "source";
       const words = this.source.passages(node.id).map(({ text }) => text.trim());
       const part = (title: string, lines: string[]) => (lines.length ? [title, ...lines] : []);
       return [
@@ -179,7 +180,9 @@ export class Reader {
           node.findings.map(({ text, address }) => `- ${oneLine(text)} (${address})`),
         ),
         ...part(
-          fromElsewhere ? "From the file or web page:" : "What it is from, word for word:",
+          this.source.isFromElsewhere(node.id)
+            ? "From a file or web page, and not from the user:"
+            : "What the user said, word for word:",
           words.length ? [cut(words.join("\n…\n"), MAX_WORDS_LENGTH).replace(/^/gm, "> ")] : [],
         ),
       ].join("\n");
@@ -190,6 +193,10 @@ export class Reader {
 
   private nameOf(node: GraphNode): string {
     const facts = factsOf(node);
+    // A source says so itself.
+    if (node.kind !== "source" && this.source.isFromElsewhere(node.id)) {
+      facts.push("from a file or web page");
+    }
     return `${oneLine(node.title)}${facts.length ? ` (${facts.join(", ")})` : ""}`;
   }
 

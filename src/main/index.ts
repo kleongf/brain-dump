@@ -483,6 +483,7 @@ function main(): void {
     find: (words, spaceId, limit) => brain.find(words, spaceId, limit),
     nodes: (ids) => store.getNodes(ids),
     passages: (nodeId) => store.getPassages(nodeId),
+    isFromElsewhere: (nodeId) => store.isFromElsewhere(nodeId),
     record: (read) => reads.add(read),
   });
   const door = new Door(join(dataFolder, "apps.sock"), (request) => reader.answer(request), log);

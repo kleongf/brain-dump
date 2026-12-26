@@ -136,6 +136,30 @@ test("another app finds and reads ideas, only in the chosen spaces, and the user
   expect(again.text).toContain("Tomatoes make me sad");
 });
 
+test("what is from a file is not passed off as the user's own words", async ({ app, other }) => {
+  await app.open();
+  await app.dump("Harbour walks are fun.");
+  await app.page.locator("input[type=file]").setInputFiles(["tests/files/harbour.pdf"]);
+  await expect(app.node("harbour.pdf")).toBeVisible();
+  await app.page.keyboard.press("Meta+,");
+  await allow(app, "Overall");
+  await other.connect(await serverOf(app));
+  await expect.poll(async () => (await other.call("list_spaces")).failed).toBe(false);
+  const { nodes } = await app.graph();
+  const read = async (title: string) => {
+    const { id } = nodes.find((node) => node.title === title)!;
+    return (await other.call("read_ideas", { ids: [id] })).text;
+  };
+  expect(await read("Harbour walks are fun")).toContain("What the user said, word for word:");
+  const others = nodes.filter(({ title }) => title !== "Harbour walks are fun");
+  expect(others.length).toBeGreaterThan(1);
+  for (const { title } of others) {
+    const text = await read(title);
+    expect(text).not.toContain("What the user said");
+    if (title !== "harbour.pdf") expect(text).toContain("from a file or web page");
+  }
+});
+
 test("a large space is listed in parts, by topic and by kind", async ({ app, other }) => {
   seed(app.dataFolder, 250);
   await app.open();
