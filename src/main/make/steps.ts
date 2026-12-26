@@ -557,10 +557,11 @@ export async function checkedResult(
     ? shortenMiddle(`${written}\n\n${output}`.trim(), MAX_FILE_SEEN)
     : shortenMiddle(output, MAX_SEEN);
   if (!seen) return result;
+  // The model likes to tell of programs that it never wrote.
+  const answer = isText && !isStart(steps) ? answerIn(written) : undefined;
+  if (answer) return answer;
   const content = `${isText ? "Written" : "Printed"}:\n${seen}\n\nTold: ${result}`;
   if (await yes(model, TRUE, content)) return result;
-  const answer = answerIn(written);
-  if (isText && !isStart(steps) && answer) return answer;
   if (isText)
     return `${isStart(steps) ? "There is a start" : "It is"} in ${[...files.keys()].join(", ")}.`;
   return `It printed: ${shortenMiddle(output, 600)}`;
