@@ -11,6 +11,8 @@ export interface LookerParts {
   web: (signal: AbortSignal) => Web;
   onLooking: (spaceId: SpaceId) => void;
   onGraph: (spaceId: SpaceId) => void;
+  /** Off in most tests, so that they stay off the web. */
+  byItself: boolean;
   log: (line: string) => void;
 }
 
@@ -57,12 +59,12 @@ export class Looker {
   }
 
   /**
-   * After a dump, look into what it brought, if the space is set to that. A
+   * After a dump, look into what it brought, unless that is turned off. A
    * file or web page can hold a hundred ideas, and they are somebody else's.
    */
   sorted(entry: Entry): void {
     const { store, onLooking } = this.parts;
-    if (entry.source || !store.looksAlone(entry.spaceId)) return;
+    if (!this.parts.byItself || entry.source || !store.looksAlone(entry.spaceId)) return;
     if (!store.addLooksFor(entry.id, textOf)) return;
     onLooking(entry.spaceId);
     // After a refusal, they wait with the others.
