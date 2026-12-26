@@ -1,4 +1,6 @@
+import { SEARCH_SERVICES } from "@shared/settings";
 import { LoaderCircle } from "lucide-react";
+import { useSettings } from "../settings";
 import { addFiles, useSpace, useStore } from "../store";
 import Composer from "./Composer";
 import { DropArea } from "./FileInput";
@@ -46,6 +48,8 @@ function Reading() {
 }
 
 function Welcome() {
+  const alone = useStore((state) => state.looking.alone);
+  const service = useSettings((settings) => SEARCH_SERVICES[settings.searchService].name);
   return (
     <div className="welcome flex h-full flex-col justify-center gap-2 px-3 text-center">
       <h2 className="text-[20px] font-semibold tracking-[-0.02em]">What’s on your mind?</h2>
@@ -53,6 +57,12 @@ function Welcome() {
         Say it or type it in any order. It becomes ideas in the graph, linked to the ones you
         already have. You can also drop in files, or paste the link to a web page.
       </p>
+      {alone && (
+        <p className="text-[12.5px] text-ink-3">
+          New ideas are looked up on the web, unless they seem personal. Only a few search words go
+          to {service}. You can turn it off above.
+        </p>
+      )}
     </div>
   );
 }

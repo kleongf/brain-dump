@@ -212,6 +212,12 @@ const MIGRATIONS = [
   -- Spaces in which the app looks into new ideas by itself. '' is the overall graph.
   CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
   `,
+  `
+  -- New ideas are looked into unless the user turned it off, so those spaces are
+  -- kept instead. '' is the overall graph.
+  CREATE TABLE look_off (space TEXT PRIMARY KEY) STRICT;
+  DROP TABLE look_alone;
+  `,
 ];
 
 /** What a look came to. */
@@ -455,7 +461,7 @@ export class BrainStore {
 
   /** Its ideas and entries go to the overall graph. */
   deleteSpace(id: string): void {
-    this.run("DELETE FROM look_alone WHERE space = ?", id);
+    this.run("DELETE FROM look_off WHERE space = ?", id);
     this.run("DELETE FROM spaces WHERE id = ?", id);
   }
 
@@ -951,17 +957,17 @@ export class BrainStore {
   // ── looking things up ───────────────────────────────
 
   looksAlone(spaceId: SpaceId): boolean {
-    return !!this.get("SELECT 1 FROM look_alone WHERE space = ?", spaceId ?? "");
+    return !this.get("SELECT 1 FROM look_off WHERE space = ?", spaceId ?? "");
   }
 
   /** Turned off, it also forgets what it was going to look into. */
   setLookAlone(spaceId: SpaceId, on: boolean): void {
     const space = spaceId ?? "";
     if (on) {
-      this.run("INSERT OR IGNORE INTO look_alone VALUES (?)", space);
+      this.run("DELETE FROM look_off WHERE space = ?", space);
       return;
     }
-    this.run("DELETE FROM look_alone WHERE space = ?", space);
+    this.run("INSERT OR IGNORE INTO look_off VALUES (?)", space);
     this.run(
       `DELETE FROM looks WHERE status = 'waiting' AND alone = 1 AND id IN
          (SELECT looks.id FROM looks LEFT JOIN nodes ON nodes.id = looks.node_id

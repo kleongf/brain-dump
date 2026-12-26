@@ -237,7 +237,7 @@ test("after a crash, dumps wait again and questions do not", () => {
 });
 
 const WITHOUT_LOOKS = `
-  DROP TABLE findings; DROP TABLE looks; DROP TABLE look_alone; DROP TRIGGER nodes_removed_findings;
+  DROP TABLE findings; DROP TABLE looks; DROP TABLE look_off; DROP TRIGGER nodes_removed_findings;
   DROP TABLE findings_fts;`;
 
 test("ideas from the first version stay, and get topics and new places", () => {
@@ -365,15 +365,31 @@ describe("looking things up", () => {
     expect(store.searchFindings(["coffee"])).toEqual([]);
   });
 
+  test("it is on after an update, also where it was never turned on", () => {
+    const folder = mkdtempSync(join(tmpdir(), "ideas-"));
+    const path = join(folder, "ideas.db");
+    new BrainStore(path).close();
+    const before = new DatabaseSync(path);
+    before.exec(`
+      DROP TABLE look_off;
+      CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
+      PRAGMA user_version = 6;
+    `);
+    before.close();
+    const after = new BrainStore(path);
+    expect(after.looksAlone(null)).toBe(true);
+    expect(after.looksAlone(after.createSpace("Garden").id)).toBe(true);
+    after.close();
+  });
+
   test("turned off, a space forgets what was waiting, except what the user asked for", () => {
     const space = store.createSpace("Garden");
-    store.setLookAlone(space.id, true);
-    expect([store.looksAlone(space.id), store.looksAlone(null)]).toEqual([true, false]);
     const here = dump([plan("a"), plan("b")], space.id);
     store.addLooksFor(here.id, words);
     store.addLooksFor(dump([plan("c")]).id, words);
     store.addLook(store.getGraph(space.id).nodes[1]!, "b", false);
     store.setLookAlone(space.id, false);
+    expect([store.looksAlone(space.id), store.looksAlone(null)]).toEqual([false, true]);
     expect(store.listLooks(space.id).map(({ title }) => title)).toEqual(["b"]);
     expect(store.listLooks(null)).toHaveLength(1);
   });

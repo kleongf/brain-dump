@@ -49,6 +49,8 @@ export class App {
       env: {
         ...(process.env as Record<string, string>),
         ...PRETEND_MODELS,
+        // Only tests about it let the app go to the web by itself.
+        BRAIN_BY_ITSELF: "0",
         BRAIN_DATA_DIR: this.dataFolder,
         // To watch a test, run it with BRAIN_HIDDEN=0.
         BRAIN_HIDDEN: process.env.BRAIN_HIDDEN ?? "1",

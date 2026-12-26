@@ -343,6 +343,7 @@ function main(): void {
     return searchWith(service, words, { key, fetch, places: searchPlaces, signal });
   };
   const looker = new Looker({
+    byItself: process.env.BRAIN_BY_ITSELF !== "0",
     store,
     model: (signal) => brain.asked(signal),
     web: (signal) => {

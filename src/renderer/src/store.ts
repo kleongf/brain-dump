@@ -77,7 +77,7 @@ export const useStore = create<State>(() => ({
   spaceId: null,
   graph: { nodes: [], edges: [], topics: [] },
   entries: [],
-  looking: { alone: false, looks: [], problem: null },
+  looking: { alone: true, looks: [], problem: null },
   looksOpen: false,
   mode: "dump",
   drafts: {},
