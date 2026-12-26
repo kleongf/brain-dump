@@ -121,7 +121,9 @@ function toMarkdown({ name, nodes, edges, topics, originals, now }: Content): st
 /** What is not plain from the title. */
 function factsOf({ kind, title, about, address, done, due, mentions }: GraphNode): string[] {
   return [
-    kind === "source" ? (address ? `web page, ${address}` : "file") : kind === "idea" ? null : kind,
+    kind === "source" ? (address ? `web page, ${address}` : "file") : null,
+    kind === "made" ? "made by the app" : null,
+    kind === "question" || kind === "todo" ? kind : null,
     about && !title.toLowerCase().includes(about.toLowerCase()) ? `about ${oneLine(about)}` : null,
     kind === "todo" && done ? "done" : null,
     kind === "todo" && due ? `due ${due}` : null,

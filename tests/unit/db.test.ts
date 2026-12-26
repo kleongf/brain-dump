@@ -237,6 +237,7 @@ test("after a crash, dumps wait again and questions do not", () => {
 });
 
 const WITHOUT_LOOKS = `
+  DROP TABLE jobs; DROP TABLE making;
   DROP TABLE findings; DROP TABLE looks; DROP TABLE look_off; DROP TRIGGER nodes_removed_findings;
   DROP TABLE findings_fts;`;
 
@@ -371,13 +372,14 @@ describe("looking things up", () => {
     new BrainStore(path).close();
     const before = new DatabaseSync(path);
     before.exec(`
-      DROP TABLE look_off;
+      DROP TABLE look_off; DROP TABLE jobs; DROP TABLE making;
       CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
       PRAGMA user_version = 6;
     `);
     before.close();
     const after = new BrainStore(path);
     expect(after.looksAlone(null)).toBe(true);
+    expect(after.getMaking(null)).toEqual({ alone: true, auto: true });
     expect(after.looksAlone(after.createSpace("Garden").id)).toBe(true);
     after.close();
   });

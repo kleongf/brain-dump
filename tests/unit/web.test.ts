@@ -58,6 +58,19 @@ test("pages in the home network are not opened", async () => {
   await expect(readWebPage(address, { signal })).rejects.toThrow("private network");
 });
 
+test("an answer for programs is read, and cut to what matters", async () => {
+  const answer = { name: "soap", version: "2.1.0", files: Array(50).fill("x".repeat(500)) };
+  const address = await serve((_request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify(answer));
+  });
+  const options = { signal, allowLocal: true };
+  expect(await readWebPage(address, options)).toBeNull();
+  const page = await readWebPage(address, { ...options, anyText: true });
+  expect(page!.text).toContain('"version": "2.1.0"');
+  expect(page!.text.length).toBeLessThan(1_000);
+});
+
 test("DuckDuckGo taking the app for a robot is not the same as finding nothing", async () => {
   const answer =
     (status: number, html: string): Fetch =>

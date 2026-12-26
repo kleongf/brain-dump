@@ -59,6 +59,7 @@ export function readColors(element: Element): Colors {
       question: kind("question"),
       todo: kind("todo"),
       source: kind("source"),
+      made: kind("made"),
     },
     // The same numbers as .sky.
     sky: color(0.15, 0.025, "--hue"),

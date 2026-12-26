@@ -26,4 +26,7 @@ mac:
   hardenedRuntime: false
   extendInfo:
     NSMicrophoneUsageDescription: Brain Dump writes down what you say. Recordings never leave this Mac.
+    NSDocumentsFolderUsageDescription: Brain Dump looks for a file or folder that one of your ideas names. It works on a copy, and asks before it changes yours.
+    NSDesktopFolderUsageDescription: Brain Dump looks for a file or folder that one of your ideas names. It works on a copy, and asks before it changes yours.
+    NSDownloadsFolderUsageDescription: Brain Dump looks for a file or folder that one of your ideas names. It works on a copy, and asks before it changes yours.
 electronLanguages: [en]

@@ -10,7 +10,11 @@ import type {
   Graph,
   GraphEdge,
   GraphNode,
+  Job,
+  JobStatus,
+  JobStep,
   Look,
+  Made,
   LookStatus,
   Moved,
   NodeChanges,
@@ -218,6 +222,36 @@ const MIGRATIONS = [
   CREATE TABLE look_off (space TEXT PRIMARY KEY) STRICT;
   DROP TABLE look_alone;
   `,
+  `
+  -- Every time that the app made something for an idea.
+  CREATE TABLE jobs (
+    rowid INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    node_id TEXT REFERENCES nodes (id) ON DELETE SET NULL,
+    space_id TEXT REFERENCES spaces (id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    -- What the idea said, to notice when it says something else.
+    words TEXT NOT NULL,
+    wish TEXT NOT NULL,
+    alone INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    steps TEXT NOT NULL DEFAULT '[]',
+    made_id TEXT REFERENCES nodes (id) ON DELETE SET NULL,
+    put_back TEXT,
+    error TEXT,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX jobs_by_node ON jobs (node_id);
+  CREATE INDEX jobs_by_made ON jobs (made_id);
+  CREATE INDEX jobs_by_space ON jobs (space_id);
+
+  -- Where the user chose how much the app may make by itself. '' is the overall graph.
+  CREATE TABLE making (
+    space TEXT PRIMARY KEY,
+    alone INTEGER NOT NULL,
+    auto INTEGER NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** What a look came to. */
@@ -331,6 +365,20 @@ const toLook = (row: Row): Look => ({
   createdAt: row.created_at as number,
 });
 
+const toJob = (row: Row): Job => ({
+  id: row.id as string,
+  nodeId: row.node_id as string | null,
+  title: row.title as string,
+  wish: row.wish as string,
+  status: row.status as JobStatus,
+  alone: row.alone === 1,
+  steps: JSON.parse(row.steps as string) as JobStep[],
+  madeId: row.made_id as string | null,
+  putBack: row.put_back as string | null,
+  error: row.error as string | null,
+  createdAt: row.created_at as number,
+});
+
 const toBytes = (vector: Float32Array) =>
   new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength);
 
@@ -357,6 +405,9 @@ const LOOKS = `
   FROM looks LEFT JOIN nodes ON nodes.id = looks.node_id`;
 /** An idea may have moved since. */
 const LOOKS_SPACE = "CASE WHEN nodes.id IS NULL THEN looks.space_id ELSE nodes.space_id END";
+
+const JOBS = "SELECT jobs.* FROM jobs LEFT JOIN nodes ON nodes.id = jobs.node_id";
+const JOBS_SPACE = "CASE WHEN nodes.id IS NULL THEN jobs.space_id ELSE nodes.space_id END";
 
 /** Ideas of a space whose topic was read. Those that were compared in it have a number. */
 const COMPARED = `
@@ -402,6 +453,7 @@ export class BrainStore {
       "UPDATE entries SET status = 'stopped' WHERE status IN ('waiting', 'working') AND kind = 'question'",
     );
     this.run("UPDATE looks SET status = 'waiting' WHERE status = 'working'");
+    this.run("UPDATE jobs SET status = 'waiting' WHERE status = 'working'");
   }
 
   close(): void {
@@ -462,6 +514,7 @@ export class BrainStore {
   /** Its ideas and entries go to the overall graph. */
   deleteSpace(id: string): void {
     this.run("DELETE FROM look_off WHERE space = ?", id);
+    this.run("DELETE FROM making WHERE space = ?", id);
     this.run("DELETE FROM spaces WHERE id = ?", id);
   }
 
@@ -1098,6 +1151,162 @@ export class BrainStore {
       this.indexFindings(row.node_id as string);
       return this.getNode(row.node_id as string);
     });
+  }
+
+  // ── making things ───────────────────────────────────
+
+  getMaking(spaceId: SpaceId): { alone: boolean; auto: boolean } {
+    const row = this.get("SELECT * FROM making WHERE space = ?", spaceId ?? "");
+    return { alone: row?.alone !== 0, auto: row?.auto !== 0 };
+  }
+
+  /** If it no longer works by itself, it also forgets what it was going to make. */
+  setMaking(spaceId: SpaceId, { alone, auto }: { alone: boolean; auto: boolean }): void {
+    this.run(
+      "INSERT OR REPLACE INTO making (space, alone, auto) VALUES (?, ?, ?)",
+      spaceId ?? "",
+      Number(alone),
+      Number(auto),
+    );
+    if (alone) return;
+    this.run(
+      `DELETE FROM jobs WHERE status = 'waiting' AND alone = 1 AND steps = '[]' AND id IN
+         (SELECT jobs.id FROM jobs LEFT JOIN nodes ON nodes.id = jobs.node_id
+          WHERE ${JOBS_SPACE} IS ?)`,
+      spaceId,
+    );
+  }
+
+  /** Ideas that a dump added or added to. Each comes once, until it says something else. */
+  addJobsFor(entryId: string, wordsOf: (node: GraphNode) => string): number {
+    return this.together(() => {
+      const ids = this.all("SELECT DISTINCT node_id FROM passages WHERE entry_id = ?", entryId);
+      const nodes = this.getNodes(ids.map(({ node_id }) => node_id as string));
+      return nodes.filter((node) => {
+        const last = this.get(
+          "SELECT words FROM jobs WHERE node_id = ? ORDER BY rowid DESC LIMIT 1",
+          node.id,
+        );
+        if (last?.words === wordsOf(node)) return false;
+        return this.addJob(node, wordsOf(node), "", true);
+      }).length;
+    });
+  }
+
+  /** False if something is being made for the idea already. */
+  addJob({ id, spaceId, title }: GraphNode, words: string, wish: string, alone: boolean): boolean {
+    this.run("DELETE FROM jobs WHERE node_id = ? AND status = 'waiting' AND steps = '[]'", id);
+    return (
+      this.run(
+        `INSERT INTO jobs (id, node_id, space_id, title, words, wish, alone, status, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, 'waiting', ?
+         WHERE NOT EXISTS (SELECT 1 FROM jobs
+           WHERE node_id = ? AND status IN ('waiting', 'working', 'asking'))`,
+        randomUUID(),
+        id,
+        spaceId,
+        title,
+        words,
+        wish,
+        Number(alone),
+        Date.now(),
+        id,
+      ) > 0
+    );
+  }
+
+  getJob(id: string): Job | null {
+    const row = this.get(`${JOBS} WHERE jobs.id = ?`, id);
+    return row ? toJob(row) : null;
+  }
+
+  /** The newest first. */
+  listJobs(spaceId: SpaceId, limit = 100): Job[] {
+    return this.all(
+      `${JOBS} WHERE ${JOBS_SPACE} IS ? ORDER BY jobs.rowid DESC LIMIT ?`,
+      spaceId,
+      limit,
+    ).map(toJob);
+  }
+
+  /**
+   * What the app begins by itself can wait until the idea was looked up, because
+   * it may use what was found. One that was begun comes first, then what the user asked for, and then the oldest.
+   */
+  nextJob(afterResearch: boolean): Job | null {
+    // Their idea was taken out before they could go on.
+    this.run(
+      "UPDATE jobs SET status = 'stopped' WHERE status IN ('waiting', 'asking') AND node_id IS NULL",
+    );
+    const row = this.get(
+      `${JOBS} WHERE jobs.status = 'waiting' AND NOT (? AND jobs.alone = 1 AND jobs.steps = '[]' AND
+         EXISTS (SELECT 1 FROM looks WHERE looks.node_id = jobs.node_id
+           AND looks.status IN ('waiting', 'working')))
+       ORDER BY jobs.steps = '[]', jobs.alone, jobs.rowid LIMIT 1`,
+      Number(afterResearch),
+    );
+    return row ? toJob(row) : null;
+  }
+
+  saveJob({ id, status, steps, putBack, error }: Job): void {
+    this.run(
+      "UPDATE jobs SET status = ?, steps = ?, put_back = ?, error = ? WHERE id = ?",
+      status,
+      JSON.stringify(steps),
+      putBack,
+      error,
+      id,
+    );
+  }
+
+  /** Not worth anything, so nobody has to hear about it. */
+  deleteJob(id: string): void {
+    this.run("DELETE FROM jobs WHERE id = ?", id);
+  }
+
+  /** What was made becomes an idea of its own, beside the one that it is for. */
+  finishJob(id: string, { title, result, left }: Made): void {
+    this.together(() => {
+      this.run("UPDATE jobs SET status = 'done', error = NULL WHERE id = ?", id);
+      const nodeId = this.getJob(id)?.nodeId;
+      const node = nodeId && this.getNode(nodeId);
+      if (!node) return;
+      const madeId = randomUUID();
+      const now = Date.now();
+      this.run(
+        `INSERT INTO nodes (id, space_id, kind, title, about, created_at, updated_at)
+         VALUES (?, ?, 'made', ?, ?, ?, ?)`,
+        madeId,
+        node.spaceId,
+        title,
+        node.about ?? "",
+        now,
+        now,
+      );
+      this.addNote(madeId, null, 0, result);
+      left.forEach((text, index) => {
+        this.addNote(madeId, null, index + 1, `Still to do: ${text}`);
+      });
+      this.index(madeId);
+      this.link(node.id, madeId, "made for this idea", "model", null);
+      this.run("UPDATE jobs SET made_id = ? WHERE id = ?", madeId, id);
+    });
+  }
+
+  undoJob(id: string): void {
+    this.together(() => {
+      this.run("DELETE FROM nodes WHERE id = (SELECT made_id FROM jobs WHERE id = ?)", id);
+      this.run("UPDATE jobs SET status = 'undone', put_back = NULL WHERE id = ?", id);
+    });
+  }
+
+  /** From a file or a web page, and so in words that are not the user's. */
+  isFromElsewhere(nodeId: string): boolean {
+    return !!this.get(
+      `SELECT 1 FROM passages JOIN entries ON entries.id = entry_id
+       WHERE node_id = ? AND (source IS NOT NULL OR address IS NOT NULL)`,
+      nodeId,
+    );
   }
 
   // ── finding ideas ───────────────────────────────────

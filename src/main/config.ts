@@ -108,6 +108,12 @@ export const LONGEST_TOPIC_NAME = 40;
 
 /** Enough for six findings. */
 export const MAX_LOOK_TOKENS = 1_000;
+/** Thinking before the plan was tried. It took a minute, mostly came to no end, and got less right. */
+export const MAX_PLAN_TOKENS = 700;
+/** For writing something again. The likeliest words would be the same again. */
+export const BOLD_SAMPLING = { temperature: 0.7, top_p: 0.8, top_k: 20 } as const;
+/** Enough for a program of about 150 lines. */
+export const MAX_FILE_TOKENS = 2_000;
 /** If a search service refuses and does not say for how long, the app waits this
  * long, and twice as long each time after that. */
 export const TRY_AGAIN_MS = 15 * 60_000;

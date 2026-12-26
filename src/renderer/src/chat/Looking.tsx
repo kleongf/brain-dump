@@ -1,35 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { SEARCH_SERVICES } from "@shared/settings";
 import type { Look } from "@shared/types";
 import { ExternalLink, LoaderCircle } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { textButton } from "../components/buttons";
-import { Toggle } from "../components/SettingControls";
 import { showError } from "../errors";
-import { useSettings } from "../settings";
 import { openNode, setLooksOpen, useStore } from "../store";
 
-/** Whether the app looks into the new ideas of this space by itself. */
-export function LookSwitch() {
-  const spaceId = useStore((state) => state.spaceId);
-  const alone = useStore((state) => state.looking.alone);
-  const service = useSettings((settings) => SEARCH_SERVICES[settings.searchService].name);
-  const change = (on: boolean) => {
-    window.brain.setLookAlone(spaceId, on).then(() => {
-      if (on) toast(`New ideas here are looked up on the web. The search words go to ${service}.`);
-    }, showError);
-  };
-  return (
-    <div className="no-drag flex shrink-0 items-center gap-2 text-[12.5px] text-ink-2">
-      <span aria-hidden>Look things up</span>
-      <Toggle label="Look things up" on={alone} onChange={change} />
-    </div>
-  );
-}
-
 const openedAt = Date.now();
-const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
+export const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
 
 /** One line about what is going on, or what is new. It leads to the whole list. */
 export function LookLine() {

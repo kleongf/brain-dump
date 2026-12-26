@@ -1,5 +1,5 @@
 import type { NodeKind } from "@shared/types";
-import { CircleQuestionMark, FileText, Globe, Lightbulb, ListTodo } from "lucide-react";
+import { CircleQuestionMark, FileText, Globe, Hammer, Lightbulb, ListTodo } from "lucide-react";
 import { kindTone } from "../colors";
 
 const ICONS = {
@@ -7,6 +7,7 @@ const ICONS = {
   question: CircleQuestionMark,
   todo: ListTodo,
   source: FileText,
+  made: Hammer,
 } satisfies Record<NodeKind, unknown>;
 
 export const KIND_NAMES: Record<NodeKind, string> = {
@@ -14,6 +15,7 @@ export const KIND_NAMES: Record<NodeKind, string> = {
   question: "Question",
   todo: "Todo",
   source: "File",
+  made: "Made by the app",
 };
 
 /** Shows what kind of idea something is, by its color and icon. */

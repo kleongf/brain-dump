@@ -8,6 +8,7 @@ import {
   type Graph,
   type GraphNode,
   type Looking,
+  type Making,
   MAX_FILE_BYTES,
   type Space,
   type SpaceId,
@@ -40,6 +41,10 @@ interface State {
   looking: Looking;
   /** The list of everything that was looked up. */
   looksOpen: boolean;
+  /** What the app makes in the open space. */
+  making: Making;
+  /** The list of everything that was made. */
+  jobsOpen: boolean;
   /** What the text box does. */
   mode: EntryKind;
   /** What was typed but not sent, by space. Under "" for the overall graph. */
@@ -79,6 +84,8 @@ export const useStore = create<State>(() => ({
   entries: [],
   looking: { alone: true, looks: [], problem: null },
   looksOpen: false,
+  making: { alone: true, auto: true, jobs: [] },
+  jobsOpen: false,
   mode: "dump",
   drafts: {},
   reading: [],
@@ -112,9 +119,13 @@ export async function connect(): Promise<void> {
     refreshGraph().catch(showError);
     // An idea takes what was looked up for it along to another space.
     loadLooking(spaceId).catch(showError);
+    loadMaking(spaceId).catch(showError);
   });
   api.onLooking((spaceId) => {
     if (spaceId === get().spaceId) loadLooking(spaceId).catch(showError);
+  });
+  api.onMaking((spaceId) => {
+    if (spaceId === get().spaceId) loadMaking(spaceId).catch(showError);
   });
   api.onEntry(entryChanged);
   // It may be another day by now.
@@ -134,15 +145,21 @@ export async function connect(): Promise<void> {
 // ── spaces ────────────────────────────────────────────
 
 export async function openSpace(spaceId: SpaceId): Promise<void> {
-  const [graph, entries, looking] = await Promise.all([
+  const [graph, entries, looking, making] = await Promise.all([
     api.getGraph(spaceId),
     api.listEntries(spaceId),
     api.getLooking(spaceId),
+    api.getMaking(spaceId),
   ]);
   localStorage.setItem(LAST_SPACE, spaceId ?? "");
   const nodeId = null;
-  set({ spaceId, graph, entries, looking, nodeId, lit: [] });
-  set({ settingsOpen: false, exportOpen: false, looksOpen: false });
+  set({ spaceId, graph, entries, looking, making, nodeId, lit: [] });
+  set({ settingsOpen: false, exportOpen: false, looksOpen: false, jobsOpen: false });
+}
+
+async function loadMaking(spaceId: SpaceId): Promise<void> {
+  const making = await api.getMaking(spaceId);
+  if (get().spaceId === spaceId) set({ making });
 }
 
 async function loadLooking(spaceId: SpaceId): Promise<void> {
@@ -317,6 +334,7 @@ export function setSidebarOpen(sidebarOpen: boolean): void {
 
 export const setSearchOpen = (searchOpen: boolean): void => set({ searchOpen });
 export const setExportOpen = (exportOpen: boolean): void => set({ exportOpen, exportIds: null });
+export const setJobsOpen = (jobsOpen: boolean): void => set({ jobsOpen });
 export const setLooksOpen = (looksOpen: boolean): void => set({ looksOpen });
 export const exportIdeas = (exportIds: string[]): void => set({ exportOpen: true, exportIds });
 export const setSettingsOpen = (settingsOpen: boolean): void => set({ settingsOpen });

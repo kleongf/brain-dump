@@ -89,9 +89,6 @@ test("new ideas are looked into without a press", async ({ app, website }) => {
   await app.close();
 
   await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
-  // A new start has a new page.
-  const toggle = () => app.page.getByRole("switch", { name: "Look things up" });
-  await expect(toggle()).toBeChecked();
   await app.dump("Red tomatoes like coffee. Call my brother about tomatoes.");
   await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
   // Only what is new, and nothing private.
@@ -110,21 +107,42 @@ test("new ideas are looked into without a press", async ({ app, website }) => {
   await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
 
   // Turned off, it stays off, and only there.
-  await toggle().click();
-  await expect(toggle()).not.toBeChecked();
+  const isOn = async (on: boolean) => {
+    await app.page.getByRole("button", { name: "By itself: on" }).click();
+    await expect(app.page.getByRole("switch", { name: "Look things up" })).toBeChecked({
+      checked: on,
+    });
+    await app.page.keyboard.press("Escape");
+  };
+  await app.byItself("Look things up");
+  await isOn(false);
   await app.dump("Tomatoes in a pan.");
   await app.close();
   await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
   await app.space("Overall").click();
-  await expect(toggle()).toBeChecked();
+  await isOn(true);
   await app.space("Kitchen").click();
-  await expect(toggle()).not.toBeChecked();
+  await isOn(false);
   await app.dump("Tomatoes in an oven.");
   expect(words()).toHaveLength(2);
-  await toggle().click();
-  await expect(app.page.getByText(/search words go to DuckDuckGo/)).toBeVisible();
+  await app.byItself("Look things up");
   await app.dump("Tomatoes in a pot.");
   await expect.poll(words).toHaveLength(3);
+});
+
+test("what is made waits for what is found, and may use it", async ({ app, website }) => {
+  await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
+  await app.dump("Count the hours of sun for tomatoes.");
+  await expect(app.node("Hours it takes")).toBeVisible();
+  const { looks } = await app.page.evaluate(() => window.brain.getLooking(null));
+  expect(looks).toMatchObject([{ status: "done", found: 1 }]);
+});
+
+test("what is made does not wait for a search service that refuses", async ({ app, website }) => {
+  website.refusing = true;
+  await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
+  await app.dump("Count the hours of sun for tomatoes.");
+  await expect(app.node("Hours it takes")).toBeVisible();
 });
 
 test("ideas wait while the search service refuses, also until the next start", async ({

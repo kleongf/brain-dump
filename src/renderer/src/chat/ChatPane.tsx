@@ -5,7 +5,9 @@ import { addFiles, useSpace, useStore } from "../store";
 import Composer from "./Composer";
 import { DropArea } from "./FileInput";
 import History from "./History";
-import { LookLine, LookSwitch } from "./Looking";
+import ByItself from "./ByItself";
+import { LookLine } from "./Looking";
+import { MakeLine } from "./Making";
 
 /** Everything that was put into the open space, and the text box for more. */
 export default function ChatPane() {
@@ -18,11 +20,12 @@ export default function ChatPane() {
         <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold">
           {space?.name ?? "Overall"}
         </h1>
-        <LookSwitch />
+        <ByItself />
       </header>
       <History>{empty && <Welcome />}</History>
       <Reading />
       <LookLine />
+      <MakeLine />
       <Composer />
       <DropArea onFiles={(files) => void addFiles(files)} />
     </section>
@@ -48,7 +51,8 @@ function Reading() {
 }
 
 function Welcome() {
-  const alone = useStore((state) => state.looking.alone);
+  const looks = useStore((state) => state.looking.alone);
+  const makes = useStore((state) => state.making.alone);
   const service = useSettings((settings) => SEARCH_SERVICES[settings.searchService].name);
   return (
     <div className="welcome flex h-full flex-col justify-center gap-2 px-3 text-center">
@@ -57,10 +61,13 @@ function Welcome() {
         Say it or type it in any order. It becomes ideas in the graph, linked to the ones you
         already have. You can also drop in files, or paste the link to a web page.
       </p>
-      {alone && (
+      {(looks || makes) && (
         <p className="text-[12.5px] text-ink-3">
-          New ideas are looked up on the web, unless they seem personal. Only a few search words go
-          to {service}. You can turn it off above.
+          {looks &&
+            `New ideas are looked up on the web, unless they seem personal. Only a few search words go to ${service}. `}
+          {makes &&
+            "The app finishes small ideas and makes a start on large ones. It asks before it changes your own files. "}
+          You can turn {looks && makes ? "both" : "it"} off above.
         </p>
       )}
     </div>

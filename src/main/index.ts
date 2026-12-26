@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, statSync, truncateSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import {
@@ -35,6 +36,8 @@ import { Brain } from "./brain";
 import { BrainStore } from "./db";
 import { exportGraph } from "./export";
 import { Looker } from "./looker";
+import { runCommand } from "./make/run";
+import { Maker } from "./maker";
 import { ChatModel, MeaningModel, SpeechModel } from "./models";
 import { openPage } from "./page";
 import { readFileInBackground } from "./read-file";
@@ -42,7 +45,7 @@ import { SearchKeys } from "./search-keys";
 import { SettingsFile } from "./settings";
 import { prepare, type SetupPaths } from "./setup";
 import { Updates } from "./updates";
-import { openWeb, placesIn, searchWith } from "./web";
+import { openNamed, openWeb, placesIn, searchWith } from "./web";
 
 // Now and then, Node loses this one while it starts, and then cannot load its
 // own Request and Response. The window would stay blank until the next launch.
@@ -230,7 +233,7 @@ function list(value: unknown, limit = 1_000_000): unknown[] {
   return value;
 }
 
-const KINDS: NodeKind[] = ["idea", "question", "todo", "source"];
+const KINDS: NodeKind[] = ["idea", "question", "todo", "source", "made"];
 
 function nodeChanges(value: unknown): NodeChanges {
   const { kind, title, notes, done, due } = (value ?? {}) as Unvalidated<NodeChanges>;
@@ -323,7 +326,10 @@ function main(): void {
     {
       onEntry: (entry) => send(EVENTS.entry, entry),
       onGraph: graphChanged,
-      onSorted: (entry) => looker.sorted(entry),
+      onSorted: (entry) => {
+        looker.sorted(entry);
+        maker.sorted(entry);
+      },
       log,
     },
   );
@@ -342,8 +348,9 @@ function main(): void {
     const fetch = (url: string, init: RequestInit) => net.fetch(url, init);
     return searchWith(service, words, { key, fetch, places: searchPlaces, signal });
   };
+  const byItself = process.env.BRAIN_BY_ITSELF !== "0";
   const looker = new Looker({
-    byItself: process.env.BRAIN_BY_ITSELF !== "0",
+    byItself,
     store,
     model: (signal) => brain.asked(signal),
     web: (signal) => {
@@ -351,7 +358,33 @@ function main(): void {
       const find = (words: string) => search(searchService, keys.get(searchService), words, signal);
       return openWeb(find, searchPlaces, signal);
     },
-    onLooking: (spaceId) => send(EVENTS.looking, spaceId),
+    onLooking: (spaceId) => {
+      send(EVENTS.looking, spaceId);
+      // It may wait for what was found.
+      maker.start();
+    },
+    onGraph: graphChanged,
+    log,
+  });
+  const { python = "", environment } = setupPaths();
+  const maker = new Maker({
+    byItself,
+    store,
+    folder: join(dataFolder, "made"),
+    model: (signal) => brain.maker(signal),
+    waitsForLooks: () => !looker.isStuck,
+    home: process.env.BRAIN_HOME ?? homedir(),
+    run: (command, folder, internet, signal) =>
+      runCommand(command, folder, {
+        signal,
+        internet,
+        python: python || join(environment, "bin", "python"),
+        // The app is for the Mac. Elsewhere, only its tests run.
+        unprotected: process.platform !== "darwin" && !!process.env.BRAIN_DATA_DIR,
+      }),
+    open: async (address, signal) => (await openNamed(address, searchPlaces, signal))?.text ?? "",
+    toTrash: (path) => shell.trashItem(path),
+    onMaking: (spaceId) => send(EVENTS.making, spaceId),
     onGraph: graphChanged,
     log,
   });
@@ -521,6 +554,24 @@ function main(): void {
     stopLook: (id) => looker.stop(text(id)),
     undoLook: (id) => looker.undo(text(id)),
     deleteFinding: (id) => looker.deleteFinding(text(id)),
+    getMaking: (spaceId) => maker.state(space(spaceId)),
+    setMaking: (spaceId, changes) => {
+      const { alone, auto } = (changes ?? {}) as Record<string, unknown>;
+      maker.set(space(spaceId), {
+        ...(typeof alone === "boolean" && { alone }),
+        ...(typeof auto === "boolean" && { auto }),
+      });
+    },
+    makeFor: (nodeId, wish) => maker.make(text(nodeId), text(wish, 1000)),
+    answerJob: (id, allow) => maker.answer(text(id), allow === true),
+    stopJob: (id) => maker.stop(text(id)),
+    undoJob: (id) => maker.undo(text(id)),
+    putFilesBack: (id) => maker.putBack(text(id)),
+    showFiles: (id) => {
+      // Only of a job that there is, so that the window cannot open other folders.
+      const job = store.getJob(text(id));
+      if (job) void shell.openPath(maker.folderOf(job.id));
+    },
     hasSearchKey: (service) => keys.has(searchService(service)),
     saveSearchKey: async (name, key) => {
       const service = searchService(name);
@@ -621,6 +672,7 @@ function main(): void {
   openWindow();
   brain.start();
   looker.start();
+  maker.start();
   void startModels();
 
   app.on("activate", () => {
@@ -636,6 +688,7 @@ function main(): void {
   app.on("will-quit", () => {
     updates.close();
     looker.close();
+    maker.close();
     brain.close();
     chat.stop();
     speech.stop();

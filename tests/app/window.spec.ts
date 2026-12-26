@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
@@ -95,6 +97,51 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.page.getByLabel("Tavily key").scrollIntoViewIfNeeded();
     await check("search-setting");
     website.close();
+  });
+
+  test(`what was made is readable in the ${colorScheme} theme`, async ({ app }, info) => {
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    const check = async (name: string) => {
+      expect.soft(await problems(app.page), name).toEqual([]);
+      await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
+    };
+    await app.byItself("Ask");
+    await app.dump("Edit in hours and clean up. Paint the fence.");
+    await app.page.getByRole("button", { name: /^By itself/ }).click();
+    await expect(app.page.getByRole("switch", { name: "Make things" })).toBeVisible();
+    await check("by-itself");
+    await app.page.keyboard.press("Escape");
+    await app.node("Edit in hours and clean up").click();
+    await app.panel.getByRole("button", { name: "Make something for this" }).click();
+    await check("wish");
+    await app.panel.getByRole("button", { name: "Start" }).click();
+    await expect(app.panel.getByText("python3 job.py")).toBeVisible();
+    await check("asking");
+    await app.panel.getByRole("button", { name: "Run it" }).click();
+    await expect(app.panel.getByText("It deletes files.")).toBeVisible();
+    await check("asking-to-delete");
+    await app.panel.getByRole("button", { name: "Run it" }).click();
+    await app.node("Hours it takes").click();
+    await app.panel.getByText("job.py", { exact: true }).click();
+    await check("made");
+    await app.page.getByRole("button", { name: "Show what was made" }).click();
+    await check("jobs");
+  });
+
+  test(`changes in files are readable in the ${colorScheme} theme`, async ({ app }, info) => {
+    const folder = join(app.dataFolder, "home/Projects/cake recipes");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "shopping.txt"), "Buy milk.");
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await app.dump("Cake recipes project hours.");
+    await app.node("Cake recipes project hours").click();
+    await app.panel.getByRole("button", { name: "Make something for this" }).click();
+    await app.panel.getByRole("button", { name: "Start" }).click();
+    await expect(app.panel.getByText("May the app change your files?")).toBeVisible();
+    expect.soft(await problems(app.page)).toEqual([]);
+    await app.page.screenshot({ path: info.outputPath("changes.png") });
   });
 
   test(`a long history is readable in the ${colorScheme} theme`, async ({ app }, info) => {

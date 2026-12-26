@@ -51,6 +51,8 @@ export class App {
         ...PRETEND_MODELS,
         // Only tests about it let the app go to the web by itself.
         BRAIN_BY_ITSELF: "0",
+        // Nor may it look through the files of whoever runs the tests.
+        BRAIN_HOME: join(this.dataFolder, "home"),
         BRAIN_DATA_DIR: this.dataFolder,
         // To watch a test, run it with BRAIN_HIDDEN=0.
         BRAIN_HIDDEN: process.env.BRAIN_HIDDEN ?? "1",
@@ -112,6 +114,16 @@ export class App {
   }
 
   // ── what a person does ──────────────────────────────
+
+  /** Switch something on or off that the app does with new ideas by itself. */
+  async byItself(what: "Look things up" | "Make things" | "Auto" | "Ask"): Promise<void> {
+    await this.page.getByRole("button", { name: /^By itself/ }).click();
+    const role = what === "Auto" || what === "Ask" ? "radio" : "switch";
+    const popup = this.page.getByRole("dialog", { name: "With new ideas in this space" });
+    await popup.getByRole(role, { name: what }).click();
+    await this.page.keyboard.press("Escape");
+    await expect(popup).toBeHidden();
+  }
 
   async choose(mode: "Dump" | "Ask"): Promise<void> {
     await this.page.getByRole("radio", { name: mode }).click();

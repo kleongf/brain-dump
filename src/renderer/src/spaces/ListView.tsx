@@ -99,6 +99,7 @@ export default function ListView() {
             { value: "todo", label: "Todos" },
             { value: "question", label: "Questions" },
             { value: "source", label: "Sources" },
+            { value: "made", label: "Made" },
           ]}
         />
         <button

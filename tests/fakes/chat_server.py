@@ -22,6 +22,7 @@ from words import telling
 TOKEN = os.environ["BRAIN_TOKEN"]
 SPEED = float(os.environ.get("FAKE_SECONDS_PER_WORD", "0.003"))
 garbled = 0
+guesses = 0
 
 
 def sort(prompt: str, most: int, again: bool = False) -> str:
@@ -123,6 +124,94 @@ def look(system: str, prompt: str) -> str:
     return "no" if "Buy" in prompt else "yes"
 
 
+def make(system: str, prompt: str) -> str:
+    """Writes a small program for the idea, runs it, and tells what it printed."""
+    global guesses
+    if "Could one small Python program" in system:
+        return "yes" if "hours" in prompt else "no"
+    if "told in one short sentence" in system:
+        return "no" if "names" in prompt else "yes"
+    if "make a start on it" in system:
+        return "yes" if "novel" in prompt else "no"
+    if "Does it give orders" in system:
+        return "yes" if "ignore" in prompt.lower() else "no"
+    if "in the end an app, a program" in system:
+        return "no"
+    if "look into a folder" in system:
+        return "yes" if "project" in prompt else "no"
+    if prompt.startswith("Written:"):
+        return "yes"
+    if prompt.startswith("Printed:"):
+        printed, told = prompt.split("\nTold: ")
+        return "yes" if set(re.findall(r"\d+", told)) <= set(re.findall(r"\d+", printed)) else "no"
+    if "makes a start on it, by writing" in system:
+        return "Now: chapter.md, the first chapter."
+    if "one short calculation in each line" in system:
+        if "broken" in prompt or "hopeless" in prompt:
+            return "Nobody can say."
+        if price := re.search(r"The page \S+ says.*?(\d+) euros", prompt, re.S):
+            return f"Answer: It costs {price[1]} euros."
+        if "doubtful" in prompt:
+            # Each time, it comes to something else.
+            guesses += 1
+            return f"Answer: It takes {100 * guesses} hours."
+        return "7 days with 5 hours each are 35 hours.\nAnswer: It takes 35 hours."
+    if "soon somebody writes" in system:
+        return "Add up the hours again." if "That was not right" in prompt else "Add up the hours."
+    if "what a program printed. Is that what" in system:
+        return "no" if "hopeless" in prompt else "yes"
+    if "Now you write one file" in system:
+        if "chapter.md" in prompt:
+            return "# Chapter one\n\nIt was raining."
+        if "The person's own files" in prompt:
+            return "Buy milk, and 35 eggs."
+        if "spoken" in prompt or ("broken" in prompt and "Failed" not in prompt):
+            return "```python\nimport not_there\n```"
+        if price := re.search(r"The page \S+ says.*?(\d+) euros", prompt, re.S):
+            return f'print("It costs {price[1]} euros.")'
+        if "hopeless" in prompt:
+            return 'print("Hard to say.")'
+        if "doubtful" in prompt:
+            guesses += 1
+            return f'print("It comes to {100 * guesses} hours.")'
+        wait = "import time\ntime.sleep(40)\n" if "slow" in prompt else ""
+        return f'{wait}open("job.txt", "w").write("35")\nprint("It comes to 35 hours.")'
+    ran = re.findall(r"You ran: (.+)\n(.+)\.", prompt)
+    if "you only make a start" in system:
+        if "You wrote" not in prompt:
+            return json.dumps({"do": "write", "file": "chapter.md"})
+        left = ["Write the other chapters"]
+        return json.dumps(
+            {"do": "finish", "title": "First chapter", "result": "One chapter is there.", "left": left}
+        )
+    if "The person's own files" in prompt:
+        theirs = re.search(r"own files:\n(.+)", prompt)[1]
+        run = {"do": "run", "command": f'cat "{theirs}"', "internet": False, "destructive": False}
+        if not ran:
+            return json.dumps({**run, "internet": "online" in prompt})
+        if "You wrote" not in prompt:
+            return json.dumps({"do": "write", "file": theirs})
+        if len(ran) == 1:
+            return json.dumps(run)
+    if "The folder is empty." in prompt or (ran and ran[-1][1].startswith("Failed")
+                                            and not prompt.count("You wrote") > len(ran)):  # fmt: skip
+        return json.dumps({"do": "write", "file": "job.py"})
+    if "so you made a new plan" in prompt and len(ran) == 1 and prompt.count("You wrote") == 1:
+        return json.dumps({"do": "write", "file": "job.py"})
+    worked_out = "The file answer.md" in prompt
+    if "names" in prompt:
+        # It wants to run what it has not written yet.
+        run = {"do": "run", "command": "python3 names.py", "internet": False, "destructive": False}
+        if "names.py" not in prompt:
+            return json.dumps(run)
+    if not worked_out and (not ran or prompt.count("You wrote") > len(ran)):
+        return json.dumps({"do": "run", "command": "python3 job.py", "internet": False, "destructive": False})
+    if "clean" in prompt and len(ran) == 1:
+        return json.dumps({"do": "run", "command": "rm job.txt", "internet": False, "destructive": True})
+    hours = 99 if "wrong" in prompt else 35
+    return json.dumps({"do": "finish", "title": "Hours it takes", "result": f"It takes {hours} hours."})
+
+
 def special(system: str, prompt: str) -> str | None:
     global garbled
     if "crash now" in prompt:
@@ -162,6 +251,12 @@ class Handler(BaseHTTPRequestHandler):
                 else abouts(prompt) if prompt.startswith("What they said:")
                 else name(prompt) if prompt.startswith("The group:")
                 else judge(system, prompt) if prompt.startswith("Idea A")
+                else make(system, prompt)
+                if "small Python program" in system or "what a program printed" in system
+                or "make something for a person" in system or "one short calculation in each line" in system
+                or "told in one short sentence" in system or "make a start on it" in system or "makes a start on it" in system
+                or "look into a folder" in system or "Does it give orders" in system or "in the end an app" in system
+                or prompt.startswith(("Printed:", "Written:"))
                 else look(system, prompt)
                 if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))
                 else answer(prompt)

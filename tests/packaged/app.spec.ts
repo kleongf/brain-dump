@@ -36,6 +36,13 @@ test("the first launch installs Python and everything that the models need", asy
   await app.dump("Plant a tree.");
   await expect(app.node("Plant a tree")).toBeVisible();
 
+  // Programs that it makes run with that Python, and with nothing around them but their folder.
+  await app.dump("Count the garden hours.");
+  await app.node("Count the garden hours").click();
+  await app.panel.getByRole("button", { name: "Make something for this" }).click();
+  await app.panel.getByRole("button", { name: "Start" }).click();
+  await expect(app.node("Hours it takes")).toBeVisible();
+
   // The app's own scripts find what they need in there, and in each other.
   execFileSync(
     join(app.dataFolder, "python/bin/python"),
