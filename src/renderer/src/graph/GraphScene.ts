@@ -22,6 +22,7 @@ import {
   readColors,
   type Rgb,
 } from "./look";
+import { formOf, reachOf } from "./solids";
 import {
   type Box,
   chooseLabels,
@@ -57,6 +58,8 @@ interface Ball {
   body: Body;
   color: Rgb;
   radius: number;
+  /** Which solid it is, and how it is turned. */
+  form: number;
   /** From 0 to 1 while it appears. */
   grown: number;
   /** 1 is normal, less is dim, more glows. It moves towards `goal`. */
@@ -161,6 +164,7 @@ export class GraphScene {
   private readonly shown = new Map<string, Ball>();
   private edges: Graph["edges"] = [];
   private focus: Focus = { nodeId: null, lit: [], covered: 0 };
+  private solids = false;
   private hovered: string | null = null;
   private groups = new Map<string, Group>();
   private hoveredGroup: string | null = null;
@@ -320,6 +324,7 @@ export class GraphScene {
         : {
             ...look,
             body: this.layout.bodies.get(node.id)!,
+            form: formOf(node.id),
             grown: reducedMotion.matches ? 1 : 0,
             light: 1,
             goal: 1,
@@ -406,6 +411,12 @@ export class GraphScene {
       place: null,
       isPlaced: false,
     };
+  }
+
+  /** Draws ideas as solids, or as balls. */
+  setSolids(solids: boolean): void {
+    this.solids = solids;
+    this.wake();
   }
 
   setFocus(focus: Focus): void {
@@ -691,7 +702,7 @@ export class GraphScene {
         x: ((point.x + 1) / 2) * width,
         y: ((1 - point.y) / 2) * height,
         depth,
-        radius: depth > 0 ? (radius * scale) / depth : 0,
+        radius: depth > 0 ? (radius * (this.solids ? reachOf(ball.form) : 1) * scale) / depth : 0,
       };
       return { ball, spot, radius };
     });
@@ -701,7 +712,8 @@ export class GraphScene {
     seen.forEach(({ ball, spot, radius }, index) => {
       // What is far behind the middle fades into the sky.
       const far = Math.min(1, Math.max(0, (spot.depth / middle - 0.9) / 1.6));
-      this.balls.set(index, ball.body, ball.color, radius, ball.light * (1 - 0.55 * far));
+      const light = ball.light * (1 - 0.55 * far);
+      this.balls.set(index, ball.body, ball.color, radius, light, this.solids ? ball.form : 0);
     });
     this.balls.send(seen.length);
     this.spots = seen.map(({ spot }) => spot);

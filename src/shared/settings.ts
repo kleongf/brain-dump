@@ -61,6 +61,8 @@ export interface Settings {
   /** The hue of the custom palette. */
   customHue: number;
   textSize: TextSize;
+  /** Draws ideas in the graph as the five Platonic solids, and otherwise as balls. */
+  solids: boolean;
   sendKeys: SendKeys;
   /** Shows the most useful keys under the text box. */
   keyHints: boolean;
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   palette: "iris",
   customHue: 320,
   textSize: "medium",
+  solids: true,
   sendKeys: "enter",
   keyHints: true,
   searchService: "duckduckgo",
@@ -101,6 +104,7 @@ const CHECKS: { [Name in keyof Settings]: (value: unknown) => boolean } = {
   palette: oneOf([...Object.keys(PALETTES), "custom"]),
   customHue: (value) => typeof value === "number" && value >= 0 && value <= 360,
   textSize: oneOf(TEXT_SIZES),
+  solids: isBoolean,
   sendKeys: oneOf(SEND_KEYS),
   keyHints: isBoolean,
   searchService: oneOf(Object.keys(SEARCH_SERVICES)),
