@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runCommand } from "../../src/main/make/run";
 
+/** The one that comes with macOS trusts only a list of its own. */
+const used = process.env.BRAIN_PYTHON ?? "python3";
+
 /** What a command can and cannot reach. The sandbox is a part of macOS. */
 describe.skipIf(process.platform !== "darwin")("a command", () => {
   let folder: string;
   let outside: string;
   const run = (command: string, signal = new AbortController().signal, internet = false) =>
-    runCommand(command, folder, { signal, python: "python3", internet, unprotected: false });
+    runCommand(command, folder, { signal, python: used, internet, unprotected: false });
   const online = (command: string) => run(command, undefined, true);
   const python = async (code: string, start = run) => {
     await writeFile(join(folder, "try.py"), code);

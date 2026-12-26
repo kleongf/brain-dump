@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { X509Certificate } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,7 +31,17 @@ export interface RunOptions {
   unprotected: boolean;
 }
 
-const CERTIFICATES = ["bundled", "system"] as const;
+/**
+ * Whom to trust on the internet. The list that comes with macOS lacks some that
+ * real websites use, and curl gives up on a list that has one of them twice.
+ */
+let trusted: string | null = null;
+function certificatesOf(): string {
+  if (trusted) return trusted;
+  const all = (["bundled", "system"] as const).flatMap(getCACertificates);
+  const each = new Map(all.map((one) => [new X509Certificate(one).fingerprint256, one]));
+  return (trusted = [...each.values()].join("\n"));
+}
 
 const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
@@ -109,14 +120,8 @@ export async function runCommand(
     await Promise.all([mkdir(programs), mkdir(temporary)]);
     await symlink(program, join(programs, "python3"));
     await symlink(program, join(programs, "python"));
-    // The list that comes with macOS lacks some that real websites use.
     const certificates = join(beside, "certificates.pem");
-    if (internet) {
-      await writeFile(
-        certificates,
-        [...new Set(CERTIFICATES.flatMap(getCACertificates))].join("\n"),
-      );
-    }
+    if (internet) await writeFile(certificates, certificatesOf());
     const line = `export TMPDIR=${quoted(temporary)}; ulimit -f ${MAX_FILE_BLOCKS}; ${command}`;
     const whole = unprotected
       ? line
