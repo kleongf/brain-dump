@@ -83,4 +83,5 @@ export const meaningOf = ({ title, notes, about }: Seen) =>
   [about, title, ...notes].filter(Boolean).join("\n").slice(0, 2000);
 
 /** The model reads this in front of an idea, such as "Idea A (Podcast)". */
-export const withAbout = (name: string, { about }: Seen) => (about ? `${name} (${about})` : name);
+export const withAbout = (name: string, { about }: Pick<Seen, "about">) =>
+  about ? `${name} (${about})` : name;

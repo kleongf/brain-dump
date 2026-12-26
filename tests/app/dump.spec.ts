@@ -109,6 +109,41 @@ test("a question lights up ideas, and its answer leads to them", async ({ app })
   await expect(app.entries.last()).toContainText("Nothing here is about that yet.");
 });
 
+test("a question can go on from the last answer", async ({ app }) => {
+  await app.open();
+  await app.dump("Grow tomatoes on the balcony. Paint the kitchen blue. Cook tomato soup.");
+  // With nothing before it, nothing can be meant.
+  await app.ask("What about the second one?");
+  await expect(app.entries.last()).toContainText("Nothing here is about that yet.");
+
+  await app.ask("What did I say about tomatoes?");
+  const second = app.entries.last().getByRole("button", { name: /^2: / });
+  const title = (await second.getAttribute("title"))!;
+  await app.ask("Tell me more about the second one");
+  await expect(app.entries.last()).toContainText(`You mean “Tell me more about ${title}”`);
+  await app.entries
+    .last()
+    .getByRole("button", { name: `1: ${title}` })
+    .click();
+  await expect(app.panel).toHaveAccessibleName(title);
+
+  // One that can be understood alone starts afresh.
+  await app.ask("Any plans for the kitchen?");
+  await expect(app.entries.last()).toContainText("You wrote about Paint the kitchen blue");
+
+  // What was said is still known the next time.
+  await app.close();
+  await app.open();
+  await app.ask("When did I say it?");
+  await expect(app.entries.last()).toContainText("“When did I say Paint the kitchen blue?”");
+
+  // Each space has a conversation of its own.
+  await app.newSpace("Writing");
+  await app.dump("Write a poetry newsletter.");
+  await app.ask("Tell me more about the first one");
+  await expect(app.entries.last()).toContainText("Nothing here is about that yet.");
+});
+
 test("spaces keep their ideas apart, and search finds them all", async ({ app }) => {
   await app.open();
   await app.dump("Read more poetry.");

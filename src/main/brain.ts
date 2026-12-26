@@ -20,17 +20,20 @@ import {
   FILE_PART_TOKENS,
   FOUND,
   GRAPH_SAMPLING,
+  LEANS_FROM,
   LOOKED_AT,
   LOOKED_AT_FROM,
   MAX_ANSWER_TOKENS,
   MAX_IDEA_TOKENS,
   MAX_FILE_TOKENS,
   MAX_LOOK_TOKENS,
+  MAX_MEANT_TOKENS,
   MAX_PLAN_TOKENS,
   MAX_NAME_TOKENS,
   MAX_REASON_TOKENS,
   NAMED_FROM,
   REASON_SAMPLING,
+  REMEMBERED,
   SAME_FROM,
   SAME_LIKELY,
   USUAL_LIKENESS,
@@ -48,6 +51,15 @@ import {
   type Seen,
   type Vector,
 } from "./graph/find";
+import {
+  leansPrompt,
+  type Meant,
+  meantPrompt,
+  meantSchema,
+  readMeant,
+  readTalk,
+  type Talk,
+} from "./graph/follow";
 import { findIdeas } from "./graph/ideas";
 import type { Asked } from "./graph/look";
 import type { Maker } from "./make/steps";
@@ -654,21 +666,54 @@ export class Brain {
       .map((node) => ({ node, likeness: alike.get(node.id) ?? USUAL_LIKENESS }));
   }
 
+  /** What a question means that goes on from the answers before it. Null if it does not. */
+  private async goesOn(
+    entry: Entry,
+    signal: AbortSignal,
+  ): Promise<{ talk: Talk; meant: Meant } | null> {
+    const turns = this.store.questionsBefore(entry, REMEMBERED).map(({ text, answer, found }) => ({
+      question: text,
+      answer,
+      found: found.map((id) => this.store.getNode(id)),
+    }));
+    if (!turns.length) return null;
+    const talk = readTalk(turns);
+    return this.turns.take(true, signal, async () => {
+      const server = await this.models.chat(signal);
+      const leans = yesOf(await weigh(server, leansPrompt(talk, entry.text), signal));
+      if (leans < LEANS_FROM) return null;
+      const { text } = await write(server, meantPrompt(talk, entry.text), {
+        sampling: REASON_SAMPLING,
+        maxTokens: MAX_MEANT_TOKENS,
+        schema: meantSchema(talk),
+        signal,
+      });
+      return { talk, meant: readMeant(text, talk, entry.text) };
+    });
+  }
+
   private async answer(entry: Entry, signal: AbortSignal): Promise<void> {
     const current: Entry = { ...entry, status: "working" };
     this.save(current);
-    const maybe = await this.lookAt(entry.text, entry.spaceId);
-    if (!maybe.length) {
+    const before = await this.goesOn(entry, signal);
+    const question = before?.meant.question ?? entry.text;
+    // What the person points at belongs in the answer, whatever a search says.
+    const pointedAt = before?.meant.ideas ?? [];
+    const isPointedAt = new Set(pointedAt.map(({ id }) => id));
+    const found = await this.lookAt(question, entry.spaceId);
+    const maybe = found.filter(({ node }) => !isPointedAt.has(node.id));
+    if (!maybe.length && !pointedAt.length) {
       this.save({ ...current, status: "done", answer: NOTHING_FOUND });
       return;
     }
     await this.turns.take(true, signal, async () => {
       const server = await this.models.chat(signal);
       const rated = await fewAtOnce(maybe, async (one) => {
-        const prompt = fitsPrompt(entry.text, seenOf(one.node));
+        const prompt = fitsPrompt(question, seenOf(one.node));
         return { ...one, likely: yesOf(await weigh(server, prompt, signal)) };
       });
-      const nodes = chooseAnswers(rated).map(({ node }) => node);
+      const fitting = chooseAnswers(rated).map(({ node }) => node);
+      const nodes = [...pointedAt, ...fitting].slice(0, FOUND);
       if (!nodes.length) {
         this.save({ ...current, status: "done", answer: NOTHING_FOUND });
         return;
@@ -677,7 +722,7 @@ export class Brain {
       current.found = nodes.map(({ id }) => id);
       this.save(current);
       let shown = 0;
-      const { text } = await write(server, askPrompt(entry.text, nodes), {
+      const { text } = await write(server, askPrompt(entry.text, nodes, before ?? undefined), {
         sampling: ANSWER_SAMPLING,
         maxTokens: MAX_ANSWER_TOKENS,
         signal,

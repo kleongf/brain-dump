@@ -553,6 +553,20 @@ export class BrainStore {
     );
   }
 
+  /** The last questions in its space that were answered before this one, oldest first. */
+  questionsBefore({ id, spaceId }: Entry, limit: number): Entry[] {
+    return this.all(
+      `SELECT * FROM entries WHERE space_id IS ? AND kind = 'question' AND answer != ''
+         AND rowid < (SELECT rowid FROM entries WHERE id = ?)
+       ORDER BY rowid DESC LIMIT ?`,
+      spaceId,
+      id,
+      limit,
+    )
+      .map(toEntry)
+      .reverse();
+  }
+
   /** The oldest that is still waiting. */
   nextEntry(kind: EntryKind): Entry | null {
     const row = this.get(
