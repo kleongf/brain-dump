@@ -107,9 +107,9 @@ def goes_on(system: str, prompt: str) -> str:
 
 def answer(prompt: str) -> str:
     ideas = re.findall(r"^(\d+)\. (.+)$", prompt.split("Their ideas:\n")[-1], re.M)
-    if meant := re.search(r"^They mean: (.+)$", prompt, re.M):
-        return f"You mean “{meant[1]}”. That is {ideas[0][1]} [1]."
     question = prompt.split("Their question: ")[-1]
+    if "What was said before:" in prompt:
+        return f"You mean “{question}”. That is {ideas[0][1]} [1]."
     if "slowly" in question:
         return " ".join(f"word{i}" for i in range(400))
     used = " and ".join(f"{title} [{number}]" for number, title in ideas[:2])

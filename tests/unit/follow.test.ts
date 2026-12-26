@@ -62,6 +62,11 @@ test("the last answer comes first, and no idea twice", () => {
   expect(leansPrompt(talk, "why?").at(-1)!.content).toContain("They type now: why?");
 });
 
+test("an answer that names no idea counts all that were found", () => {
+  const { ideas } = readTalk([{ question: "?", answer: "Both.", found: [bench, null, pond] }]);
+  expect(ideas).toEqual([bench, pond]);
+});
+
 test("the model can only point at ideas that are there", () => {
   const talk = readTalk(TURNS);
   expect(meantSchema(talk)).toMatchObject({
@@ -83,11 +88,10 @@ test("only a question that goes on comes with what was said before", () => {
     "Their ideas:\n1. Dig a pond\n\nTheir question: Ponds?",
   );
   const talk = readTalk(TURNS);
-  const before = { talk, meant: { question: "How deep is the pond?", ideas: [pond] } };
-  const { content } = askPrompt("how deep?", [pond], before).at(-1)!;
+  const { content } = askPrompt("How deep is the pond?", [pond], talk).at(-1)!;
   // The numbers fit the ideas that it gets now.
   expect(content).toContain("The answer: Trees, a gate, a pond [1].");
-  expect(content).toContain("Their question: how deep?\nThey mean: How deep is the pond?");
+  expect(content).toContain("Their question: How deep is the pond?");
 });
 
 test("what was asked before is remembered for each space", () => {

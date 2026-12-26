@@ -652,6 +652,7 @@ export class Brain {
   private async lookAt(
     question: string,
     spaceId: SpaceId,
+    pointedAt: string[],
   ): Promise<{ node: GraphNode; likeness: number }[]> {
     const lists = [this.store.searchWords(searchWords(question), spaceId, LOOKED_AT)];
     const alike = new Map<string, number>();
@@ -662,7 +663,7 @@ export class Brain {
       lists.push(nearest(vector!, vectors, LOOKED_AT, LOOKED_AT_FROM).map(({ id }) => id));
     }
     return this.store
-      .getNodes(merge(lists, LOOKED_AT))
+      .getNodes([...new Set([...pointedAt, ...merge(lists, LOOKED_AT)])])
       .map((node) => ({ node, likeness: alike.get(node.id) ?? USUAL_LIKENESS }));
   }
 
@@ -698,11 +699,9 @@ export class Brain {
     const before = await this.goesOn(entry, signal);
     const question = before?.meant.question ?? entry.text;
     // What the person points at belongs in the answer, whatever a search says.
-    const pointedAt = before?.meant.ideas ?? [];
-    const isPointedAt = new Set(pointedAt.map(({ id }) => id));
-    const found = await this.lookAt(question, entry.spaceId);
-    const maybe = found.filter(({ node }) => !isPointedAt.has(node.id));
-    if (!maybe.length && !pointedAt.length) {
+    const pointedAt = before?.meant.ideas.map(({ id }) => id) ?? [];
+    const maybe = await this.lookAt(question, entry.spaceId, pointedAt);
+    if (!maybe.length) {
       this.save({ ...current, status: "done", answer: NOTHING_FOUND });
       return;
     }
@@ -712,8 +711,8 @@ export class Brain {
         const prompt = fitsPrompt(question, seenOf(one.node));
         return { ...one, likely: yesOf(await weigh(server, prompt, signal)) };
       });
-      const fitting = chooseAnswers(rated).map(({ node }) => node);
-      const nodes = [...pointedAt, ...fitting].slice(0, FOUND);
+      const fitting = chooseAnswers(rated).map(({ node }) => node.id);
+      const nodes = this.store.getNodes([...new Set([...pointedAt, ...fitting])].slice(0, FOUND));
       if (!nodes.length) {
         this.save({ ...current, status: "done", answer: NOTHING_FOUND });
         return;
@@ -722,7 +721,7 @@ export class Brain {
       current.found = nodes.map(({ id }) => id);
       this.save(current);
       let shown = 0;
-      const { text } = await write(server, askPrompt(entry.text, nodes, before ?? undefined), {
+      const { text } = await write(server, askPrompt(question, nodes, before?.talk), {
         sampling: ANSWER_SAMPLING,
         maxTokens: MAX_ANSWER_TOKENS,
         signal,

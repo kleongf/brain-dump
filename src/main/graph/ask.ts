@@ -1,7 +1,7 @@
 import type { GraphNode } from "@shared/types";
 import { harmless, type PromptMessage } from "../llm";
 import { type Seen, withAbout } from "./find";
-import { type Meant, type Talk, tell } from "./follow";
+import { type Talk, tell } from "./follow";
 
 const SYSTEM = `You help a person find their way back to their own ideas.
 
@@ -45,16 +45,12 @@ function show(node: GraphNode, number: number): string {
 }
 
 /** `before` is only there if the question goes on from it. */
-export function askPrompt(
-  question: string,
-  nodes: GraphNode[],
-  before?: { talk: Talk; meant: Meant },
-): PromptMessage[] {
+export function askPrompt(question: string, nodes: GraphNode[], before?: Talk): PromptMessage[] {
   const ideas = nodes.map((node, index) => show(node, index + 1)).join("\n");
   const parts = [
-    before && `What was said before:\n${tell(before.talk.turns, nodes)}`,
+    before && `What was said before:\n${tell(before.turns, nodes)}`,
     `Their ideas:\n${ideas}`,
-    `Their question: ${question}${before ? `\nThey mean: ${before.meant.question}` : ""}`,
+    `Their question: ${question}`,
   ];
   return [
     { role: "system", content: before ? SYSTEM + GOES_ON : SYSTEM },
