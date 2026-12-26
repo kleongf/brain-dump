@@ -4,6 +4,7 @@ import {
   checkedResult,
   choices,
   filesOf,
+  looksRight,
   nextStep,
   withoutFence,
   withoutOrders,
@@ -90,6 +91,22 @@ test("code is taken out of the marks around it", () => {
   );
   expect(withoutFence("```\na = 1\nprint(a)")).toBe("a = 1\nprint(a)\n");
   expect(withoutFence("print(1)\n\n")).toBe("print(1)\n");
+});
+
+test("a blank that was not filled in is not right", async () => {
+  const task = {
+    idea: { title: "Plants", about: null, notes: [] },
+    wish: "",
+    found: [],
+    given: [],
+  };
+  const right = (output: string) =>
+    looksRight(task, [plan(false), wrote("a.py", ""), ran(0, output)], {
+      write: () => Promise.reject(new Error("Not needed.")),
+      weigh: () => Promise.resolve({ yes: 1 }),
+    });
+  expect(await right("[plant_name] needs water")).toBe(false);
+  expect(await right("[1, 2] The fern needs water")).toBe(true);
 });
 
 test("what was not printed is not told", async () => {

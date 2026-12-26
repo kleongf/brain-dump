@@ -432,6 +432,9 @@ export async function inWords(
   return answer ? { text, answer } : null;
 }
 
+/** A program that prints "[plant_name] needs water" never filled in the name. */
+const BLANK = /[[{]([a-z]+_[a-z_]+|name)[\]}]/;
+
 /** Looks at what came out once more, before the person sees it. */
 export async function looksRight(
   { idea, wish }: Task,
@@ -440,6 +443,7 @@ export async function looksRight(
 ): Promise<boolean> {
   const plan = steps.findLast((step) => step.do === "plan");
   const last = steps.findLast((step) => step.do === "run");
+  if (BLANK.test(last?.output ?? "")) return false;
   const written = steps.findLast((step) => step.do === "write");
   const content = [
     show(idea),

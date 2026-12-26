@@ -337,7 +337,18 @@ export class Maker {
       const next = await nextStep(task, job.steps, model, atTheEnd);
       if (next.do === "finish") {
         const plans = job.steps.filter((step) => step.do === "plan");
-        const isStart = plans.at(-1)!.start || (atTheEnd && !hasWorked(job.steps));
+        const isStart = plans.at(-1)!.start;
+        // Without a file that says something, a small thing did not work out.
+        const isStuck = !isStart && atTheEnd && !hasWorked(job.steps);
+        if (isStuck) {
+          const files = [...filesOf(job.steps).keys()].join(", ");
+          const result = `This did not work out. How far it got is in ${files}.`;
+          return this.offerChanges(
+            job,
+            { title: next.title, result, left: next.left ?? [] },
+            given,
+          );
+        }
         const tried = job.steps.findLast((step) => step.do === "write")?.tried;
         // It was tried from the start several times already.
         const isSure = tried ? tried.same >= ENOUGH && tried.same * 2 > tried.all : null;
