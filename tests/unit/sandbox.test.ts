@@ -111,6 +111,20 @@ describe.skipIf(process.platform !== "darwin")("a command", () => {
     server.close();
     expect(output).not.toContain("hunter2");
   });
+  test("cannot get to ideas the way that other AI apps do", async () => {
+    const { createServer } = await import("node:net");
+    // In a place that a command may otherwise read, so that only the connection is tested.
+    const address = join(folder, "apps.sock");
+    const server = createServer((socket) => socket.end("hunter2"));
+    await new Promise<void>((resolve) => server.listen(address, resolve));
+    const code = `import socket\ns = socket.socket(socket.AF_UNIX)\ns.connect("apps.sock")\nprint(s.recv(99))`;
+    for (const start of [run, online]) {
+      const { output, exitCode } = await python(code, start);
+      expect(output).not.toContain("hunter2");
+      expect(exitCode).not.toBe(0);
+    }
+    server.close();
+  });
   test("cannot use other apps", async () => {
     expect(
       (await run("osascript -e 'tell application \"Finder\" to get name of home'")).exitCode,

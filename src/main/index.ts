@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, statSync, truncateSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import {
   app,
@@ -32,6 +32,11 @@ import {
   type SetupState,
   type SpaceId,
 } from "@shared/types";
+import { makeExtension, type Program, setupFor } from "./apps/connect";
+import { Door } from "./apps/door";
+import { Reader } from "./apps/reader";
+import { Reads } from "./apps/reads";
+import appServer from "./apps/server?modulePath";
 import { Brain } from "./brain";
 import { BrainStore } from "./db";
 import { exportGraph } from "./export";
@@ -103,6 +108,18 @@ function setupPaths(): SetupPaths {
     python: process.env.BRAIN_PYTHON,
     managed: packaged,
   };
+}
+
+/**
+ * What can run a script as Node.js would. On a Mac, it is a helper inside the
+ * app, and not the app itself. An update looks for processes of the app to see
+ * whether the new version runs, and this one would look like it.
+ */
+function nodeProgram(): string {
+  const program = app.getPath("exe");
+  if (process.platform !== "darwin") return program;
+  const name = `${basename(program)} Helper`;
+  return join(dirname(program), "../Frameworks", `${name}.app`, "Contents/MacOS", name);
 }
 
 /** Where the window's page comes from. During development, that is Vite. */
@@ -449,11 +466,40 @@ function main(): void {
       exportOptions(options),
     );
   };
+  const reads = new Reads(
+    join(dataFolder, "app-reads.json"),
+    () => send(EVENTS.appReads, null),
+    log,
+  );
+  const spacesForApps = () => {
+    const all: SpaceId[] = [null, ...store.listSpaces().map(({ id }) => id)];
+    return all
+      .filter((id) => settings.current.spacesForApps.includes(id ?? ""))
+      .map((id) => ({ id, name: spaceName(id) }));
+  };
+  const reader = new Reader({
+    spaces: spacesForApps,
+    graph: (spaceId) => brain.graph(spaceId),
+    find: (words, spaceId, limit) => brain.find(words, spaceId, limit),
+    nodes: (ids) => store.getNodes(ids),
+    passages: (nodeId) => store.getPassages(nodeId),
+    isFromElsewhere: (nodeId) => store.isFromElsewhere(nodeId),
+    record: (read) => reads.add(read),
+  });
+  const door = new Door(join(dataFolder, "apps.sock"), (request) => reader.answer(request), log);
+  const letAppsIn = () => door.set(spacesForApps().length > 0);
+  const program = (): Program => ({
+    node: nodeProgram(),
+    script: appServer,
+    address: door.address,
+    version: app.getVersion(),
+  });
   const handlers: Handlers = {
     getSettings: () => settings.current,
     changeSettings: (changes) => {
       const before = settings.current.searchService;
       nativeTheme.themeSource = settings.change(changes).mode;
+      letAppsIn();
       // The other one may not refuse.
       if (settings.current.searchService !== before) looker.start();
     },
@@ -478,6 +524,7 @@ function main(): void {
     },
     deleteSpace: (id) => {
       store.deleteSpace(text(id));
+      letAppsIn();
       spacesChanged();
       graphChanged(null);
     },
@@ -588,6 +635,18 @@ function main(): void {
       return brain.search(text(words, 500), where === null ? null : { spaceId: space(spaceId) });
     },
 
+    listAppReads: () => reads.list(),
+    clearAppReads: () => reads.clear(),
+    getAppSetup: () => setupFor(program()),
+    addToClaude: async () => {
+      const file = await makeExtension(program(), join(dataFolder, "extension"));
+      const problem = await shell.openPath(file);
+      if (problem) {
+        log(`[apps] ${problem}`);
+        throw new Error("The Claude app did not open. Is it installed on this Mac?");
+      }
+    },
+
     previewExport: preview,
     saveExport: async (spaceId, options) => {
       const { text: content, fileName } = await preview(spaceId, options);
@@ -671,6 +730,7 @@ function main(): void {
   const openWindow = () => createWindow(log, () => updates.hold(false));
   openWindow();
   brain.start();
+  letAppsIn();
   looker.start();
   maker.start();
   void startModels();
@@ -687,6 +747,7 @@ function main(): void {
   });
   app.on("will-quit", () => {
     updates.close();
+    door.close();
     looker.close();
     maker.close();
     brain.close();
