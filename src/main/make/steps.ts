@@ -216,6 +216,12 @@ const WANTS_PROGRAM = `You get one idea from a person's notes. Is the thing that
 export const wantsProgram = (idea: Seen, wish: string, model: Asked): Promise<boolean> =>
   yes(model, WANTS_PROGRAM, withWish(idea, wish));
 
+const IS_SUM = `You get one idea from a person's notes. Can what they want to know be told in one short sentence, once it is worked out? Say yes for an amount, a price, a date, a time, a few numbers, or whether something is enough, cheaper, or better. Say no if they want to have something, such as a list, a plan, a table, a timetable, names, a text, or a program. Answer only yes or no.`;
+
+/** Only what has one answer can be worked out twice and compared. */
+export const isSum = (idea: Seen, wish: string, model: Asked): Promise<boolean> =>
+  yes(model, IS_SUM, withWish(idea, wish));
+
 /** Most ideas have nothing to do with files, and looking for them may make macOS ask. */
 export const isAboutFiles = (idea: Seen, wish: string, model: Asked): Promise<boolean> =>
   yes(model, FILES, withWish(idea, wish));
@@ -366,7 +372,10 @@ export function choices(steps: JobStep[]): object[] {
   if (last.do === "write") {
     if (last.file.endsWith(".py")) return [RUN];
     if (last.tried) return [finish];
+    if (onlyTexts) return isEnough ? [finish] : [finish, write];
     if (start) return isEnough ? [finish] : [finish, write, RUN];
+    // Names for a boat need no program.
+    if (!given && /\.(md|txt)$/.test(last.file)) return [finish, write];
     return [write, RUN];
   }
   // It also runs the same program again and again, but it may read a few files.
@@ -431,11 +440,12 @@ export async function looksRight(
 ): Promise<boolean> {
   const plan = steps.findLast((step) => step.do === "plan");
   const last = steps.findLast((step) => step.do === "run");
+  const written = steps.findLast((step) => step.do === "write");
   const content = [
     show(idea),
     wish && `What they want: ${wish}`,
     plan && `How to work it out:\n${plan.text}`,
-    `Printed:\n${shortenMiddle(last?.output ?? "", MAX_SEEN)}`,
+    `Printed:\n${shortenMiddle(last?.output ?? written?.text ?? "", MAX_SEEN)}`,
     "Answer:",
   ];
   return yesOf(await model.weigh(ask(RIGHT, content.filter(Boolean).join("\n\n")))) >= RIGHT_FROM;
@@ -478,6 +488,14 @@ export async function nextStep(
     anyOf: atTheEnd ? [start ? FINISH_START : FINISH] : choices(steps),
   });
   const next = JSON.parse(answer) as Next;
+  if (next.do === "run") {
+    // It often runs a program that it only thought of, so it has to write that first.
+    const missing = /\bpython3 +([A-Za-z0-9_][A-Za-z0-9_-]{0,40}\.py)\b/.exec(next.command)?.[1];
+    const known = [...filesOf(steps).keys(), ...task.given.map(({ name }) => name)];
+    if (missing && !known.includes(missing)) {
+      return { do: "write", file: missing, thought: next.thought };
+    }
+  }
   if (next.do === "finish") {
     next.left = next.left?.filter((one) => !/^(none|nothing)\b/i.test(one.trim()));
   }
@@ -543,6 +561,7 @@ export async function checkedResult(
   if (await yes(model, TRUE, content)) return result;
   const answer = answerIn(written);
   if (isText && !isStart(steps) && answer) return answer;
-  if (isText) return `There is a start in ${[...files.keys()].join(", ")}.`;
+  if (isText)
+    return `${isStart(steps) ? "There is a start" : "It is"} in ${[...files.keys()].join(", ")}.`;
   return `It printed: ${shortenMiddle(output, 600)}`;
 }

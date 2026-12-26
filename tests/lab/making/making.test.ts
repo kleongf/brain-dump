@@ -15,7 +15,7 @@ import { BrainStore } from "../../../src/main/db";
 import { type PromptMessage, weigh, write, type WriteOptions } from "../../../src/main/llm";
 import { runCommand } from "../../../src/main/make/run";
 import { readWebPage } from "../../../src/main/web/read";
-import { filesOf, whatToDo, type Maker as Model } from "../../../src/main/make/steps";
+import { filesOf, isSum, whatToDo, type Maker as Model } from "../../../src/main/make/steps";
 import { Maker, type MakerParts } from "../../../src/main/maker";
 import { ChatModel } from "../../../src/main/models";
 import {
@@ -381,6 +381,14 @@ test(
       small += Number(what !== null);
       note(`- ${what ?? "NOTHING"}: ${title}`);
     }
+    // Only what has one answer can be worked out twice and compared.
+    let sorted = 0;
+    for (const { title, notes, wish, right } of FIRST) {
+      const sum = await isSum({ title, notes, about: null }, wish, asked);
+      sorted += Number(sum === (right !== null));
+      if (sum !== (right !== null)) note(`- ${sum ? "" : "NOT "}A SUM: ${title}`);
+    }
+    note(`Knew for ${sorted} of ${FIRST.length} whether they have one answer.`);
     let begun = 0;
     for (const { title, notes } of large) {
       const what = await decide(title, notes);

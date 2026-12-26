@@ -41,6 +41,29 @@ test("nothing is finished before a program has worked", () => {
   expect(offered([wrote("a.py", ""), ran(0, "5"), wrote("a.py", "")])).not.toContain("finish");
 });
 
+test("a text needs no program", () => {
+  expect(offered([plan(false), wrote("names.md", "Heron")])).toEqual(["finish", "write"]);
+  const texts: JobStep = { do: "plan", text: "Write.", start: true, onlyTexts: true };
+  expect(offered([texts, wrote("list.csv", "a,b")])).toEqual(["finish", "write"]);
+});
+
+test("a program that is not there has to be written first", async () => {
+  const idea = { title: "Names for the boat", about: null, notes: [] };
+  const next = (steps: JobStep[], command: string) =>
+    nextStep({ idea, wish: "", found: [], given: [] }, steps, {
+      write: () => Promise.resolve(JSON.stringify({ do: "run", command })),
+      weigh: () => Promise.resolve({}),
+    });
+  const steps = [plan(false), wrote("list.csv", "a")];
+  expect(await next(steps, "python3 names.py list.csv")).toMatchObject({
+    do: "write",
+    file: "names.py",
+  });
+  expect(await next([wrote("names.py", ""), ran(1)], "python3 names.py 3")).toMatchObject({
+    do: "run",
+  });
+});
+
 test("the model sees each file as it is now, and what the last command printed", async () => {
   const steps = [wrote("a.py", "old"), ran(1, "Oh no"), wrote("a.py", "new"), ran(0, "It is 5")];
   expect(filesOf(steps)).toEqual(new Map([["a.py", "new"]]));

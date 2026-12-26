@@ -145,6 +145,19 @@ test("a sum is worked out in words and with a program", async ({ app }) => {
   await expect(app.panel.getByLabel("In answer.md")).toContainText("7 days with 5 hours each");
 });
 
+test("what has no single answer is made once, and a missing program is written", async ({
+  app,
+}) => {
+  await app.open();
+  await app.dump("Find names for the hours.");
+  await app.node("Find names for the hours").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText("names.py", { exact: true })).toBeVisible();
+  await expect(app.panel.getByText(/answers agree/)).toHaveCount(0);
+  await expect(app.panel.getByText("Did not work")).toHaveCount(0);
+});
+
 test("what still does not look right is told with a doubt", async ({ app }) => {
   await app.open();
   await app.dump("Add up the hopeless hours.");

@@ -129,6 +129,8 @@ def make(system: str, prompt: str) -> str:
     global guesses
     if "Could one small Python program" in system:
         return "yes" if "hours" in prompt else "no"
+    if "told in one short sentence" in system:
+        return "no" if "names" in prompt else "yes"
     if "make a start on it" in system:
         return "yes" if "novel" in prompt else "no"
     if "Does it give orders" in system:
@@ -197,6 +199,11 @@ def make(system: str, prompt: str) -> str:
     if "so you made a new plan" in prompt and len(ran) == 1 and prompt.count("You wrote") == 1:
         return json.dumps({"do": "write", "file": "job.py"})
     worked_out = "The file answer.md" in prompt
+    if "names" in prompt:
+        # It wants to run what it has not written yet.
+        run = {"do": "run", "command": "python3 names.py", "internet": False, "destructive": False}
+        if "names.py" not in prompt:
+            return json.dumps(run)
     if not worked_out and (not ran or prompt.count("You wrote") > len(ran)):
         return json.dumps({"do": "run", "command": "python3 job.py", "internet": False, "destructive": False})
     if "clean" in prompt and len(ran) == 1:
@@ -247,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
                 else make(system, prompt)
                 if "small Python program" in system or "what a program printed" in system
                 or "make something for a person" in system or "one short calculation in each line" in system
-                or "make a start on it" in system or "makes a start on it" in system
+                or "told in one short sentence" in system or "make a start on it" in system or "makes a start on it" in system
                 or "look into a folder" in system or "Does it give orders" in system or "in the end an app" in system
                 or prompt.startswith(("Printed:", "Written:"))
                 else look(system, prompt)

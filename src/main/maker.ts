@@ -26,6 +26,7 @@ import {
   hasWorked,
   inWords,
   isOnline,
+  isSum,
   isAboutFiles,
   looksRight,
   makePlan,
@@ -308,8 +309,14 @@ export class Maker {
     if (!isPlanned()) {
       if (isFree()) await this.openNamed(job, `${textOf(node)}\n${job.wish}`, model, signal);
       const isRead = job.steps.every((step) => step.do !== "open" || (step.text && step.whole));
-      const isSum = !start && isFree() && isRead && !task.given.length;
-      if (!isSum || !(await this.workOut(job, task, model, signal))) await plan();
+      const isWorkedOut =
+        !start &&
+        isFree() &&
+        isRead &&
+        !task.given.length &&
+        (await isSum(idea, job.wish, model)) &&
+        (await this.workOut(job, task, model, signal));
+      if (!isWorkedOut) await plan();
     }
     for (;;) {
       signal.throwIfAborted();
