@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { BrainStore, type PlannedIdea } from "../../src/main/db";
+import { BrainStore, type PlannedIdea, type PlannedLink } from "../../src/main/db";
 import {
   findTopics,
   keepTopics,
@@ -37,23 +37,25 @@ function pointing(axis: number, own: number): Float32Array {
   return vector;
 }
 
+const idea = (title: string, links: PlannedLink[] = []): PlannedIdea => ({
+  key: title,
+  kind: "idea",
+  title,
+  notes: [],
+  due: null,
+  about: null,
+  passages: [{ start: 0, end: 4 }],
+  vector: null,
+  sameAs: null,
+  links,
+});
+
 /** Ideas without links. Those with the same first letter are about the same. */
 function meant(store: BrainStore, titles: string[], spaceId: string | null = null, first = 0) {
   const entry = store.addEntry("dump", spaceId, "Some words.");
   store.applyDump(
     entry.id,
-    titles.map((title): PlannedIdea => ({
-      key: title,
-      kind: "idea",
-      title,
-      notes: [],
-      due: null,
-      about: null,
-      passages: [{ start: 0, end: 4 }],
-      vector: null,
-      sameAs: null,
-      links: [],
-    })),
+    titles.map((title) => idea(title)),
   );
   for (const { id, title } of store.getGraph(spaceId).nodes.slice(-titles.length)) {
     const own = first + titles.indexOf(title);
@@ -155,6 +157,27 @@ describe("the topics of a space", () => {
     store.deleteSpace(space.id);
     await topics.sort(null);
     expect(namesIn(store)[0]).toBe("a1 b1 b2 b7 b8");
+  });
+
+  test("a link that says that one idea helps with another does not join their topics", async () => {
+    const sorted = async (helps: boolean) => {
+      const store = new BrainStore(":memory:");
+      const to = (title: string) => ({ to: title, reason: "" });
+      const { id } = store.addEntry("dump", null, "Some words.");
+      store.applyDump(id, [
+        idea("a1"),
+        idea("a2", [to("a1")]),
+        idea("a3", [to("a1")]),
+        idea("b1", [{ ...to("a1"), helps }]),
+        idea("b2", [to("b1"), { ...to("a2"), helps }]),
+        idea("b3", [to("b1"), { ...to("a3"), helps }]),
+      ]);
+      await new Topics(store, randomUUID).sort(null);
+      expect(store.getGraph(null).edges).toHaveLength(7);
+      return namesIn(store);
+    };
+    expect(await sorted(true)).toEqual(["a1 a2 a3", "b1 b2 b3"]);
+    expect(await sorted(false)).toEqual(["a1 a2 a3 b1 b2 b3"]);
   });
 
   test("ideas are compared only once, also after a restart", async () => {

@@ -252,12 +252,24 @@ const MIGRATIONS = [
     auto INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  -- Whether two ideas are only linked because one helps with the other. They
+  -- are about different things, so such a link does not make them one topic.
+  ALTER TABLE edges ADD COLUMN helps INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** What a look came to. */
 export type LookResult = Pick<Look, "searches" | "pages"> & { findings: Omit<Finding, "id">[] };
 
 /** An idea that a dump adds to the graph. */
+export interface PlannedLink {
+  to: string;
+  reason: string;
+  /** They are about different things, and only linked because one helps with the other. */
+  helps?: boolean;
+}
+
 export interface PlannedIdea {
   /** Only means something within one plan. */
   key: string;
@@ -272,7 +284,7 @@ export interface PlannedIdea {
   /** The node that already holds this idea, which then grows instead. */
   sameAs: string | null;
   /** To a node, or to the key of another idea in the plan. */
-  links: { to: string; reason: string }[];
+  links: PlannedLink[];
 }
 
 export interface SavedTopic {
@@ -595,6 +607,15 @@ export class BrainStore {
     };
   }
 
+  /** Links that are only there because one idea helps with the other. */
+  listHelping(spaceId: SpaceId): string[] {
+    return this.all(
+      `SELECT edges.id FROM edges JOIN nodes ON nodes.id = edges.a
+       WHERE helps = 1 AND nodes.space_id IS ?`,
+      spaceId,
+    ).map(({ id }) => id as string);
+  }
+
   getNode(id: string): GraphNode | null {
     const row = this.get(`${NODES} WHERE id = ?`, id);
     return row ? toNode(row) : null;
@@ -670,9 +691,9 @@ export class BrainStore {
         this.index(id);
       }
       for (const idea of ideas) {
-        for (const { to, reason } of idea.links) {
+        for (const { to, reason, helps } of idea.links) {
           const from = ids.get(idea.key)!;
-          if (this.link(from, ids.get(to) ?? to, reason, "model", entryId)) result.links++;
+          if (this.link(from, ids.get(to) ?? to, reason, "model", entryId, helps)) result.links++;
         }
       }
       return result;
@@ -749,10 +770,12 @@ export class BrainStore {
   }
 
   /** From the model, unless the idea has moved again. Returns how many there are now that were not there before. */
-  addLinks(id: string, spaceId: SpaceId, links: { to: string; reason: string }[]): number {
+  addLinks(id: string, spaceId: SpaceId, links: PlannedLink[]): number {
     return this.together(() => {
       if (this.getNode(id)?.spaceId !== spaceId) return 0;
-      return links.filter(({ to, reason }) => this.link(id, to, reason, "model", null)).length;
+      return links.filter(({ to, reason, helps }) =>
+        this.link(id, to, reason, "model", null, helps),
+      ).length;
     });
   }
 
@@ -816,13 +839,14 @@ export class BrainStore {
         );
         changed.add(home);
       }
-      for (const { a, b, reason, by, entry_id } of move.edges) {
+      for (const { a, b, reason, by, entry_id, helps } of move.edges) {
         this.link(
           a as string,
           b as string,
           reason as string,
           by as GraphEdge["by"],
           entry_id as string | null,
+          helps === 1,
         );
       }
       this.cutBetweenSpaces();
@@ -1324,6 +1348,14 @@ export class BrainStore {
     ).map(toVector);
   }
 
+  idsAbout(about: string, spaceId: SpaceId): string[] {
+    return this.all(
+      "SELECT id FROM nodes WHERE about = ? COLLATE NOCASE AND space_id IS ?",
+      about,
+      spaceId,
+    ).map(({ id }) => id as string);
+  }
+
   /** Ideas that are new to the model that finds them by meaning. */
   withoutVector(limit: number): GraphNode[] {
     return this.all(
@@ -1408,6 +1440,7 @@ export class BrainStore {
     reason: string,
     by: GraphEdge["by"],
     entryId: string | null,
+    helps = false,
   ): boolean {
     const [a, b] = inOrder(one, other);
     const [first, second] = [this.getNode(a), this.getNode(b)];
@@ -1415,13 +1448,14 @@ export class BrainStore {
     if (this.get("SELECT 1 FROM rejected WHERE a = ? AND b = ?", a, b)) return false;
     return (
       this.run(
-        "INSERT OR IGNORE INTO edges (id, a, b, reason, by, entry_id) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO edges (id, a, b, reason, by, entry_id, helps) VALUES (?, ?, ?, ?, ?, ?, ?)",
         randomUUID(),
         a,
         b,
         reason,
         by,
         entryId,
+        Number(helps),
       ) > 0
     );
   }

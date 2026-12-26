@@ -247,6 +247,8 @@ const pause = () => new Promise((resolve) => setImmediate(resolve));
 /**
  * Keeps the topics of each space up to date. Two things pull ideas together:
  * the links between them, and how alike their topics are to the model for meaning.
+ * Links that say that one idea helps with another do not pull. Tomatoes help with
+ * the sauce, but the garden and the kitchen are still two topics.
  */
 export class Topics {
   private last: Promise<unknown> = Promise.resolve();
@@ -269,10 +271,12 @@ export class Topics {
     const sorting = this.last.then(async () => {
       await this.compare(spaceId);
       const { nodes, edges } = this.store.getGraph(spaceId);
+      const helping = new Set(this.store.listHelping(spaceId));
+      const links = edges.filter(({ id }) => !helping.has(id));
       await pause();
       const alike = this.pullsOfAlike(spaceId);
       await pause();
-      const found = await findTopics(nodes, pullsOfLinks(nodes, edges).concat(alike));
+      const found = await findTopics(nodes, pullsOfLinks(nodes, links).concat(alike));
       const before = this.store.getTopics(spaceId);
       const topics = keepTopics(found, before, this.newId);
       const isNew = JSON.stringify(topics) !== JSON.stringify(before);

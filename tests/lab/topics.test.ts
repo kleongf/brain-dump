@@ -11,7 +11,7 @@ import { BrainStore, type PlannedIdea } from "../../src/main/db";
 import { findAbouts } from "../../src/main/graph/about";
 import { meaningOf, nearest } from "../../src/main/graph/find";
 import { namePrompt, readName, Topics } from "../../src/main/graph/topics";
-import { chooseLinks, closeness, gradeOf, gradePrompt } from "../../src/main/graph/link";
+import { chooseLinks, onlyHelps, rate } from "../../src/main/graph/link";
 import { type PromptMessage, weigh, write } from "../../src/main/llm";
 import { ChatModel, MeaningModel } from "../../src/main/models";
 import { TOPICS } from "../app/sample";
@@ -49,7 +49,7 @@ interface Known {
   notes: string[];
   about: string | null;
   /** Places in the list of earlier ideas that it is linked to. */
-  links: number[];
+  links: { to: number; helps?: boolean }[];
 }
 
 /** Links as the app draws them when the ideas come up one after the other. */
@@ -61,10 +61,13 @@ async function linked(ideas: Omit<Known, "links">[]): Promise<Known[]> {
     const before = vectors.slice(0, index).map((vector, at) => ({ id: String(at), vector }));
     const rated = [];
     for (const { id, score } of nearest(vectors[index]!, before, CANDIDATES)) {
-      const grade = gradeOf(await weigh(server, gradePrompt(idea, ideas[Number(id)]!), signal));
-      rated.push({ to: Number(id), closeness: closeness(score, grade) });
+      const ask = (prompt: PromptMessage[]) => weigh(server, prompt, signal);
+      rated.push({ to: Number(id), ...(await rate(idea, ideas[Number(id)]!, score, ask)) });
     }
-    result.push({ ...idea, links: chooseLinks(rated).map(({ to }) => to) });
+    result.push({
+      ...idea,
+      links: chooseLinks(rated).map((one) => ({ to: one.to, helps: onlyHelps(one) })),
+    });
   }
   return result;
 }
@@ -79,7 +82,9 @@ const withLinks = lab.map(({ subject, id, strong, ...idea }): Known => ({
     .split(" ")
     .map((pair) => pair.split("-"))
     .filter(([, later]) => later === id)
-    .map(([earlier]) => lab.findIndex((one) => one.subject === subject && one.id === earlier)),
+    .map(([earlier]) => ({
+      to: lab.findIndex((one) => one.subject === subject && one.id === earlier),
+    })),
 }));
 const sample = Object.entries(TOPICS).map(([subject, ideas]) =>
   ideas.map(([, title, notes]) => ({ subject, title, notes })),
@@ -151,7 +156,7 @@ test.each(CASES)("%s", { timeout: 300_000 }, async (name, make, limits) => {
     passages: [],
     vector: null,
     sameAs: null,
-    links: links.map((to) => ({ to: String(to), reason: "" })),
+    links: links.map(({ to, helps }) => ({ to: String(to), reason: "", helps })),
   }));
   store.applyDump(entry.id, plan);
   const { nodes } = store.getGraph(null);

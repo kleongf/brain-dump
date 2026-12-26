@@ -19,7 +19,9 @@ const LIMITS = {
   about: { right: 95, found: 62 },
   alone: { right: 90, found: 58 },
   together: { right: 58, found: 52 },
-  linksWithin: 75,
+  /** Not more, because some links to another subject are wanted: one idea helps
+   * with the other. In five runs, it was 68 to 81. */
+  linksWithin: 65,
   /** Of the ideas about a subject, how many a search for it finds. */
   searched: 58,
 };

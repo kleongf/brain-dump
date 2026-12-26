@@ -56,8 +56,11 @@ def judge(system: str, prompt: str) -> str:
     if "one and the same" in system:
         # The app has already put together those with the same title.
         return "no"
+    if "by the way" in system:
+        return "yes" if shared else "no"
     if "one digit" in system:
-        return "3" if shared else "0"
+        # "Someday" makes it find two ideas less close.
+        return "0" if not shared else "1" if "someday" in prompt.lower() else "3"
     return shared[0]
 
 
