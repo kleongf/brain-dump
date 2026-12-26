@@ -118,6 +118,8 @@ export type JobStep =
       command: string;
       /** Without it, macOS keeps the command off the internet. */
       internet: boolean;
+      /** Websites that were named in what it got from the internet. */
+      addresses?: string[];
       /** Null if it is known to be harmless. */
       flag: Flag | null;
       /** Asking is over once it is allowed or was run. */

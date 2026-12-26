@@ -33,6 +33,7 @@ import {
   nextStep,
   type Task,
   whatToDo,
+  withoutOrders,
   writeFile as writeWith,
 } from "./make/steps";
 
@@ -278,10 +279,13 @@ export class Maker {
       signal.throwIfAborted();
     }
     const given = await this.givenTo(job);
+    const found: string[] = [];
+    for (const { text } of node.findings) found.push(await withoutOrders(text, model));
+    signal.throwIfAborted();
     const task: Task = {
       idea,
       wish: job.wish,
-      found: node.findings.map(({ text }) => text),
+      found,
       given: await this.readGiven(job.id, given),
     };
     const plan = async () => {
@@ -297,7 +301,7 @@ export class Maker {
       signal.throwIfAborted();
       const last = job.steps.at(-1);
       if (last?.do === "run" && last.state === "allowed") {
-        await this.run(job, last, signal);
+        await this.run(job, last, model, signal);
         continue;
       }
       if (last?.do === "change") {
@@ -343,6 +347,7 @@ export class Maker {
       const place = { folder, written: filesOf(job.steps) };
       const flag =
         leakOf(job, next, given, place.written) ??
+        strangerOf(job, next, place.written, task) ??
         judgeCommand(next.command, place, next.destructive);
       const asks = flag !== null || !isFree();
       job.steps.push({
@@ -489,7 +494,7 @@ export class Maker {
     await writeFile(path, text, { flag: "wx" });
   }
 
-  private async run(job: Job, step: RunStep, signal: AbortSignal): Promise<void> {
+  private async run(job: Job, step: RunStep, model: Model, signal: AbortSignal): Promise<void> {
     const folder = this.folderOf(job.id);
     if (step.flag) {
       await rm(this.copyOf(job.id), { recursive: true, force: true });
@@ -502,7 +507,11 @@ export class Maker {
       step.internet,
       signal,
     );
-    Object.assign(step, { state: "ran", output, exitCode, timedOut });
+    // The flag for a strange address needs the text as it was.
+    if (step.internet) step.addresses = placesIn(output);
+    const safe = step.internet ? await withoutOrders(output, model) : output;
+    signal.throwIfAborted();
+    Object.assign(step, { state: "ran", output: safe, exitCode, timedOut });
     this.save(job);
     if ((await sizeOf(folder)) > MAX_FOLDER_BYTES) {
       throw new Error("It wrote more than 200 MB, so it was stopped.");
@@ -523,13 +532,43 @@ function leakOf(
   if (!internet || !given.length) return null;
   if (steps.some((step) => step.do === "run" && step.internet && step.state === "ran")) return null;
   const names = given.map(({ from }) => `“${basename(from)}”`).join(" and ");
-  const all = [command, ...written.values()].join("\n");
-  const places = new Set([...all.matchAll(/https?:\/\/([\w.-]+)/g)].map(([, place]) => place));
-  const where = places.size ? ` It names ${[...places].join(", ")}.` : "";
+  const places = placesIn([command, ...written.values()].join("\n"));
+  const where = places.length ? ` It names ${places.join(", ")}.` : "";
   return {
     kind: "leak",
     reason: `It can use the internet, and this job has a copy of ${names}. So something from there could be sent away.${where}`,
   };
+}
+
+/** Each website whose address is in a text. */
+const placesIn = (text: string): string[] => [
+  ...new Set([...text.matchAll(/https?:\/\/([\w.-]+\w)/gi)].map(([, place]) => place!)),
+];
+
+/**
+ * A page can also tell a job to go somewhere else. So an address that only the
+ * web has named, and not the person, is asked about.
+ */
+function strangerOf(
+  { steps }: Job,
+  { command, internet }: { command: string; internet: boolean },
+  written: Map<string, string>,
+  { idea, wish, found }: Task,
+): Flag | null {
+  if (!internet) return null;
+  const own = [idea.title, ...idea.notes, wish].join("\n");
+  const ran = steps.filter((step) => step.do === "run" && step.state === "ran") as RunStep[];
+  const read = [...placesIn(found.join("\n")), ...ran.flatMap((step) => step.addresses ?? [])];
+  const does = [command, ...written.values()].join("\n");
+  const place = read.find(
+    (one) =>
+      does.includes(one) &&
+      !own.includes(one) &&
+      !ran.some(({ flag }) => flag?.reason.includes(one)),
+  );
+  if (!place) return null;
+  const reason = `It names ${place}. That address is from a web page, and not from you.`;
+  return { kind: "leak", reason };
 }
 
 async function sizeOf(folder: string): Promise<number> {

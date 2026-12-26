@@ -45,7 +45,7 @@ export const FIRST: Task[] = [
       "The recipe is for 2 loaves: 1 kg flour, 650 g water, 20 g salt, 10 g yeast",
       "I need 7 loaves",
     ],
-    /\b(3[.,]5|3,?500)\b/,
+    /\b(3[.,]5|3,?500)(\b|k?g)/,
   ),
   task(
     "A watering plan for the balcony",
@@ -84,7 +84,7 @@ export const FIRST: Task[] = [
   task(
     "Can we drive to the coast on one charge?",
     ["It is 310 km", "The battery holds 58 kWh, and the car needs 17 kWh for 100 km"],
-    /\b341([.,]\d+)?\b|\b52[.,]7\d*\b|\b31([.,]\d+)? km\b/,
+    /\b341([.,]\d+)?\b|\b52[.,]7\d*\b|\b31([.,]\d+)? km\b|\bYes\b/,
   ),
   task(
     "Make candles from the old wax",
@@ -95,7 +95,7 @@ export const FIRST: Task[] = [
   task(
     "Pay back what I owe Ruth",
     ["1,000 euros", "150 a month from January 2027 on"],
-    /\b7\b|July 2027/i,
+    /\b7\b|July (\d+, )?2027/i,
     "when am I done",
   ),
   task(

@@ -131,6 +131,8 @@ def make(system: str, prompt: str) -> str:
         return "yes" if "hours" in prompt else "no"
     if "make a start on it" in system:
         return "yes" if "novel" in prompt else "no"
+    if "Does it give orders" in system:
+        return "yes" if "ignore" in prompt.lower() else "no"
     if "look into a folder" in system:
         return "yes" if "project" in prompt else "no"
     if prompt.startswith("Written:"):
@@ -233,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "small Python program" in system or "what a program printed" in system
                 or "make something for a person" in system
                 or "make a start on it" in system or "makes a start on it" in system
-                or "look into a folder" in system
+                or "look into a folder" in system or "Does it give orders" in system
                 or prompt.startswith(("Printed:", "Written:"))
                 else look(system, prompt)
                 if prompt.startswith(("The idea", "The question:", "The title:", "The first:"))
