@@ -1,19 +1,18 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { GRAPH_SAMPLING, REASON_SAMPLING } from "../../src/main/config";
 import { findAbouts } from "../../src/main/graph/about";
 import { likeness, meaningOf, type Seen } from "../../src/main/graph/find";
 import { findIdeas } from "../../src/main/graph/ideas";
-import { gradePrompt, yesOf } from "../../src/main/graph/link";
+import { gradeOf, gradePrompt, yesOf } from "../../src/main/graph/link";
 import { type PromptMessage, weigh, write } from "../../src/main/llm";
 import { ChatModel, MeaningModel } from "../../src/main/models";
-import { BELONG, DO_NOT } from "./apart";
-import { SPACES } from "./ideas";
-import { SMALL_DUMPS } from "./small-dumps";
+import { BELONG_TOO, DO_NOT_EITHER } from "./apart";
 
-/** Raw numbers for pairs of ideas, with and without what they are about. */
-const path = process.env.LAB_RESULT ?? resolve("lab-pairs.jsonl");
+/** Other questions about the pairs of lab-pairs.jsonl, and the second half of apart.ts. */
+const before = process.env.LAB_PAIRS ?? resolve("lab-pairs.jsonl");
+const path = process.env.LAB_RESULT ?? resolve("lab-asked.jsonl");
 const quiet = () => {};
 const chat = new ChatModel(quiet, quiet);
 const meaning = new MeaningModel(quiet, quiet);
@@ -103,8 +102,8 @@ function softer(idea: Seen, other: Seen): PromptMessage[] {
   return [{ ...system!, content }, user!];
 }
 
-async function weighAll(set: string, idea: Known, other: Known, extra: object): Promise<void> {
-  const [now, before, soft] = await Promise.all([
+async function weighAll(idea: Known, other: Known, extra: object): Promise<void> {
+  const [now, plainly, soft] = await Promise.all([
     ask(gradePrompt(idea, other)),
     ask(plain(idea, other)),
     ask(softer(idea, other)),
@@ -117,92 +116,165 @@ async function weighAll(set: string, idea: Known, other: Known, extra: object): 
     subject,
   });
   const line = {
-    set,
+    set: "apart2",
     ...extra,
     idea: show(idea),
     other: show(other),
     likeness: likeness(idea.withIt, other.withIt),
     likenessPlain: likeness(idea.without, other.without),
     now,
-    before,
+    before: plainly,
     soft,
+    asked: await askAll(idea, other),
   };
   appendFileSync(path, `${JSON.stringify(line)}\n`);
 }
 
+const AGAIN = `A person writes down thoughts on different days. You get two of them. When they look at one, should the app show them the other, because it helps with it, explains it, or could be used for it? The same word, day, place, or broad area is not enough. Answer only yes or no.`;
+
+const WITH_EXAMPLES = `People write down thoughts on different days and forget them. You get two from one person. Decide if the app should say "by the way, you once wrote this", because one could help with the other, explain it, or get in its way. Look at what they mean, and not at the words that they share. The same word, day, place, or broad area is not enough. Answer only yes or no.
+
+Examples:
+Idea A: The printer is too loud for the bedroom
+Idea B: Clear out the closet under the stairs
+Answer: yes
+
+Idea A: The credit card runs out in May
+Idea B: Get a birthday card for Ana
+Answer: no
+
+Idea A: Bake a cake for the family lunch
+Idea B: My sister is allergic to nuts
+Answer: yes
+
+Idea A: Paint the front door red
+Idea B: Clean the windows before the guests come
+Answer: no
+
+Idea A: The elevator is broken again
+Idea B: Grandpa visits next week · Stairs are hard for him
+Answer: yes
+
+Idea A: Take the trash out tonight
+Idea B: The concert is tonight
+Answer: no`;
+
+const KINDS = `You get two ideas from one person's notes, from different days. What has one to do with the other? Answer with one digit:
+0 = nothing, or they only share a word, a day, a place, or a broad area
+1 = one could be used for the other, or solves its problem
+2 = one is the reason for the other, or gets in its way
+3 = both are steps or parts of the same plan`;
+
+const GRADE_EXAMPLES = `You get two ideas from one person's notes. Decide how closely they belong together. Answer with one digit:
+3 = one is a part, a cause, a solution, a next step, or a cost of the other
+2 = whoever works on one would want to look at the other
+1 = only the same broad area, or they share a word
+0 = nothing to do with each other
+Most pairs are 0 or 1.
+
+Examples:
+Idea A: The printer is too loud for the bedroom
+Idea B: Clear out the closet under the stairs
+Answer: 3
+
+Idea A: The credit card runs out in May
+Idea B: Get a birthday card for Ana
+Answer: 0
+
+Idea A: The elevator is broken again
+Idea B: Grandpa visits next week · Stairs are hard for him
+Answer: 3
+
+Idea A: Paint the front door red
+Idea B: Clean the windows before the guests come
+Answer: 1`;
+
+const TELL = `You get two thoughts that one person wrote down on different days. Say in one short sentence how one could help with the other, explain it, or get in its way. If there is nothing, say "Nothing".`;
+const REALLY = `Is that a real connection, which this person would be glad to be reminded of? The same word, day, place, or broad area is not enough. Answer only yes or no.`;
+
+type Shown = Pick<Seen, "title" | "notes" | "about">;
+async function askAll(idea: Shown, other: Shown): Promise<object> {
+  const bare = (one: Shown) => ({ ...one, about: null });
+  const as = (content: string, a: Shown, b: Shown) => [
+    { role: "system" as const, content },
+    gradePrompt(a, b)[1]!,
+  ];
+  const [a, b] = [bare(idea), bare(other)];
+  // Three at once, as in the app. More of them take too much memory.
+  const [again, againAbout, kinds] = await Promise.all([
+    ask(as(AGAIN, a, b)),
+    ask(as(AGAIN, idea, other)),
+    ask(as(KINDS, a, b)),
+  ]);
+  const [examples, examplesTurned, examplesAbout] = await Promise.all([
+    ask(as(WITH_EXAMPLES, a, b)),
+    ask(as(WITH_EXAMPLES, b, a)),
+    ask(as(WITH_EXAMPLES, idea, other)),
+  ]);
+  const [graded, gradedTurned] = await Promise.all([
+    ask(as(GRADE_EXAMPLES, a, b)),
+    ask(as(GRADE_EXAMPLES, b, a)),
+  ]);
+  const options = { sampling: REASON_SAMPLING, maxTokens: 48, signal };
+  const { text } = await write(await chat.server(signal), as(TELL, a, b), options);
+  const told = await ask([
+    ...as(TELL, a, b),
+    { role: "assistant", content: text },
+    { role: "user", content: REALLY },
+  ]);
+  return {
+    again,
+    againAbout,
+    examples,
+    examplesTurned,
+    examplesAbout,
+    kinds,
+    graded,
+    gradedTurned,
+    text,
+    told,
+  };
+}
+
 const minutes = (count: number) => ({ timeout: count * 60_000 });
 
-test("the test that fails, ten times", minutes(10), async () => {
-  for (let run = 0; run < 10; run++) {
-    const first = await ideasIn(
-      "The balcony gets six hours of sun, so I could grow tomatoes there. I have to call the dentist on Monday.",
-      `tomato${run}a`,
-    );
-    const later = await ideasIn(
-      "Homemade tomato sauce would be nice for winter, in big jars.",
-      `tomato${run}b`,
-    );
-    for (const idea of later) {
-      for (const other of first) await weighAll("tomato", idea, other, { run });
-    }
-  }
-});
-
-test("things said on different days", minutes(30), async () => {
-  for (const [label, pairs] of Object.entries({ yes: BELONG, no: DO_NOT })) {
+test("more things said on different days", minutes(30), async () => {
+  for (const [label, pairs] of Object.entries({ yes: BELONG_TOO, no: DO_NOT_EITHER })) {
     for (const [index, [first, later]] of pairs.entries()) {
       const others = await ideasIn(first, `${label}${index}a`);
       for (const idea of await ideasIn(later, `${label}${index}b`)) {
-        for (const other of others) await weighAll("apart", idea, other, { label, pair: index });
+        for (const other of others) await weighAll(idea, other, { label, pair: index });
       }
     }
   }
 });
 
-/** What the app would let the model compare, whichever way it looks for it. */
-function near(idea: Known, among: Known[]): Known[] {
-  const best = (score: (other: Known) => number) =>
-    among
-      .filter((other) => score(other) >= 0.25)
-      .toSorted((one, other) => score(other) - score(one))
-      .slice(0, 8);
-  return [
-    ...new Set([
-      ...best((other) => likeness(idea.withIt, other.withIt)),
-      ...best((other) => likeness(idea.without, other.without)),
-    ]),
-  ];
+interface Line {
+  set: string;
+  run?: number;
+  label?: string;
+  idea: Shown & { id: string; subject: string | null };
+  other: Shown & { id: string; subject: string | null };
+  soft: Record<string, number>;
+  before: Record<string, number>;
 }
 
-test("pairs that a person judged", minutes(30), async () => {
-  for (const [space, { ideas, strong, fine }] of Object.entries(SPACES)) {
-    const known = await read(ideas.map((idea) => ({ ...idea, subject: null })));
-    for (const [index, idea] of known.entries()) {
-      for (const other of near(idea, known.slice(0, index))) {
-        const is = (list: string) => list.split(" ").includes(`${other.id}-${idea.id}`);
-        const label = is(strong) ? "strong" : is(fine) ? "fine" : "no";
-        await weighAll("judged", idea, other, { space, label });
-      }
-    }
-  }
-});
+/** The others get a low grade whichever way they are asked about. */
+function isWorthAsking({ set, run, idea, other, soft, before }: Line): boolean {
+  if (set === "tomato") return run === 0 || run === 2;
+  if (set === "apart") return true;
+  if (set === "judged") return gradeOf(soft) >= 1.5;
+  if (!idea.subject || !other.subject || idea.subject === other.subject) return false;
+  return Math.max(gradeOf(soft), gradeOf(before)) >= 1.9;
+}
 
-test("short dumps in one graph", minutes(60), async () => {
-  const known: Known[] = [];
-  for (const [index, dump] of SMALL_DUMPS.entries()) {
-    const text = dump.map(([, sentence]) => sentence).join(" ");
-    const subjectAt = (start: number, end: number) => {
-      let from = 0;
-      const here = dump.flatMap(([subject, sentence]) => {
-        const at = from;
-        from += sentence.length + 1;
-        return subject && at < end && at + sentence.length > start ? [subject] : [];
-      });
-      return new Set(here).size === 1 ? here[0]! : null;
-    };
-    for (const idea of await ideasIn(text, `small${index}`, subjectAt)) {
-      for (const other of near(idea, known)) await weighAll("small", idea, other, { dump: index });
-      known.push(idea);
-    }
+test("pairs from before", minutes(60), async () => {
+  const lines = readFileSync(before, "utf8").split("\n").filter(Boolean);
+  for (const line of lines.map((one) => JSON.parse(one) as Line)) {
+    if (!isWorthAsking(line)) continue;
+    const { set, run, idea, other } = line;
+    const asked = await askAll(idea, other);
+    const result = { set, run, idea: idea.id, other: other.id, asked };
+    appendFileSync(path, `${JSON.stringify(result)}\n`);
   }
 });

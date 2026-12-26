@@ -124,3 +124,100 @@ export const DO_NOT: Said[] = [
   ["Order more paper cups for the stand.", "My paper for the history course is due on Friday."],
   ["Finish the book about octopuses.", "Book a table for six on Saturday."],
 ];
+
+/** The same again. Nothing was chosen with these: they show whether it holds. */
+export const BELONG_TOO: Said[] = [
+  [
+    "The baby wakes up whenever a door slams.",
+    "Felt pads and foam strips are on sale at the hardware store.",
+  ],
+  ["I'd like to see whales once in my life.", "My cousin moved to a fishing village in Iceland."],
+  [
+    "Our website has no good pictures.",
+    "Theo bought a really good camera and looks for things to practice on.",
+  ],
+  ["The tent leaks at the seams.", "We want to go camping at the end of May."],
+  [
+    "The old people in our building never meet anyone.",
+    "The laundry room in the cellar is empty since everybody has a machine.",
+  ],
+  [
+    "I get a headache almost every afternoon.",
+    "At work I forget to drink anything until the evening.",
+  ],
+  ["We have far too many plums this year.", "My boss loves homemade jam."],
+  ["I would like to learn how to sew.", "My favorite jacket has a torn lining."],
+  [
+    "A board game where everybody plays the same ghost.",
+    "The games café looks for people who want to present something new.",
+  ],
+  [
+    "The electricity went out twice last week.",
+    "I lost two hours of writing because the computer shut down.",
+  ],
+  [
+    "I want to walk ten thousand steps a day.",
+    "The neighbors need somebody to take their dog out at noon.",
+  ],
+  ["My handwriting has become unreadable.", "I want to write real letters to my grandparents."],
+  [
+    "The roof terrace is too hot to sit on in July.",
+    "There's an old sail in the boathouse that nobody needs.",
+  ],
+  [
+    "In our team, nobody knows what the others are working on.",
+    "Everybody is in the kitchen at ten for coffee anyway.",
+  ],
+  [
+    "I want to understand the stars better.",
+    "The new moon is on the ninth, and the cabin is far away from any town.",
+  ],
+  ["The cake has to feed forty people.", "Aunt Rosa used to run a pastry shop."],
+  ["My knees hurt when I run.", "My running shoes are four years old."],
+  [
+    "The pottery course still has three free places.",
+    "Two people wrote to ask when I teach again.",
+  ],
+  ["I keep losing my keys.", "The hooks by the door fell off the wall in summer."],
+  ["A short film without any words.", "The mime from the street festival gave me a card."],
+  ["Ticks are really bad this year.", "The kids want to build a hut in the woods."],
+  [
+    "The shop makes almost nothing on Mondays.",
+    "The knitting group looks for a room for one morning a week.",
+  ],
+  [
+    "I'd love to hear my grandmother's stories about the island again.",
+    "My phone can record for hours.",
+  ],
+  [
+    "The fridge hums so loudly that we close the kitchen door.",
+    "The power bill says that we use twice as much as other homes.",
+  ],
+];
+
+export const DO_NOT_EITHER: Said[] = [
+  ["The match starts at eight.", "Buy matches for the candles."],
+  ["The pitch for the investors is too long.", "The singer couldn't hold the pitch."],
+  ["Change the light bulb in the cellar.", "I want to travel light this time."],
+  ["The stamp collection goes to my nephew.", "Stamp the tickets before getting on the bus."],
+  ["The bat in the attic is back.", "The boys need a new baseball bat."],
+  ["Fold the laundry.", "The company might fold by the summer."],
+  ["The nails in the fence are rusty.", "I have to stop biting my nails."],
+  ["Call the electrician about the socket.", "The movie about the deep sea was great."],
+  ["The orange curtains have to go.", "Press some oranges for breakfast."],
+  ["The museum is closed on Mondays.", "On Mondays I'm always tired."],
+  ["Pay the parking ticket.", "Get tickets for the jazz concert."],
+  ["The first chapter is boring.", "The first of May is a holiday."],
+  ["My tooth is sensitive to cold drinks.", "The drinks for the party are in the trunk."],
+  ["The ring is too tight.", "Give grandma a ring on Sunday."],
+  ["The beach was full of plastic.", "Cut up the plastic card from the old bank."],
+  ["Plan the route through Norway.", "Restart the router, the connection is slow."],
+  ["The scale in the bathroom is broken.", "Draw the map at a smaller scale."],
+  ["The hair salon has moved.", "The cat loses so much hair."],
+  ["Sign up for the first aid course.", "The sign above the door is crooked."],
+  ["The lead singer is sick.", "The old pipes are made of lead."],
+  ["Sharpen the kitchen knives.", "The kitchen radio only gets one station."],
+  ["My sister starts her new job on Monday.", "Ask for a raise at my job in spring."],
+  ["The bridge over the river is closed.", "I want to learn to play bridge."],
+  ["The wedding is in a castle.", "Build a sandcastle with the twins."],
+];
