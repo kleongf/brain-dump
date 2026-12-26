@@ -1,6 +1,12 @@
 import { connect } from "node:net";
-import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import {
+  type CallToolResult,
+  CLIENT_INFO_META_KEY,
+  McpServer,
+  type ServerContext,
+} from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
 import { type Reply, type ToolName, TOOLS } from "./tools";
 
 /**
@@ -36,6 +42,11 @@ function ask(request: unknown): Promise<Reply> {
   });
 }
 
+const introduction = z.object({
+  [CLIENT_INFO_META_KEY]: z.object({ name: z.string(), title: z.string().optional() }),
+});
+const nameIn = (envelope: unknown) => introduction.safeParse(envelope).data?.[CLIENT_INFO_META_KEY];
+
 serveStdio(() => {
   const server = new McpServer(
     { name: "brain-dump", title: "Brain Dump", version },
@@ -53,8 +64,9 @@ serveStdio(() => {
         inputSchema: input,
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      async (given: unknown): Promise<CallToolResult> => {
-        const app = server.server.getClientVersion();
+      async (given: unknown, { mcpReq }: ServerContext): Promise<CallToolResult> => {
+        // Newer apps say who they are with each request, and older ones once at the start.
+        const app = nameIn(mcpReq.envelope) ?? server.server.getClientVersion();
         const call = { tool: name as ToolName, input: given };
         const reply = await ask({ app: app?.title ?? app?.name ?? "", call });
         return "error" in reply

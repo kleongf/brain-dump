@@ -15,7 +15,13 @@ interface Server {
 
 /** Another AI app, which connects as the copied settings say. */
 class OtherApp {
-  readonly client = new Client({ name: "test-app", title: "Test App", version: "1" });
+  readonly client: Client;
+
+  /** Apps of before the middle of 2026 introduce themselves once, and later ones each time. */
+  constructor(mode: "legacy" | { pin: string } = "legacy") {
+    const app = { name: "test-app", title: "Test App", version: "1" };
+    this.client = new Client(app, { versionNegotiation: { mode } });
+  }
 
   async connect({ command, args, env }: Server): Promise<void> {
     const path = process.env.PATH!;
@@ -134,6 +140,20 @@ test("another app finds and reads ideas, only in the chosen spaces, and the user
   const again = await other.call("list_ideas", { space: "diary" });
   expect(again.text).toContain("1 to 1 of 1");
   expect(again.text).toContain("Tomatoes make me sad");
+});
+
+test("an app with the newer protocol is listed with its name, too", async ({ app }) => {
+  await app.open();
+  await app.dump("Plant a tree.");
+  await app.page.keyboard.press("Meta+,");
+  await allow(app, "Overall");
+  const newer = new OtherApp({ pin: "2026-07-28" });
+  await newer.connect(await serverOf(app));
+  await expect
+    .poll(async () => (await newer.call("find_ideas", { text: "tree" })).text)
+    .toContain("Plant a tree");
+  await expect(app.page.getByText(/^Last by Test App\. Today, /)).toBeVisible();
+  await newer.client.close();
 });
 
 test("what is from a file is not passed off as the user's own words", async ({ app, other }) => {
