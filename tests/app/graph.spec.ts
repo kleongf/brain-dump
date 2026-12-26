@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Locator } from "@playwright/test";
@@ -441,4 +442,44 @@ test("a thousand ideas open quickly and move smoothly", async ({ app }, info) =>
   await still(app);
   // The flight takes about a second.
   expect(await drawings()).toBeGreaterThan(process.env.CI ? 2 : 15);
+});
+
+test("ideas are Platonic solids, or balls if one prefers", async ({ app }, info) => {
+  seed(app.dataFolder);
+  await app.open();
+  // Without names, because where they go depends on where they were.
+  const picture = async (name: string, style?: string) => {
+    await still(app);
+    const taken = await app.page.screenshot({ path: info.outputPath(name), style });
+    return createHash("sha256").update(taken).digest("hex");
+  };
+  const nameless = ".graph-label { visibility: hidden }";
+  const toggle = () => app.page.getByRole("switch", { name: "Ideas as Platonic solids" });
+  const choose = async (on: boolean) => {
+    await app.page.keyboard.press("Meta+Comma");
+    await expect(toggle()).toBeChecked({ checked: !on });
+    await toggle().click();
+    await expect(toggle()).toBeChecked({ checked: on });
+    await app.page.keyboard.press("Meta+Comma");
+    await expect(toggle()).toHaveCount(0);
+  };
+  // Again while topics are still being named, because that changes the picture as well.
+  await expect(async () => {
+    const solids = await picture("solids.png", nameless);
+    await choose(false);
+    const balls = await picture("balls.png", nameless);
+    await choose(true);
+    // Each idea has the shape that it had before.
+    expect(await picture("solids-again.png", nameless)).toBe(solids);
+    expect(balls).not.toBe(solids);
+  }).toPass({ timeout: 20_000 });
+
+  await app.nodes.first().click();
+  await picture("close.png");
+  await choose(false);
+  await app.close();
+  await app.open();
+  await still(app);
+  await app.page.keyboard.press("Meta+Comma");
+  await expect(toggle()).toBeChecked({ checked: false });
 });

@@ -45,7 +45,7 @@ export default function SettingsPage() {
 }
 
 function Appearance() {
-  const { mode, palette, textSize } = useSettings();
+  const { mode, palette, textSize, solids } = useSettings();
   return (
     <Part title="Appearance">
       <Rows>
@@ -76,6 +76,16 @@ function Appearance() {
               { value: "medium", label: "Medium" },
               { value: "large", label: "Large" },
             ]}
+          />
+        </Row>
+        <Row
+          label="Ideas as Platonic solids"
+          about="Each idea in the graph is one of five shapes, and keeps it. Turn this off for balls."
+        >
+          <Toggle
+            label="Ideas as Platonic solids"
+            on={solids}
+            onChange={(on) => changeSettings({ solids: on })}
           />
         </Row>
       </Rows>

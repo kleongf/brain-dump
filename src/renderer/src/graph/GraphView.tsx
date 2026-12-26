@@ -5,6 +5,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { kindTone } from "../colors";
 import { iconButton } from "../components/buttons";
 import { showError } from "../errors";
+import { useSettings } from "../settings";
 import { lightUp, openNode, savePlaces, useStore } from "../store";
 import { GraphScene } from "./GraphScene";
 
@@ -16,6 +17,7 @@ export default function GraphView() {
   const graph = useStore((state) => state.graph);
   const nodeId = useStore((state) => state.nodeId);
   const lit = useStore((state) => state.lit);
+  const solids = useSettings((settings) => settings.solids);
   const host = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLUListElement>(null);
   const [scene, setScene] = useState<GraphScene | null>(null);
@@ -49,6 +51,7 @@ export default function GraphView() {
       setScene(null);
     };
   }, []);
+  useEffect(() => scene?.setSolids(solids), [scene, solids]);
   useEffect(() => scene?.setGraph(graph), [scene, graph]);
   useEffect(
     () => scene?.setFocus({ nodeId, lit, covered: nodeId ? PANEL : 0 }),
