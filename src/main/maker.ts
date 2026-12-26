@@ -20,6 +20,8 @@ import {
 } from "./make/steps";
 
 export interface MakerParts {
+  /** Off in most tests, as looking things up is. */
+  byItself: boolean;
   store: BrainStore;
   /** Each job gets a folder of its own in here. */
   folder: string;
@@ -76,10 +78,10 @@ export class Maker {
     this.start();
   }
 
-  /** After a dump, if the space is set to that. Files and web pages are somebody else's ideas. */
+  /** After a dump, unless that is turned off. Files and web pages are somebody else's ideas. */
   sorted(entry: Entry): void {
     const { store, onMaking } = this.parts;
-    if (entry.source || !store.getMaking(entry.spaceId).alone) return;
+    if (!this.parts.byItself || entry.source || !store.getMaking(entry.spaceId).alone) return;
     if (!store.addJobsFor(entry.id, textOf)) return;
     onMaking(entry.spaceId);
     this.start();
@@ -238,12 +240,15 @@ export class Maker {
       const next = await nextStep(idea, job.wish, job.steps, model);
       if (next.do === "finish") {
         const plans = job.steps.filter((step) => step.do === "plan").length;
-        if (plans < MAX_PLANS && !(await looksRight(idea, job.wish, job.steps, model))) {
+        const right = await looksRight(idea, job.wish, job.steps, model);
+        if (!right && plans < MAX_PLANS) {
           await plan();
           continue;
         }
         const output = last?.do === "run" ? last.output : "";
-        return { title: next.title, result: await checkedResult(next.result, output, model) };
+        const result = await checkedResult(next.result, output, model);
+        const doubt = right ? "" : "\n\nThis may not be right, so look at how it was made.";
+        return { title: next.title, result: `${result}${doubt}` };
       }
       if (next.do === "write") {
         const text = await writeWith(idea, job.wish, job.steps, next.file, model);

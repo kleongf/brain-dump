@@ -84,6 +84,7 @@ async function make({ title, notes, wish }: Task): Promise<{ job: Job; result: s
   const [node] = store.getGraph(null).nodes;
   return new Promise((done) => {
     const maker = new Maker({
+      byItself: true,
       store,
       folder,
       model,

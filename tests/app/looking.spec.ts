@@ -27,8 +27,6 @@ test("an idea can be looked into, and what was found can be taken out", async ({
 }) => {
   await open(app, website);
   await app.dump("Grow tomatoes on the balcony. Cook soup.");
-  // Nothing is looked up unless somebody wants it.
-  expect(website.searches).toEqual([]);
   await app.node("Grow tomatoes on the balcony").click();
   await look(app);
   await expect(found(app).getByRole("listitem")).toHaveCount(2);
@@ -85,32 +83,51 @@ test("an idea that is looked into twice counts once", async ({ app, website }) =
   await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
 });
 
-test("a space can look into new ideas by itself", async ({ app, website }) => {
+test("new ideas are looked into without a press", async ({ app, website }) => {
   await open(app, website);
   await app.dump("Tomatoes from before.");
-  const button = app.page.getByRole("button", { name: /^By itself/ });
-  await expect(button).toHaveText("By itself: off");
-  await button.click();
-  await expect(app.page.getByText(/search words go to DuckDuckGo/)).toBeVisible();
-  await app.page.getByRole("switch", { name: "Look things up" }).click();
-  await app.page.keyboard.press("Escape");
-  await expect(button).toHaveText("By itself: on");
+  await app.close();
+
+  await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
   await app.dump("Red tomatoes like coffee. Call my brother about tomatoes.");
   await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
   // Only what is new, and nothing private.
-  expect(website.searches.map(({ words }) => words)).toEqual(["Red tomatoes like coffee"]);
+  const words = () => website.searches.map(({ words: searched }) => searched);
+  expect(words()).toEqual(["Red tomatoes like coffee"]);
   await showLooks(app);
   await expect(looked(app).locator("> li")).toHaveCount(2);
   await expect(looked(app)).toContainText("Nothing to look up");
   await app.page.keyboard.press("Escape");
 
-  // Another space has a switch of its own.
+  // It is on in a new space as well, which says so.
   await app.newSpace("Kitchen");
-  await expect(button).toHaveText("By itself: off");
+  await expect(app.page.getByText(/Only a few search words go to DuckDuckGo/)).toBeVisible();
   await app.dump("Tomatoes in the kitchen.");
+  await expect.poll(words).toEqual(["Red tomatoes like coffee", "Tomatoes in the kitchen"]);
+  await expect(app.page.getByRole("status").getByText("Found something for 1 idea")).toBeVisible();
+
+  // Turned off, it stays off, and only there.
+  const isOn = async (on: boolean) => {
+    await app.page.getByRole("button", { name: "By itself: on" }).click();
+    await expect(app.page.getByRole("switch", { name: "Look things up" })).toBeChecked({
+      checked: on,
+    });
+    await app.page.keyboard.press("Escape");
+  };
+  await app.byItself("Look things up");
+  await isOn(false);
+  await app.dump("Tomatoes in a pan.");
+  await app.close();
+  await app.open({ BRAIN_WEBSITE: website.address, BRAIN_BY_ITSELF: "1" });
   await app.space("Overall").click();
-  await expect(button).toHaveText("By itself: on");
-  expect(website.searches).toHaveLength(1);
+  await isOn(true);
+  await app.space("Kitchen").click();
+  await isOn(false);
+  await app.dump("Tomatoes in an oven.");
+  expect(words()).toHaveLength(2);
+  await app.byItself("Look things up");
+  await app.dump("Tomatoes in a pot.");
+  await expect.poll(words).toHaveLength(3);
 });
 
 test("ideas wait while the search service refuses, also until the next start", async ({

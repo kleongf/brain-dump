@@ -133,7 +133,8 @@ def make(system: str, prompt: str) -> str:
     if "soon somebody writes" in system:
         return "Add up the hours again." if "That was not right" in prompt else "Add up the hours."
     if "what a program printed. Is that what" in system:
-        return "no" if "doubtful" in prompt and "again" not in prompt else "yes"
+        doubtful = "doubtful" in prompt and "again" not in prompt
+        return "no" if doubtful or "hopeless" in prompt else "yes"
     if "Now you write one file" in system:
         if "broken" in prompt and "Failed" not in prompt:
             return "```python\nimport not_there\n```"

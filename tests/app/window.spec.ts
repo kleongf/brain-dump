@@ -72,13 +72,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 
   test(`what was looked up is readable in the ${colorScheme} theme`, async ({ app }, info) => {
     const website = new Website();
-    await app.open({ BRAIN_WEBSITE: await website.open() });
+    await app.open({ BRAIN_WEBSITE: await website.open(), BRAIN_BY_ITSELF: "1" });
     await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     const check = async (name: string) => {
       expect.soft(await problems(app.page), name).toEqual([]);
       await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
     };
-    await app.byItself("Look things up");
     await app.dump("Grow tomatoes in small pots. Call my brother.");
     await expect(app.page.getByText("Found something for 1 idea")).toBeVisible();
     await app.node("Grow tomatoes in small pots").click();
@@ -105,6 +104,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect.soft(await problems(app.page), name).toEqual([]);
       await app.page.screenshot({ path: info.outputPath(`${name}.png`) });
     };
+    await app.byItself("Ask");
     await app.dump("Edit in hours and clean up. Paint the fence.");
     await app.page.getByRole("button", { name: /^By itself/ }).click();
     await expect(app.page.getByRole("switch", { name: "Make things" })).toBeVisible();

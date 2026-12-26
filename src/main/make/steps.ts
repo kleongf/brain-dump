@@ -39,7 +39,7 @@ const PLAN = `You get one idea from a person's notes, and soon somebody writes a
 - Aim: what the person wants to know or have, in one sentence. If they did not say, choose the one thing that helps them most.
 - Given: each number in the idea, with its unit and with what exactly it belongs to. Is it for one or for several, for each time or for all of it? For "a pack of 6 costs 9 euros", write "9 euros for 6 pieces, so 1.50 euros for each".
 - Missing: numbers that you have to assume, if any.
-- Steps: one calculation or rule in each line, with units, such as "3 trips × 40 km = 120 km". Use every number that matters. Convert units in a line of their own.
+- Steps: one calculation or rule in each line, with units, such as "3 trips × 40 km = 120 km". Use every number that matters. Convert units in a line of their own, and write out k and M, such as "2.5 kg = 2,500 g". If something cannot be met fully, say how to come as close as possible.
 - Check: is the result plausible? If not, correct the steps.
 - Print: what the program should print.`;
 
@@ -64,6 +64,9 @@ const FILE = `You make something small for a person, from one idea in their note
 const TRUE = `You get what a program printed, and what somebody told a person about it. Is that true to what was printed? Answer no if it names a number or a fact that was not printed. Answer only yes or no.`;
 
 const RIGHT = `You get an idea from a person's notes, how to work it out, and what a program printed. Is that what the person wants, complete, and plausible? Answer no if a number of the idea was used wrongly, if the units do not fit, if something is missing or there twice, or if it is not what they asked for. Answer only yes or no.`;
+
+/** The model guesses a year long gone if nobody tells it. */
+const today = () => `Today is ${new Date().toLocaleDateString("en", { dateStyle: "full" })}.`;
 
 const ask = (system: string, content: string): PromptMessage[] => [
   { role: "system", content: system },
@@ -102,6 +105,7 @@ function soFar(idea: Seen, wish: string, steps: JobStep[]): string {
     return `${number}You ran: ${command}\n${endOf(step)}. It printed:\n${seen}`;
   });
   return [
+    today(),
     show(idea),
     wish && `What they want: ${wish}`,
     plan && `The plan:\n${plan.text}`,
@@ -137,8 +141,9 @@ export function choices(steps: JobStep[]): object[] {
   if (!last || last.do === "plan") return [WRITE];
   // Left alone, the model writes a program again and again without trying it.
   if (last.do === "write") return last.file.endsWith(".py") ? [RUN] : [WRITE, RUN];
-  // The same command would only do the same again.
-  return last.exitCode === 0 && last.output ? [FINISH, WRITE, RUN] : [WRITE, RUN];
+  // Left alone, it also runs the same program again and again.
+  const again = steps.at(-2)?.do === "run" ? [] : [RUN];
+  return last.exitCode === 0 && last.output ? [FINISH, WRITE, ...again] : [WRITE, ...again];
 }
 
 /** If there was a plan before, what came of it was not right. */
@@ -151,7 +156,7 @@ export async function makePlan(
   const again = steps.length > 0 && "\n\nThat was not right. Find the mistake, and plan it anew.";
   const content = steps.length
     ? soFar(idea, wish, steps)
-    : [show(idea), wish && `What they want: ${wish}`].filter(Boolean).join("\n\n");
+    : [today(), show(idea), wish && `What they want: ${wish}`].filter(Boolean).join("\n\n");
   return (await model.plan(ask(PLAN, `${content}${again || ""}\n\nThe plan:`))).trim();
 }
 

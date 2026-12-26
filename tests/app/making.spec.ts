@@ -28,6 +28,7 @@ const withoutTrash = (app: App) =>
 
 test("something can be made for an idea, and every command is asked about", async ({ app }) => {
   await app.open();
+  await app.byItself("Ask");
   await withoutTrash(app);
   await app.dump("Edit the podcast in a few hours.");
   await app.node("Edit the podcast in a few").click();
@@ -61,6 +62,7 @@ test("something can be made for an idea, and every command is asked about", asyn
 
 test("after a no, the job ends, and what it wrote stays", async ({ app }) => {
   await app.open();
+  await app.byItself("Ask");
   await app.dump("Edit the podcast in a few hours.");
   await app.node("Edit the podcast in a few").click();
   await start(app);
@@ -73,7 +75,6 @@ test("after a no, the job ends, and what it wrote stays", async ({ app }) => {
 
 test("Auto runs what the job wrote, and asks before it deletes something", async ({ app }) => {
   await app.open();
-  await app.byItself("Auto");
   await app.dump("Edit in hours and clean up. Sort photos for hours.");
   await app.node("Edit in hours and clean up").click();
   await start(app);
@@ -106,7 +107,6 @@ test("Auto runs what the job wrote, and asks before it deletes something", async
 
 test("a program that fails is written again", async ({ app }) => {
   await app.open();
-  await app.byItself("Auto");
   await app.dump("Count hours of the broken clock.");
   await app.node("Count hours of the broken clock").click();
   await start(app);
@@ -117,7 +117,6 @@ test("a program that fails is written again", async ({ app }) => {
 
 test("what does not look right is planned and tried once more", async ({ app }) => {
   await app.open();
-  await app.byItself("Auto");
   await app.dump("Add up the doubtful hours.");
   await app.node("Add up the doubtful hours").click();
   await start(app);
@@ -128,9 +127,17 @@ test("what does not look right is planned and tried once more", async ({ app }) 
   await expect(app.panel.getByLabel("In the plan").last()).toHaveText("Add up the hours again.");
 });
 
+test("what still does not look right is told with a doubt", async ({ app }) => {
+  await app.open();
+  await app.dump("Add up the hopeless hours.");
+  await app.node("Add up the hopeless hours").click();
+  await start(app);
+  await app.node("Hours it takes").click();
+  await expect(app.panel.getByText(/This may not be right/)).toBeVisible();
+});
+
 test("a number that was not printed is not told", async ({ app }) => {
   await app.open();
-  await app.byItself("Auto");
   await app.dump("Guess the wrong hours.");
   await app.node("Guess the wrong hours").click();
   await start(app);
@@ -138,11 +145,13 @@ test("a number that was not printed is not told", async ({ app }) => {
   await expect(app.panel.getByText("It printed: It comes to 35 hours.")).toBeVisible();
 });
 
-test("a space can make things by itself, and leaves out what is not worth it", async ({ app }) => {
+test("things are made without a press, if an idea is worth it", async ({ app }) => {
   await app.open();
   await app.dump("Old hours from before.");
-  await app.byItself("Make things");
-  await app.byItself("Auto");
+  await app.close();
+  await app.open({ BRAIN_BY_ITSELF: "1" });
+  // This test stays off the web.
+  await app.byItself("Look things up");
   await app.dump("Plan the garden hours. Call my brother.");
   await expect(line(app, "Made 1 thing")).toBeVisible();
   await show(app);
@@ -152,6 +161,12 @@ test("a space can make things by itself, and leaves out what is not worth it", a
   // What it made is not something to make more from.
   await app.dump("Paint the fence.");
   expect((await app.graph()).nodes.filter(({ kind }) => kind === "made")).toHaveLength(1);
+
+  // Turned off, it stays off.
+  await app.byItself("Make things");
+  await app.dump("Count the hours of sleep.");
+  expect((await app.graph()).nodes.filter(({ kind }) => kind === "made")).toHaveLength(1);
+  await app.byItself("Make things");
 
   // A file holds somebody else's ideas.
   await app.page.locator("input[type=file]").setInputFiles({
@@ -169,7 +184,6 @@ test("a space can make things by itself, and leaves out what is not worth it", a
 
 test("a program can be stopped while it runs", async ({ app }) => {
   await app.open();
-  await app.byItself("Auto");
   await app.dump("Wait for slow hours.");
   await app.node("Wait for slow hours").click();
   await start(app);
@@ -182,7 +196,6 @@ test("a program can be stopped while it runs", async ({ app }) => {
 
 test("an export says what the app made", async ({ app }) => {
   await app.open();
-  await app.byItself("Auto");
   await app.dump("Count the garden hours.");
   await app.node("Count the garden hours").click();
   await start(app);

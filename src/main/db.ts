@@ -216,6 +216,12 @@ const MIGRATIONS = [
   CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
   `,
   `
+  -- New ideas are looked into unless the user turned it off, so those spaces are
+  -- kept instead. '' is the overall graph.
+  CREATE TABLE look_off (space TEXT PRIMARY KEY) STRICT;
+  DROP TABLE look_alone;
+  `,
+  `
   -- Every time that the app made something for an idea.
   CREATE TABLE jobs (
     rowid INTEGER PRIMARY KEY,
@@ -238,11 +244,11 @@ const MIGRATIONS = [
   CREATE INDEX jobs_by_made ON jobs (made_id);
   CREATE INDEX jobs_by_space ON jobs (space_id);
 
-  -- How much the app may make by itself in a space. '' is the overall graph.
+  -- Where the user chose how much the app may make by itself. '' is the overall graph.
   CREATE TABLE making (
     space TEXT PRIMARY KEY,
-    alone INTEGER NOT NULL DEFAULT 0,
-    auto INTEGER NOT NULL DEFAULT 0
+    alone INTEGER NOT NULL,
+    auto INTEGER NOT NULL
   ) STRICT;
   `,
 ];
@@ -506,7 +512,7 @@ export class BrainStore {
 
   /** Its ideas and entries go to the overall graph. */
   deleteSpace(id: string): void {
-    this.run("DELETE FROM look_alone WHERE space = ?", id);
+    this.run("DELETE FROM look_off WHERE space = ?", id);
     this.run("DELETE FROM making WHERE space = ?", id);
     this.run("DELETE FROM spaces WHERE id = ?", id);
   }
@@ -1003,17 +1009,17 @@ export class BrainStore {
   // ── looking things up ───────────────────────────────
 
   looksAlone(spaceId: SpaceId): boolean {
-    return !!this.get("SELECT 1 FROM look_alone WHERE space = ?", spaceId ?? "");
+    return !this.get("SELECT 1 FROM look_off WHERE space = ?", spaceId ?? "");
   }
 
   /** Turned off, it also forgets what it was going to look into. */
   setLookAlone(spaceId: SpaceId, on: boolean): void {
     const space = spaceId ?? "";
     if (on) {
-      this.run("INSERT OR IGNORE INTO look_alone VALUES (?)", space);
+      this.run("DELETE FROM look_off WHERE space = ?", space);
       return;
     }
-    this.run("DELETE FROM look_alone WHERE space = ?", space);
+    this.run("INSERT OR IGNORE INTO look_off VALUES (?)", space);
     this.run(
       `DELETE FROM looks WHERE status = 'waiting' AND alone = 1 AND id IN
          (SELECT looks.id FROM looks LEFT JOIN nodes ON nodes.id = looks.node_id
@@ -1150,7 +1156,7 @@ export class BrainStore {
 
   getMaking(spaceId: SpaceId): { alone: boolean; auto: boolean } {
     const row = this.get("SELECT * FROM making WHERE space = ?", spaceId ?? "");
-    return { alone: row?.alone === 1, auto: row?.auto === 1 };
+    return { alone: row?.alone !== 0, auto: row?.auto !== 0 };
   }
 
   /** If it no longer works by itself, it also forgets what it was going to make. */

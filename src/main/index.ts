@@ -347,7 +347,9 @@ function main(): void {
     const fetch = (url: string, init: RequestInit) => net.fetch(url, init);
     return searchWith(service, words, { key, fetch, places: searchPlaces, signal });
   };
+  const byItself = process.env.BRAIN_BY_ITSELF !== "0";
   const looker = new Looker({
+    byItself,
     store,
     model: (signal) => brain.asked(signal),
     web: (signal) => {
@@ -361,6 +363,7 @@ function main(): void {
   });
   const { python = "", environment } = setupPaths();
   const maker = new Maker({
+    byItself,
     store,
     folder: join(dataFolder, "made"),
     model: (signal) => brain.maker(signal),

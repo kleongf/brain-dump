@@ -5,9 +5,11 @@ test("something is made for an idea with the real models", async ({ app }, info)
   await app.open({
     BRAIN_SCRIPTS: resolve("python"),
     BRAIN_PYTHON: process.env.BRAIN_PYTHON ?? resolve("python/.venv/bin/python"),
+    BRAIN_BY_ITSELF: "1",
   });
   await expect(app.microphone).toBeEnabled();
-  await app.byItself("Make things");
+  await app.byItself("Look things up");
+  await app.byItself("Ask");
   await app.dump(
     "I want to save 1200 euros for a tent, and I can put away 80 euros each month. I was so happy at the lake.",
   );

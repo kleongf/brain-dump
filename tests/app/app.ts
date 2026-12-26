@@ -49,6 +49,8 @@ export class App {
       env: {
         ...(process.env as Record<string, string>),
         ...PRETEND_MODELS,
+        // Only tests about it let the app go to the web by itself.
+        BRAIN_BY_ITSELF: "0",
         BRAIN_DATA_DIR: this.dataFolder,
         // To watch a test, run it with BRAIN_HIDDEN=0.
         BRAIN_HIDDEN: process.env.BRAIN_HIDDEN ?? "1",
@@ -115,9 +117,10 @@ export class App {
   async byItself(what: "Look things up" | "Make things" | "Auto" | "Ask"): Promise<void> {
     await this.page.getByRole("button", { name: /^By itself/ }).click();
     const role = what === "Auto" || what === "Ask" ? "radio" : "switch";
-    await this.page.getByRole(role, { name: what }).click();
+    const popup = this.page.getByRole("dialog", { name: "With new ideas in this space" });
+    await popup.getByRole(role, { name: what }).click();
     await this.page.keyboard.press("Escape");
-    await expect(this.page.getByRole(role, { name: what })).toBeHidden();
+    await expect(popup).toBeHidden();
   }
 
   async choose(mode: "Dump" | "Ask"): Promise<void> {

@@ -26,6 +26,7 @@ test("nothing is finished before a program has worked", () => {
   expect(offered([wrote("a.py", ""), ran(1)])).not.toContain("finish");
   expect(offered([wrote("a.py", ""), ran(0, "5")])).toContain("finish");
   expect(offered([wrote("a.py", ""), ran(0)])).not.toContain("finish");
+  expect(offered([wrote("a.py", ""), ran(1), ran(1)])).toEqual(["write"]);
   expect(offered([wrote("a.py", ""), ran(0, "5"), wrote("a.py", "")])).not.toContain("finish");
 });
 

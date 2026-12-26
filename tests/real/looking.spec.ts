@@ -12,6 +12,7 @@ test("ideas are looked up with the real models on the real web", async ({ app },
   await app.open({
     BRAIN_SCRIPTS: resolve("python"),
     BRAIN_PYTHON: process.env.BRAIN_PYTHON ?? resolve("python/.venv/bin/python"),
+    BRAIN_BY_ITSELF: "1",
   });
   await expect(app.microphone).toBeEnabled();
 
@@ -28,7 +29,6 @@ test("ideas are looked up with the real models on the real web", async ({ app },
   await expect(app.page.getByText("Saved, and encrypted on this Mac.")).toBeVisible();
   await app.page.getByRole("button", { name: "Done", exact: true }).click();
 
-  await app.byItself("Look things up");
   await app.dump(
     "I want to build a bat house for the garden, out of old pallets. At what temperature does beeswax melt? I have to call Nora back about Sunday.",
   );
