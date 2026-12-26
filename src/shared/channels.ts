@@ -43,6 +43,10 @@ export const REQUESTS = [
   "hasSearchKey",
   "saveSearchKey",
   "search",
+  "listAppReads",
+  "clearAppReads",
+  "getAppSetup",
+  "addToClaude",
   "previewExport",
   "saveExport",
   "askForMicrophone",
@@ -64,6 +68,7 @@ export const EVENTS = {
   entry: "event:entry",
   looking: "event:looking",
   making: "event:making",
+  appReads: "event:app-reads",
   openSettings: "event:open-settings",
   update: "event:update",
 } as const;
