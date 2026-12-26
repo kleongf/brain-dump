@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { cpSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { expect, test } from "../app/app";
 
 const BUILT = resolve("dist/mac-arm64/Brain Dump.app");
@@ -21,6 +23,30 @@ test("the finished app turns a dump and a file into ideas", async ({ app }) => {
   await app.open({}, PROGRAM);
   await expect(app.node("Plant tomatoes on the balcony")).toBeVisible();
   await expect(app.node("harbour.pdf")).toBeVisible();
+});
+
+test("another AI app reads ideas with what is inside the finished app", async ({ app }) => {
+  await app.open({}, PROGRAM);
+  await app.dump("Plant tomatoes on the balcony.");
+  const { other } = await app.page.evaluate(async () => {
+    await window.brain.changeSettings({ spacesForApps: [""] });
+    return window.brain.getAppSetup();
+  });
+  const { command, args, env } = (
+    JSON.parse(other) as {
+      mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
+    }
+  ).mcpServers["brain-dump"]!;
+  // An update would take it for the app itself, and not notice that a new version is broken.
+  expect(command).not.toContain(`${BUILT}/Contents/MacOS/`);
+  const client = new Client({ name: "test-app", version: "1" });
+  await client.connect(new StdioClientTransport({ command, args, env }));
+  try {
+    const found = await client.callTool({ name: "find_ideas", arguments: { text: "tomatoes" } });
+    expect(JSON.stringify(found.content)).toContain("Plant tomatoes on the balcony");
+  } finally {
+    await client.close();
+  }
 });
 
 test("the first launch installs Python and everything that the models need", async ({ app }) => {

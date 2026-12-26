@@ -49,7 +49,7 @@ function sortIntoTopics(all: GraphNode[], found: Topic[]): Content["topics"] {
 // ── Markdown ──────────────────────────────────────────
 
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? "" : "s"}`;
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
  * Ideas have numbers, because models follow "3. Tomato soup" more surely than
@@ -119,7 +119,7 @@ function toMarkdown({ name, nodes, edges, topics, originals, now }: Content): st
 }
 
 /** What is not plain from the title. */
-function factsOf({ kind, title, about, address, done, due, mentions }: GraphNode): string[] {
+export function factsOf({ kind, title, about, address, done, due, mentions }: GraphNode): string[] {
   return [
     kind === "source" ? (address ? `web page, ${address}` : "file") : null,
     kind === "made" ? "made by the app" : null,

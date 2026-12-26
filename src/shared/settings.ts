@@ -69,6 +69,8 @@ export interface Settings {
   searchService: SearchService;
   /** Asks GitHub for a new version now and then. */
   checkUpdates: boolean;
+  /** Spaces that other AI apps may read. "" stands for the overall graph. */
+  spacesForApps: string[];
   /** Only the shortcuts that were changed. */
   keys: Partial<Record<Action, string>>;
 }
@@ -83,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyHints: true,
   searchService: "duckduckgo",
   checkUpdates: true,
+  spacesForApps: [],
   keys: {},
 };
 
@@ -109,6 +112,8 @@ const CHECKS: { [Name in keyof Settings]: (value: unknown) => boolean } = {
   keyHints: isBoolean,
   searchService: oneOf(Object.keys(SEARCH_SERVICES)),
   checkUpdates: isBoolean,
+  spacesForApps: (value) =>
+    Array.isArray(value) && value.every((id) => typeof id === "string" && id.length < 100),
   keys: isKeys,
 };
 
