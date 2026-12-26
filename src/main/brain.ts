@@ -471,15 +471,14 @@ export class Brain {
   ): Promise<Links> {
     const planned = plan.flatMap(({ key, vector }) => (vector ? [{ id: key, vector }] : []));
     const read = [...known, ...planned];
-    const alike = new Map<string, number>();
-    if (vector) {
-      for (const { id, score } of nearest(vector, read, CANDIDATES)) alike.set(id, score);
-      const skip = new Set([...alike.keys(), ...this.aboutSame(idea, spaceId, plan)]);
-      const rest = read.filter(({ id }) => !skip.has(id));
-      for (const { id, score } of await this.elsewhere(spaceId, idea, vector, rest)) {
-        alike.set(id, score);
-      }
-    }
+    const near = vector ? nearest(vector, read, Infinity) : [];
+    const alike = new Map(near.slice(0, CANDIDATES).map(({ id, score }) => [id, score]));
+    const same = new Set(this.aboutSame(idea, spaceId, plan));
+    const rest = new Map(
+      near.slice(CANDIDATES).flatMap(({ id, score }) => (same.has(id) ? [] : [[id, score]])),
+    );
+    const among = read.filter(({ id }) => rest.has(id));
+    for (const id of await this.elsewhere(spaceId, idea, among)) alike.set(id, rest.get(id)!);
     // Those that the model for meaning has not read are found by their words.
     const isRead = new Set(vector && read.map(({ id }) => id));
     const others = [
@@ -522,19 +521,14 @@ export class Brain {
   }
 
   /** What has to do with an idea is not always much like it. */
-  private async elsewhere(
-    spaceId: SpaceId,
-    idea: Seen,
-    vector: Float32Array,
-    rest: Vector[],
-  ): Promise<{ id: string; score: number }[]> {
-    const scores = new Map(nearest(vector, rest, Infinity).map(({ id, score }) => [id, score]));
-    if (!scores.size) return [];
+  private async elsewhere(spaceId: SpaceId, idea: Seen, among: Vector[]): Promise<string[]> {
+    if (!among.length) return [];
+    const isThere = new Set(among.map(({ id }) => id));
+    const byWords = this.store.searchWords(searchWords(meaningOf(idea)), spaceId);
+    const lists = [byWords.filter((id) => isThere.has(id))];
     const [question] = await this.meanings([idea], "question");
-    const lists = [this.store.searchWords(searchWords(meaningOf(idea)), spaceId)];
-    if (question) lists.push(nearest(question, rest, ELSEWHERE * 5).map(({ id }) => id));
-    const known = lists.map((list) => list.filter((id) => scores.has(id)));
-    return merge(known, ELSEWHERE).map((id) => ({ id, score: scores.get(id)! }));
+    if (question) lists.push(nearest(question, among, ELSEWHERE * 5).map(({ id }) => id));
+    return merge(lists, ELSEWHERE);
   }
 
   private async isSame(
