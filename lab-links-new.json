@@ -1,0 +1,283 @@
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Kiln costs and requirements"],"label":"no","likeness":0.44830909367797267,"closeness":4.147152433409641}
+{"space":"clay","titles":["Kiln costs and requirements","Ask Petra about her kiln cost"],"label":"strong","likeness":0.6793616147186405,"closeness":6.252695180412083,"reason":"both about Petra's kiln costs"}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Ask Petra about her kiln cost"],"label":"no","likeness":0.5928674753682046,"closeness":5.122774202396908,"reason":"both about asking about the kiln"}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Name ideas for the studio"],"label":"fine","likeness":0.4751400271576735,"closeness":4.788150003064967,"helps":0.35543746393501646,"reason":"both about pottery studio names and memberships"}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Name ideas for the studio"],"label":"no","likeness":0.33130519055281554,"closeness":3.2599875827838254,"helps":0.16941677786202677}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Date nights with two people and one wheel"],"label":"fine","likeness":0.3299660204006451,"closeness":3.4406479362484594,"helps":0.2986279929915495}
+{"space":"clay","titles":["Name ideas for the studio","Date nights with two people and one wheel"],"label":"no","likeness":0.2541162577307439,"closeness":3.1575273143310634,"helps":0.2062206565073848}
+{"space":"clay","titles":["Date nights with two people and one wheel","Real money from glazing"],"label":"strong","likeness":0.4340575680985318,"closeness":4.753800416047152,"reason":"both about glazing and date nights"}
+{"space":"clay","titles":["Kiln costs and requirements","Real money from glazing"],"label":"no","likeness":0.3716672899215757,"closeness":3.8542691416519226,"helps":0.5512147950569319}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Real money from glazing"],"label":"no","likeness":0.363523869679791,"closeness":3.4542685984551453,"helps":0.47392401691435854}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Real money from glazing"],"label":"fine","likeness":0.36310562499697835,"closeness":4.158578390539681,"helps":0.32928831428593447}
+{"space":"clay","titles":["Date nights with two people and one wheel","Second visit for pickup"],"label":"strong","likeness":0.5031839641272172,"closeness":4.693715718176311,"reason":"both about Date nights"}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Second visit for pickup"],"label":"no","likeness":0.40830915096208037,"closeness":3.3048196842966737,"helps":0.0994114230695064}
+{"space":"clay","titles":["Real money from glazing","Second visit for pickup"],"label":"fine","likeness":0.3705482305620654,"closeness":3.766583919646118}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Second visit for pickup"],"label":"no","likeness":0.28010345958137767,"closeness":2.1190856420741544}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Harbour Street space details"],"label":"fine","likeness":0.3927197825924176,"closeness":3.7035287191382062,"helps":0.0896188694964733}
+{"space":"clay","titles":["Real money from glazing","Harbour Street space details"],"label":"no","likeness":0.3890299836280539,"closeness":3.9308943509661427,"helps":0.3452898733561433}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Harbour Street space details"],"label":"no","likeness":0.32544378707240973,"closeness":2.756512188766509,"helps":0.15281601249785218}
+{"space":"clay","titles":["Second visit for pickup","Harbour Street space details"],"label":"no","likeness":0.3147098312392397,"closeness":2.139828580620147}
+{"space":"clay","titles":["Kiln costs and requirements","Harbour Street space details"],"label":"fine","likeness":0.28997869363190293,"closeness":2.534587281360325,"helps":0.1254479103763794}
+{"space":"clay","titles":["Date nights with two people and one wheel","Harbour Street space details"],"label":"no","likeness":0.26182378943073503,"closeness":2.372388008367401,"helps":0.07546282697924353}
+{"space":"clay","titles":["Kiln costs and requirements","Plumbing issues and solution"],"label":"no","likeness":0.2771623841781904,"closeness":3.0113873094038626,"helps":0.1316265792840604}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Plumbing issues and solution"],"label":"no","likeness":0.27453543331301183,"closeness":2.7792874732861517,"helps":0.1685970564515134}
+{"space":"clay","titles":["Plumbing issues and solution","Call landlord for plumbing"],"label":"strong","likeness":0.4444358778131437,"closeness":4.947320383800524,"reason":"both about plumbing solutions for clay"}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Call landlord for plumbing"],"label":"no","likeness":0.3816975263589778,"closeness":2.387788342564853}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Call landlord for plumbing"],"label":"no","likeness":0.3465696921804248,"closeness":2.6005317456920527}
+{"space":"clay","titles":["Harbour Street space details","Call landlord for plumbing"],"label":"strong","likeness":0.3242291334311843,"closeness":2.7364600625897038,"helps":0.5305144188132566}
+{"space":"clay","titles":["Second visit for pickup","Call landlord for plumbing"],"label":"no","likeness":0.27765596131319126,"closeness":1.5877654401238734}
+{"space":"clay","titles":["Kiln costs and requirements","Call landlord for plumbing"],"label":"no","likeness":0.2673655940311873,"closeness":1.9715869971928446}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Summer workshop plans"],"label":"fine","likeness":0.48499667851685735,"closeness":4.58794475025911,"helps":0.42841331851412534,"reason":""}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Summer workshop plans"],"label":"no","likeness":0.3641165918445806,"closeness":3.189733386152605,"helps":0.37871496959095513}
+{"space":"clay","titles":["Kiln costs and requirements","Summer workshop plans"],"label":"fine","likeness":0.3507450123987265,"closeness":3.788562578501555,"helps":0.4890969349693176}
+{"space":"clay","titles":["Name ideas for the studio","Summer workshop plans"],"label":"no","likeness":0.3239197224492258,"closeness":3.782986631465179,"helps":0.4424266419909704}
+{"space":"clay","titles":["Second visit for pickup","Summer workshop plans"],"label":"no","likeness":0.2928986291919589,"closeness":1.960060365249531}
+{"space":"clay","titles":["Harbour Street space details","Summer workshop plans"],"label":"no","likeness":0.2676205552838984,"closeness":2.549299906682509,"helps":0.23447415771386726}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Membership model for shelf rental"],"label":"strong","likeness":0.6434988670172967,"closeness":5.900647813163836,"helps":0.5640572779180246,"reason":"both about shelf rental membership"}
+{"space":"clay","titles":["Harbour Street space details","Membership model for shelf rental"],"label":"fine","likeness":0.4248062525086233,"closeness":3.3166791625291285,"helps":0.23153179664688683}
+{"space":"clay","titles":["Second visit for pickup","Membership model for shelf rental"],"label":"no","likeness":0.3873924322049162,"closeness":2.8336770545745424}
+{"space":"clay","titles":["Real money from glazing","Membership model for shelf rental"],"label":"fine","likeness":0.3854139429063453,"closeness":3.06804273732351,"helps":0.45175139576014123}
+{"space":"clay","titles":["Date nights with two people and one wheel","Membership model for shelf rental"],"label":"fine","likeness":0.3569633082570547,"closeness":2.3897105204869145}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Membership model for shelf rental"],"label":"no","likeness":0.316096069433445,"closeness":2.8358168469451375,"helps":0.15714846937587895}
+{"space":"clay","titles":["Name ideas for the studio","Membership model for shelf rental"],"label":"fine","likeness":0.3083749467002859,"closeness":3.96146041206769,"helps":0.3317875668265047}
+{"space":"clay","titles":["Call landlord for plumbing","Membership model for shelf rental"],"label":"no","likeness":0.30107095761258507,"closeness":1.7837221971812316}
+{"space":"clay","titles":["Membership model for shelf rental","Handling full or unused shelves"],"label":"strong","likeness":0.5555158501282618,"closeness":5.5560179857391265,"reason":"both about shelf rental membership"}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Handling full or unused shelves"],"label":"strong","likeness":0.46670919539926625,"closeness":4.9189302538150805,"helps":0.32101614876126383,"reason":"both about shelf rental rules"}
+{"space":"clay","titles":["Second visit for pickup","Handling full or unused shelves"],"label":"fine","likeness":0.42100855282041677,"closeness":2.747186053654618}
+{"space":"clay","titles":["Harbour Street space details","Handling full or unused shelves"],"label":"no","likeness":0.3834617805500865,"closeness":2.5039829227212116}
+{"space":"clay","titles":["Plumbing issues and solution","Handling full or unused shelves"],"label":"no","likeness":0.3662907058003563,"closeness":2.0194433161193404}
+{"space":"clay","titles":["Call landlord for plumbing","Handling full or unused shelves"],"label":"no","likeness":0.30935237781228353,"closeness":1.821343365025516}
+{"space":"clay","titles":["Summer workshop plans","Handling full or unused shelves"],"label":"no","likeness":0.3090361733125522,"closeness":3.045180866562761,"helps":0.22910381589438455}
+{"space":"clay","titles":["Real money from glazing","Handling full or unused shelves"],"label":"no","likeness":0.28850767992295895,"closeness":2.2107506769684493}
+{"space":"clay","titles":["Handling full or unused shelves","Reclaimed clay scraps"],"label":"fine","likeness":0.3990581249520434,"closeness":2.9880856651281493}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Reclaimed clay scraps"],"label":"no","likeness":0.38528327965498915,"closeness":3.7883093493308304,"helps":0.456941391622274}
+{"space":"clay","titles":["Plumbing issues and solution","Reclaimed clay scraps"],"label":"fine","likeness":0.36213452353549463,"closeness":3.6145083279708365,"helps":0.4888120490044634}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Reclaimed clay scraps"],"label":"no","likeness":0.34971873878465815,"closeness":3.1915413199897156,"helps":0.358926705415112}
+{"space":"clay","titles":["Kiln costs and requirements","Reclaimed clay scraps"],"label":"no","likeness":0.3347756479970364,"closeness":4.200720083471169,"helps":0.5195524561952428,"reason":"both about clay scraps and kiln costs"}
+{"space":"clay","titles":["Membership model for shelf rental","Reclaimed clay scraps"],"label":"no","likeness":0.2990766230171052,"closeness":2.3506127082152615}
+{"space":"clay","titles":["Second visit for pickup","Reclaimed clay scraps"],"label":"no","likeness":0.29247938679885555,"closeness":1.7863707376122877}
+{"space":"clay","titles":["Real money from glazing","Reclaimed clay scraps"],"label":"no","likeness":0.2893163576827301,"closeness":3.039923905434516,"helps":0.47363556706087806}
+{"space":"clay","titles":["Reclaimed clay scraps","Clay story for the door"],"label":"strong","likeness":0.3524045063787187,"closeness":4.498131005142656,"helps":0.2924716651553003}
+{"space":"clay","titles":["Plumbing issues and solution","Clay story for the door"],"label":"no","likeness":0.3330890776873399,"closeness":3.341787673390301,"helps":0.18176691367362785}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Clay story for the door"],"label":"no","likeness":0.3259998633807372,"closeness":4.164230785990695,"helps":0.29047069034832873}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Clay story for the door"],"label":"no","likeness":0.3220609078325664,"closeness":3.219986553941034,"helps":0.19908397555800222}
+{"space":"clay","titles":["Membership model for shelf rental","Clay story for the door"],"label":"no","likeness":0.30702440455452445,"closeness":3.1462920338724203,"helps":0.06320258622769062}
+{"space":"clay","titles":["Harbour Street space details","Clay story for the door"],"label":"no","likeness":0.30495598669535,"closeness":2.881775184055311,"helps":0.08675202585456179}
+{"space":"clay","titles":["Name ideas for the studio","Clay story for the door"],"label":"no","likeness":0.296426770730887,"closeness":3.97307661453162,"helps":0.42840795257070197}
+{"space":"clay","titles":["Call landlord for plumbing","Clay story for the door"],"label":"no","likeness":0.28393627642581154,"closeness":2.2180533901400876}
+{"space":"clay","titles":["Kiln costs and requirements","Kiln schedule details"],"label":"strong","likeness":0.49032644026716043,"closeness":5.098374637024055,"helps":0.5051426166836007,"reason":"both about kiln costs and schedule"}
+{"space":"clay","titles":["Summer workshop plans","Kiln schedule details"],"label":"fine","likeness":0.4687899288847145,"closeness":4.773357449991199,"helps":0.46085945740070333}
+{"space":"clay","titles":["Second visit for pickup","Kiln schedule details"],"label":"fine","likeness":0.42172864922984954,"closeness":2.862703437906662}
+{"space":"clay","titles":["Real money from glazing","Kiln schedule details"],"label":"no","likeness":0.37984634452300303,"closeness":4.013977071687524,"helps":0.5204825404221523}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Kiln schedule details"],"label":"no","likeness":0.3786129698697393,"closeness":4.102600701781906,"helps":0.473385814830368}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Kiln schedule details"],"label":"no","likeness":0.37766602254147946,"closeness":3.773415441167651,"helps":0.3514728964564955}
+{"space":"clay","titles":["Date nights with two people and one wheel","Kiln schedule details"],"label":"no","likeness":0.3601380918841102,"closeness":3.7463643640824786,"helps":0.07912445668229762}
+{"space":"clay","titles":["Handling full or unused shelves","Kiln schedule details"],"label":"no","likeness":0.28971254425214843,"closeness":2.752781684745855,"helps":0.3371667319786159}
+{"space":"clay","titles":["Ask Petra about her kiln cost","Shelf labels for firing"],"label":"no","likeness":0.494458314798869,"closeness":3.8628211342536463,"helps":0.2505582458697102}
+{"space":"clay","titles":["Kiln schedule details","Shelf labels for firing"],"label":"strong","likeness":0.4911489600577855,"closeness":5.304296561894375,"reason":"both about firing schedule details"}
+{"space":"clay","titles":["Rent a shelf in the pottery studio","Shelf labels for firing"],"label":"fine","likeness":0.48161251266004207,"closeness":4.541694484176402,"helps":0.31153698953349873}
+{"space":"clay","titles":["Handling full or unused shelves","Shelf labels for firing"],"label":"fine","likeness":0.4679589986304424,"closeness":4.471740730661181,"helps":0.5201238656806413}
+{"space":"clay","titles":["Kiln costs and requirements","Shelf labels for firing"],"label":"no","likeness":0.4109650774964093,"closeness":4.245952868498374,"helps":0.3460124954157513}
+{"space":"clay","titles":["Membership model for shelf rental","Shelf labels for firing"],"label":"fine","likeness":0.3596474798136904,"closeness":3.091829466586981,"helps":0.3182250023880018}
+{"space":"clay","titles":["Second visit for pickup","Shelf labels for firing"],"label":"fine","likeness":0.33296530387964896,"closeness":1.9915726430763132}
+{"space":"clay","titles":["Summer workshop plans","Shelf labels for firing"],"label":"no","likeness":0.329700301829644,"closeness":3.59256256431809,"helps":0.4622792712141949}
+{"space":"app","titles":["App for remembering people","Knowing when to see someone"],"label":"strong","likeness":0.5539654497490007,"closeness":5.265404173803709,"helps":0.5196340258888849,"reason":"both about meeting reminders"}
+{"space":"app","titles":["App for remembering people","Privacy first on the website"],"label":"fine","likeness":0.4235851282554772,"closeness":3.1601957861130034,"helps":0.69753483748713,"reason":"both about privacy-first social memory"}
+{"space":"app","titles":["Knowing when to see someone","Privacy first on the website"],"label":"no","likeness":0.373664284882478,"closeness":2.4799396968850282}
+{"space":"app","titles":["Knowing when to see someone","App features with Jonas"],"label":"no","likeness":0.4572604402037439,"closeness":3.7775073848399643,"helps":0.26313284118789826}
+{"space":"app","titles":["App for remembering people","App features with Jonas"],"label":"strong","likeness":0.44595709566795055,"closeness":4.5109413235622595,"helps":0.4453563016619282,"reason":"both about app features for remembering people"}
+{"space":"app","titles":["Privacy first on the website","App features with Jonas"],"label":"no","likeness":0.349539254536167,"closeness":3.460074462875099,"helps":0.3795549708303181}
+{"space":"app","titles":["App features with Jonas","App name and designer"],"label":"fine","likeness":0.5563718018491576,"closeness":4.878904246263028,"helps":0.2784223465018305}
+{"space":"app","titles":["App for remembering people","App name and designer"],"label":"fine","likeness":0.42669264592454853,"closeness":3.9984268250690076,"helps":0.39709502906905514}
+{"space":"app","titles":["Knowing when to see someone","App name and designer"],"label":"no","likeness":0.4083756953603238,"closeness":3.770034502453484,"helps":0.22533424707908312}
+{"space":"app","titles":["Privacy first on the website","App name and designer"],"label":"no","likeness":0.34061145529872083,"closeness":3.0562460548322705,"helps":0.26679712778096565}
+{"space":"app","titles":["App features with Jonas","Pricing model"],"label":"fine","likeness":0.3222851036748293,"closeness":3.692816352905017,"helps":0.5205351834925844}
+{"space":"app","titles":["Privacy first on the website","Pricing model"],"label":"fine","likeness":0.31454051249525095,"closeness":3.138529355465578,"helps":0.576572840517303}
+{"space":"app","titles":["App name and designer","Design the first screen layout"],"label":"fine","likeness":0.5303093111647462,"closeness":4.3376090722082665,"helps":0.387041457779687}
+{"space":"app","titles":["Knowing when to see someone","Design the first screen layout"],"label":"fine","likeness":0.42680184388674675,"closeness":4.123841510775124,"helps":0.5935940537855902}
+{"space":"app","titles":["App for remembering people","Design the first screen layout"],"label":"strong","likeness":0.4081010954601889,"closeness":4.435885820378955,"helps":0.7204481324148121,"reason":"both about party contact app"}
+{"space":"app","titles":["Privacy first on the website","Design the first screen layout"],"label":"no","likeness":0.3995030021344789,"closeness":3.7114105080973454,"helps":0.6974111776340723,"reason":"both about privacy-first contact screens"}
+{"space":"app","titles":["App features with Jonas","Design the first screen layout"],"label":"no","likeness":0.37830002895869835,"closeness":3.7179321964959304,"helps":0.31686883061736537}
+{"space":"app","titles":["Pricing model","Design the first screen layout"],"label":"no","likeness":0.27138601709202564,"closeness":2.6946814785415496,"helps":0.518596508312998}
+{"space":"app","titles":["App name and designer","Topics to ask about"],"label":"no","likeness":0.5527696867805323,"closeness":4.4976538741736185,"helps":0.27521990830811366}
+{"space":"app","titles":["Design the first screen layout","Topics to ask about"],"label":"strong","likeness":0.5025333427992764,"closeness":5.069266992674196,"reason":"both about screen layout for contacts"}
+{"space":"app","titles":["App features with Jonas","Topics to ask about"],"label":"fine","likeness":0.4104550407931887,"closeness":4.048748230915917,"helps":0.22104895658631088}
+{"space":"app","titles":["App for remembering people","Topics to ask about"],"label":"strong","likeness":0.3690392273919355,"closeness":2.9951800807003077,"helps":0.3852867211508385}
+{"space":"app","titles":["Knowing when to see someone","Topics to ask about"],"label":"fine","likeness":0.36072918062898224,"closeness":3.2283823128604103,"helps":0.36682986298192155}
+{"space":"app","titles":["Privacy first on the website","Topics to ask about"],"label":"no","likeness":0.29144931059843304,"closeness":2.431064625259215}
+{"space":"app","titles":["App for remembering people","Speech recognition for names"],"label":"strong","likeness":0.5678906264884922,"closeness":5.546550082459969,"helps":0.6619983291446534,"reason":"both about voice notes for people"}
+{"space":"app","titles":["App name and designer","Speech recognition for names"],"label":"no","likeness":0.5643385024839369,"closeness":3.8045512132981467}
+{"space":"app","titles":["Design the first screen layout","Speech recognition for names"],"label":"no","likeness":0.43701438373852824,"closeness":4.593045935721502,"helps":0.6213425364575347,"reason":"both about contact screen layout"}
+{"space":"app","titles":["Knowing when to see someone","Speech recognition for names"],"label":"no","likeness":0.43220776803295724,"closeness":4.25006360226351,"helps":0.4270250260024855}
+{"space":"app","titles":["App features with Jonas","Speech recognition for names"],"label":"no","likeness":0.3924221437652023,"closeness":3.6578917553408985,"helps":0.37122733405291586}
+{"space":"app","titles":["Privacy first on the website","Speech recognition for names"],"label":"fine","likeness":0.376770283693609,"closeness":2.593110385412721}
+{"space":"app","titles":["Topics to ask about","Speech recognition for names"],"label":"no","likeness":0.35690615411725196,"closeness":3.100258142631699,"helps":0.33991471535168516}
+{"space":"app","titles":["Speech recognition for names","Test speech recognition"],"label":"strong","likeness":0.7649609454563232,"closeness":6.425312209646505,"reason":"both about speech recognition testing"}
+{"space":"app","titles":["App for remembering people","Test speech recognition"],"label":"fine","likeness":0.48790784661233827,"closeness":3.4677879325496304,"helps":0.38129984119381277}
+{"space":"app","titles":["App name and designer","Test speech recognition"],"label":"no","likeness":0.44082231934894,"closeness":2.9733851580730724}
+{"space":"app","titles":["Design the first screen layout","Test speech recognition"],"label":"no","likeness":0.3738370008890271,"closeness":3.085443908761521,"helps":0.2612775796832876}
+{"space":"app","titles":["Topics to ask about","Test speech recognition"],"label":"no","likeness":0.36280041271463215,"closeness":2.931626917006114,"helps":0.32755658155457734}
+{"space":"app","titles":["Knowing when to see someone","Test speech recognition"],"label":"no","likeness":0.3502882350323657,"closeness":2.4520418420091397}
+{"space":"app","titles":["App features with Jonas","Test speech recognition"],"label":"no","likeness":0.32140929674447927,"closeness":3.0850983382433164,"helps":0.24090854710250992}
+{"space":"app","titles":["Privacy first on the website","Test speech recognition"],"label":"no","likeness":0.31938484536883677,"closeness":2.4321193909465073}
+{"space":"app","titles":["Knowing when to see someone","What if it's just a widget"],"label":"strong","likeness":0.6560486869276547,"closeness":5.546841717434257,"reason":"both about widget and calendar"}
+{"space":"app","titles":["App for remembering people","What if it's just a widget"],"label":"fine","likeness":0.5333861561288262,"closeness":4.985372312458249,"helps":0.4269705088298944,"reason":"both about phone widget for remembering people"}
+{"space":"app","titles":["Design the first screen layout","What if it's just a widget"],"label":"fine","likeness":0.5038552296093477,"closeness":5.210344009048313,"helps":0.579754899196445,"reason":"both about widget and screen layout"}
+{"space":"app","titles":["App features with Jonas","What if it's just a widget"],"label":"no","likeness":0.4540445884848413,"closeness":3.895798330937118,"helps":0.2377540399765301}
+{"space":"app","titles":["Privacy first on the website","What if it's just a widget"],"label":"no","likeness":0.4245955714512275,"closeness":3.9236019893343705,"helps":0.42757047456161934}
+{"space":"app","titles":["App name and designer","What if it's just a widget"],"label":"no","likeness":0.40814034562930895,"closeness":3.2153623965475098,"helps":0.2080447831122505}
+{"space":"app","titles":["Speech recognition for names","What if it's just a widget"],"label":"no","likeness":0.39520119923025526,"closeness":3.7792183090176996,"helps":0.36697076716282345}
+{"space":"app","titles":["Topics to ask about","What if it's just a widget"],"label":"fine","likeness":0.38498534049431254,"closeness":3.832692148866969,"helps":0.21797005554225468}
+{"space":"app","titles":["Knowing when to see someone","Sometimes calling them"],"label":"fine","likeness":0.6528363621283556,"closeness":5.825156853572544,"reason":"both about contacting people"}
+{"space":"app","titles":["What if it's just a widget","Sometimes calling them"],"label":"strong","likeness":0.617372510471824,"closeness":5.5064216828852,"reason":"both about phone calls and widgets"}
+{"space":"app","titles":["App for remembering people","Sometimes calling them"],"label":"fine","likeness":0.5583880710256146,"closeness":5.502929558812348,"helps":0.5780302608361556,"reason":"both about phone reminders for people"}
+{"space":"app","titles":["Speech recognition for names","Sometimes calling them"],"label":"no","likeness":0.4916526238367286,"closeness":4.8858272667928695,"helps":0.39908447400695496}
+{"space":"app","titles":["Test speech recognition","Sometimes calling them"],"label":"no","likeness":0.4528531939194861,"closeness":3.055876095032647}
+{"space":"app","titles":["App name and designer","Sometimes calling them"],"label":"no","likeness":0.42626967545026434,"closeness":3.340804027916457,"helps":0.14134984155889407}
+{"space":"app","titles":["App features with Jonas","Sometimes calling them"],"label":"no","likeness":0.4069830089457709,"closeness":3.6117561783797134,"helps":0.2690843243873337}
+{"space":"app","titles":["Design the first screen layout","Sometimes calling them"],"label":"no","likeness":0.37942292469412314,"closeness":4.282825713459136,"helps":0.42728149237814156}
+{"space":"home","titles":["Kitchen counter height","Kitchen tiles"],"label":"strong","likeness":0.4407367276175582,"closeness":4.6762710699216035,"reason":"both about kitchen"}
+{"space":"home","titles":["Kitchen counter height","Kitchen budget"],"label":"strong","likeness":0.40290634136610487,"closeness":4.339214635119732,"reason":"both about kitchen budget and counter height"}
+{"space":"home","titles":["Kitchen tiles","Kitchen budget"],"label":"strong","likeness":0.38948166101664705,"closeness":4.100625596959036}
+{"space":"home","titles":["Kitchen tiles","Fix the bedroom window"],"label":"no","likeness":0.32577382934814053,"closeness":2.034149906334316}
+{"space":"home","titles":["Kitchen counter height","Fix the bedroom window"],"label":"no","likeness":0.2675807884180279,"closeness":1.9404980589558167}
+{"space":"home","titles":["Kitchen budget","Fix the bedroom window"],"label":"no","likeness":0.2598494910118341,"closeness":1.947752640076875}
+{"space":"home","titles":["Fix the bedroom window","Find a repair contact"],"label":"strong","likeness":0.6108892634706898,"closeness":5.85792666498027,"reason":"both about window repair contact"}
+{"space":"home","titles":["Kitchen tiles","Find a repair contact"],"label":"no","likeness":0.354948041579575,"closeness":2.1757137463590728}
+{"space":"home","titles":["Kitchen counter height","Find a repair contact"],"label":"no","likeness":0.3184712206900001,"closeness":2.236803640893362}
+{"space":"home","titles":["Kitchen budget","Find a repair contact"],"label":"no","likeness":0.29135315573923853,"closeness":2.0948170401995085}
+{"space":"home","titles":["Fix the bedroom window","Buy foam strips"],"label":"strong","likeness":0.6626608582804053,"closeness":6.139680003946417,"reason":"both about window foam strips"}
+{"space":"home","titles":["Find a repair contact","Buy foam strips"],"label":"fine","likeness":0.6400101771944292,"closeness":5.331071546483184,"reason":"both about buying foam and finding a repair contact"}
+{"space":"home","titles":["Kitchen tiles","Buy foam strips"],"label":"no","likeness":0.371606981040447,"closeness":2.236872303175561}
+{"space":"home","titles":["Kitchen counter height","Buy foam strips"],"label":"no","likeness":0.3570141405077537,"closeness":2.480571006781933}
+{"space":"home","titles":["Kitchen budget","Buy foam strips"],"label":"no","likeness":0.32692888748058074,"closeness":2.0638023170110897}
+{"space":"home","titles":["Buy foam strips","Lighting the hallway"],"label":"no","likeness":0.355870109087185,"closeness":2.9584054716499706,"helps":0.4147061386796571}
+{"space":"home","titles":["Fix the bedroom window","Lighting the hallway"],"label":"no","likeness":0.32241871106297276,"closeness":2.4553937458655986}
+{"space":"home","titles":["Kitchen counter height","Lighting the hallway"],"label":"no","likeness":0.2884604121942379,"closeness":2.536691452930384,"helps":0.4570657230093761}
+{"space":"home","titles":["Kitchen tiles","Lighting the hallway"],"label":"no","likeness":0.27809055333838884,"closeness":2.4252379304477834,"helps":0.32186326149497857}
+{"space":"home","titles":["Buy foam strips","Where do the books go"],"label":"no","likeness":0.40245479485224017,"closeness":2.726955930617769}
+{"space":"home","titles":["Kitchen counter height","Where do the books go"],"label":"no","likeness":0.39488010724637845,"closeness":2.768999943687982}
+{"space":"home","titles":["Lighting the hallway","Where do the books go"],"label":"no","likeness":0.3068739099326942,"closeness":2.72463409807676,"helps":0.38363148203310926}
+{"space":"home","titles":["Kitchen tiles","Where do the books go"],"label":"no","likeness":0.29757135394601275,"closeness":1.8941501698178187}
+{"space":"home","titles":["Kitchen budget","Where do the books go"],"label":"no","likeness":0.27448798677470465,"closeness":2.208418940765624}
+{"space":"home","titles":["Find a repair contact","Where do the books go"],"label":"no","likeness":0.2691905798423141,"closeness":1.9421708740578993}
+{"space":"home","titles":["Fix the bedroom window","Where do the books go"],"label":"no","likeness":0.2650245461764246,"closeness":2.001020746451853}
+{"space":"home","titles":["Lighting the hallway","Lighting setup for the room"],"label":"strong","likeness":0.5193687662296256,"closeness":4.901064560040863,"helps":0.66212532434499,"reason":"both about warm lighting ideas"}
+{"space":"home","titles":["Where do the books go","Lighting setup for the room"],"label":"fine","likeness":0.46719310979929407,"closeness":4.9834874649070775,"helps":0.37278500514234025,"reason":"both about lighting and book storage"}
+{"space":"home","titles":["Buy foam strips","Lighting setup for the room"],"label":"no","likeness":0.44414543176813787,"closeness":3.3277533907286063,"helps":0.5814718625473267,"reason":"both about buying foam strips"}
+{"space":"home","titles":["Kitchen counter height","Lighting setup for the room"],"label":"no","likeness":0.41985227638239936,"closeness":2.8268004806984037}
+{"space":"home","titles":["Fix the bedroom window","Lighting setup for the room"],"label":"no","likeness":0.39654197688272347,"closeness":2.409520130495892}
+{"space":"home","titles":["Kitchen budget","Lighting setup for the room"],"label":"no","likeness":0.3831674344225606,"closeness":2.8990097168060673}
+{"space":"home","titles":["Find a repair contact","Lighting setup for the room"],"label":"no","likeness":0.3244205782453547,"closeness":2.0823994743923424}
+{"space":"home","titles":["Kitchen tiles","Lighting setup for the room"],"label":"no","likeness":0.2845949947597374,"closeness":2.0210609295750634}
+{"space":"home","titles":["Kitchen counter height","Kitchen measurements"],"label":"strong","likeness":0.5753771074668295,"closeness":5.598993306563589,"helps":0.5952750411433027,"reason":"both about raising the kitchen counter"}
+{"space":"home","titles":["Kitchen tiles","Kitchen measurements"],"label":"fine","likeness":0.4085833475880655,"closeness":3.973386144980558,"helps":0.17888176172153275}
+{"space":"home","titles":["Find a repair contact","Kitchen measurements"],"label":"no","likeness":0.4030765397845644,"closeness":2.2927936259185344}
+{"space":"home","titles":["Buy foam strips","Kitchen measurements"],"label":"no","likeness":0.3946067223693169,"closeness":2.2759955769489997}
+{"space":"home","titles":["Kitchen budget","Kitchen measurements"],"label":"fine","likeness":0.368789252751762,"closeness":3.8405336947121507,"helps":0.35451116909076463}
+{"space":"home","titles":["Fix the bedroom window","Kitchen measurements"],"label":"no","likeness":0.33390651078532874,"closeness":2.0546580421936462}
+{"space":"home","titles":["Where do the books go","Kitchen measurements"],"label":"no","likeness":0.3273259862234735,"closeness":2.3906069289754512}
+{"space":"home","titles":["Lighting setup for the room","Kitchen measurements"],"label":"no","likeness":0.2887868275315315,"closeness":2.3950449455397864}
+{"space":"home","titles":["Kitchen counter height","Raise the counter for the dishwasher"],"label":"strong","likeness":0.7019881042780826,"closeness":6.296162249127913,"helps":0.7877777917498614,"reason":"both about raising the counter"}
+{"space":"home","titles":["Kitchen measurements","Raise the counter for the dishwasher"],"label":"strong","likeness":0.47869188444540395,"closeness":5.100390356774522,"reason":"both about counter height for dishwasher"}
+{"space":"home","titles":["Kitchen budget","Raise the counter for the dishwasher"],"label":"strong","likeness":0.3622475906040866,"closeness":3.8161779360241677,"helps":0.488135137285012}
+{"space":"home","titles":["Kitchen tiles","Raise the counter for the dishwasher"],"label":"fine","likeness":0.3521895221511024,"closeness":3.679593919960893,"helps":0.3686894544007794}
+{"space":"home","titles":["Lighting setup for the room","Raise the counter for the dishwasher"],"label":"no","likeness":0.34685802096670737,"closeness":2.7444027264983406,"helps":0.09240242033202203}
+{"space":"home","titles":["Where do the books go","Raise the counter for the dishwasher"],"label":"no","likeness":0.31188480986026945,"closeness":2.4213340288732805}
+{"space":"home","titles":["Fix the bedroom window","Raise the counter for the dishwasher"],"label":"no","likeness":0.2856046685886822,"closeness":1.8664188792989358}
+{"space":"home","titles":["Buy foam strips","Raise the counter for the dishwasher"],"label":"no","likeness":0.2679559292979916,"closeness":1.7813374032814466}
+{"space":"life","titles":["Renew passport","Call dentist"],"label":"no","likeness":0.35987461007238203,"closeness":1.9183586631951084}
+{"space":"life","titles":["Call dentist","Mum's birthday watercolor course"],"label":"no","likeness":0.31468861244667795,"closeness":1.81414287518324}
+{"space":"life","titles":["Renew passport","Mum's birthday watercolor course"],"label":"no","likeness":0.26370518789524633,"closeness":1.4679302915501833}
+{"space":"life","titles":["Call dentist","Sleeping well after walks"],"label":"no","likeness":0.3359172203812333,"closeness":1.9656179916580119}
+{"space":"life","titles":["Mum's birthday watercolor course","Sleeping well after walks"],"label":"no","likeness":0.257626158210951,"closeness":1.954106054907966}
+{"space":"life","titles":["Renew passport","Sleeping well after walks"],"label":"no","likeness":0.25118594394423266,"closeness":1.3326858278373246}
+{"space":"life","titles":["Renew passport","Pattern of starting new things in January"],"label":"no","likeness":0.4270315291773037,"closeness":2.636687118061527}
+{"space":"life","titles":["Call dentist","Pattern of starting new things in January"],"label":"no","likeness":0.33759893303332206,"closeness":2.1326335360102275}
+{"space":"life","titles":["Sleeping well after walks","Pattern of starting new things in January"],"label":"no","likeness":0.3010101085112946,"closeness":2.4437108589820613}
+{"space":"life","titles":["Pattern of starting new things in January","Decide once, not every day"],"label":"fine","likeness":0.440025206084285,"closeness":4.519556544693194,"helps":0.367883690119155,"reason":"both about habit formation rules"}
+{"space":"life","titles":["Call dentist","Decide once, not every day"],"label":"no","likeness":0.384920974134489,"closeness":3.680789082628862,"helps":0.20930668263081115}
+{"space":"life","titles":["Sleeping well after walks","Decide once, not every day"],"label":"fine","likeness":0.37030803715822314,"closeness":3.133318981032475,"helps":0.25538844800840965}
+{"space":"life","titles":["Renew passport","Decide once, not every day"],"label":"no","likeness":0.3203567517728648,"closeness":1.7591684293840995}
+{"space":"life","titles":["Decide once, not every day","Walk after work without deciding"],"label":"strong","likeness":0.6585427396660231,"closeness":5.939186918919152,"reason":"both about habit building"}
+{"space":"life","titles":["Sleeping well after walks","Walk after work without deciding"],"label":"strong","likeness":0.6537620070934993,"closeness":6.0701266269643686,"helps":0.7672647553142866,"reason":"both about post-work walks"}
+{"space":"life","titles":["Pattern of starting new things in January","Walk after work without deciding"],"label":"fine","likeness":0.4087614637479683,"closeness":4.270559161850922,"helps":0.31334499550083084}
+{"space":"life","titles":["Call dentist","Walk after work without deciding"],"label":"no","likeness":0.3150679526188801,"closeness":2.7656043115076896,"helps":0.19109718994401567}
+{"space":"life","titles":["Renew passport","Walk after work without deciding"],"label":"no","likeness":0.30466825235492634,"closeness":1.7266915200325448}
+{"space":"life","titles":["Renew passport","Learn Spanish for Valencia trip"],"label":"fine","likeness":0.31488910222989125,"closeness":2.803598423897376,"helps":0.7195871309102828,"reason":"both about travel documents for Spain"}
+{"space":"life","titles":["Call dentist","Learn Spanish for Valencia trip"],"label":"no","likeness":0.3040252578583436,"closeness":1.826136486832357}
+{"space":"life","titles":["Learn Spanish for Valencia trip","Find a language exchange partner"],"label":"strong","likeness":0.7364608618104218,"closeness":6.350092918994577,"reason":"both about Spanish language partners"}
+{"space":"life","titles":["Call dentist","Find a language exchange partner"],"label":"no","likeness":0.33006788728682224,"closeness":1.897485168406775}
+{"space":"life","titles":["Renew passport","Find a language exchange partner"],"label":"no","likeness":0.32299958316313493,"closeness":1.8983230647476859}
+{"space":"life","titles":["Sleeping well after walks","Find a language exchange partner"],"label":"no","likeness":0.2816595598196031,"closeness":2.1051637886652577}
+{"space":"life","titles":["Walk after work without deciding","Find a language exchange partner"],"label":"no","likeness":0.2571571454838749,"closeness":2.3013034386129556,"helps":0.14647990134281938}
+{"space":"life","titles":["Find a language exchange partner","Attend language cafe"],"label":"strong","likeness":0.4843324917604688,"closeness":5.042576996522893,"helps":0.6938554313308289,"reason":"both about language exchange partners"}
+{"space":"life","titles":["Call dentist","Attend language cafe"],"label":"no","likeness":0.45205216356920797,"closeness":2.4604846351236187}
+{"space":"life","titles":["Learn Spanish for Valencia trip","Attend language cafe"],"label":"strong","likeness":0.4136865767051517,"closeness":4.535040122350761,"helps":0.8292482621907722,"reason":"both about Spanish at the library"}
+{"space":"life","titles":["Decide once, not every day","Attend language cafe"],"label":"no","likeness":0.3862229137179641,"closeness":3.2353335320749332,"helps":0.09799211098212053}
+{"space":"life","titles":["Renew passport","Attend language cafe"],"label":"no","likeness":0.38414711776964783,"closeness":2.3403455767486014}
+{"space":"life","titles":["Walk after work without deciding","Attend language cafe"],"label":"no","likeness":0.35788334431549107,"closeness":3.7955535661566926,"helps":0.2549130326658409}
+{"space":"life","titles":["Mum's birthday watercolor course","Attend language cafe"],"label":"no","likeness":0.35286057192944853,"closeness":3.1446607030860054,"helps":0.40914123619618903}
+{"space":"life","titles":["Sleeping well after walks","Attend language cafe"],"label":"no","likeness":0.33559835070897315,"closeness":2.8913141289716906,"helps":0.28896793007758037}
+{"space":"life","titles":["Sleeping well after walks","Two evenings with nothing in them"],"label":"no","likeness":0.4602618725851002,"closeness":4.320644131133203,"helps":0.5180153413263426}
+{"space":"life","titles":["Attend language cafe","Two evenings with nothing in them"],"label":"no","likeness":0.43708870077236434,"closeness":3.8376932150702094,"helps":0.3136174670121187}
+{"space":"life","titles":["Pattern of starting new things in January","Two evenings with nothing in them"],"label":"fine","likeness":0.4190471817045174,"closeness":4.186373579057117,"helps":0.5035443839507242}
+{"space":"life","titles":["Walk after work without deciding","Two evenings with nothing in them"],"label":"no","likeness":0.40368623640639456,"closeness":4.357263091929369,"helps":0.5183456936511572,"reason":"both about walking after work"}
+{"space":"life","titles":["Decide once, not every day","Two evenings with nothing in them"],"label":"no","likeness":0.3831053892525674,"closeness":3.5366812093143443,"helps":0.29029802663734083}
+{"space":"life","titles":["Find a language exchange partner","Two evenings with nothing in them"],"label":"no","likeness":0.3421051094386136,"closeness":2.793620037081121,"helps":0.2604081993865237}
+{"space":"life","titles":["Mum's birthday watercolor course","Two evenings with nothing in them"],"label":"no","likeness":0.3134239314805785,"closeness":3.5543151596355305,"helps":0.3345715249628516}
+{"space":"life","titles":["Call dentist","Two evenings with nothing in them"],"label":"no","likeness":0.30212962308771,"closeness":2.6880323089471947,"helps":0.2563131163037429}
+{"space":"life","titles":["Learn Spanish for Valencia trip","Eating out costs 400 a month"],"label":"strong","likeness":0.46632902682738114,"closeness":5.03985327950412,"helps":0.7680054520903978,"reason":"both about money for the trip"}
+{"space":"life","titles":["Find a language exchange partner","Eating out costs 400 a month"],"label":"no","likeness":0.42414535919142915,"closeness":4.79577829073302,"helps":0.17912108832759388}
+{"space":"life","titles":["Two evenings with nothing in them","Eating out costs 400 a month"],"label":"no","likeness":0.3403529190615231,"closeness":4.036604988541516,"helps":0.4885807797790416}
+{"space":"life","titles":["Attend language cafe","Eating out costs 400 a month"],"label":"no","likeness":0.31859801897974593,"closeness":2.9265182914652064,"helps":0.2992374383679386}
+{"space":"life","titles":["Call dentist","Eating out costs 400 a month"],"label":"no","likeness":0.3042530174428252,"closeness":2.102544144478738}
+{"space":"life","titles":["Renew passport","Eating out costs 400 a month"],"label":"fine","likeness":0.28391681723636214,"closeness":2.2017084734668875}
+{"space":"life","titles":["Mum's birthday watercolor course","Eating out costs 400 a month"],"label":"no","likeness":0.25274239790958547,"closeness":2.5756925714122554,"helps":0.16921643183372242}
+{"space":"life","titles":["Eating out costs 400 a month","Cook on Sunday for three days"],"label":"strong","likeness":0.6514865656052853,"closeness":6.0030604905405145,"reason":"both about cutting eating out costs"}
+{"space":"life","titles":["Two evenings with nothing in them","Cook on Sunday for three days"],"label":"no","likeness":0.4460780524342438,"closeness":4.0987520483570545,"helps":0.44293959413781164}
+{"space":"life","titles":["Attend language cafe","Cook on Sunday for three days"],"label":"no","likeness":0.4305672633830768,"closeness":2.777680281277084}
+{"space":"life","titles":["Call dentist","Cook on Sunday for three days"],"label":"no","likeness":0.3571259123344621,"closeness":2.187646699631458}
+{"space":"life","titles":["Decide once, not every day","Cook on Sunday for three days"],"label":"no","likeness":0.3439295802017238,"closeness":2.7022197487099}
+{"space":"life","titles":["Sleeping well after walks","Cook on Sunday for three days"],"label":"no","likeness":0.34159095762431063,"closeness":2.2935325667585094}
+{"space":"life","titles":["Find a language exchange partner","Cook on Sunday for three days"],"label":"no","likeness":0.3130891458484449,"closeness":2.3336580065958787}
+{"space":"life","titles":["Mum's birthday watercolor course","Cook on Sunday for three days"],"label":"no","likeness":0.2972328165074132,"closeness":2.435750302603994}
+{"space":"life","titles":["Decide once, not every day","Talk to Nina more"],"label":"strong","likeness":0.4279511111878107,"closeness":4.292581525388697,"helps":0.5044992277909415,"reason":"both about habits book advice"}
+{"space":"life","titles":["Sleeping well after walks","Talk to Nina more"],"label":"no","likeness":0.4119569699805424,"closeness":3.172838824225368,"helps":0.21863096341687216}
+{"space":"life","titles":["Two evenings with nothing in them","Talk to Nina more"],"label":"no","likeness":0.39906653481922527,"closeness":4.234629389525759,"helps":0.6685924108423227,"reason":"both about Nina and the calendar"}
+{"space":"life","titles":["Walk after work without deciding","Talk to Nina more"],"label":"no","likeness":0.38602381990323514,"closeness":4.037027112716233,"helps":0.42880339054869354}
+{"space":"life","titles":["Attend language cafe","Talk to Nina more"],"label":"no","likeness":0.3678879479549003,"closeness":2.8824747334332765,"helps":0.6110051548135137}
+{"space":"life","titles":["Find a language exchange partner","Talk to Nina more"],"label":"no","likeness":0.3229343359308546,"closeness":2.667725190329099,"helps":0.42825783691808766}
+{"space":"life","titles":["Pattern of starting new things in January","Talk to Nina more"],"label":"no","likeness":0.30626676825464644,"closeness":3.054921965104321,"helps":0.47430536099298026}
+{"space":"life","titles":["Learn Spanish for Valencia trip","Talk to Nina more"],"label":"no","likeness":0.30541757256913216,"closeness":2.5437657714238924,"helps":0.2510048122904074}
+{"space":"life","titles":["Sleeping well after walks","Do long calls with people I miss"],"label":"strong","likeness":0.5496145384912735,"closeness":5.327791894494725,"helps":0.5942199996219419,"reason":"both about walking with missed people"}
+{"space":"life","titles":["Two evenings with nothing in them","Do long calls with people I miss"],"label":"no","likeness":0.5096007766063884,"closeness":4.799701400164725,"helps":0.5036692330424324}
+{"space":"life","titles":["Talk to Nina more","Do long calls with people I miss"],"label":"strong","likeness":0.47831104633645694,"closeness":4.709996763496402,"helps":0.7283784716999047,"reason":"both about long calls with Nina"}
+{"space":"life","titles":["Call dentist","Do long calls with people I miss"],"label":"no","likeness":0.4512518212685717,"closeness":2.597488584069152}
+{"space":"life","titles":["Walk after work without deciding","Do long calls with people I miss"],"label":"fine","likeness":0.40954042156811826,"closeness":4.341229440624921,"helps":0.6573899779687569}
+{"space":"life","titles":["Cook on Sunday for three days","Do long calls with people I miss"],"label":"no","likeness":0.39816810319372087,"closeness":2.432334255976345}
+{"space":"life","titles":["Find a language exchange partner","Do long calls with people I miss"],"label":"no","likeness":0.38511795996715575,"closeness":3.2936387350205294,"helps":0.22366102160185972}
+{"space":"life","titles":["Attend language cafe","Do long calls with people I miss"],"label":"no","likeness":0.38245792579423604,"closeness":2.567153026507237}
+{"space":"life","titles":["Do long calls with people I miss","Make a list of people to call"],"label":"strong","likeness":0.4956387448875582,"closeness":4.864714308793761,"helps":0.6614933130529121,"reason":"both about calls for missed people"}
+{"space":"life","titles":["Talk to Nina more","Make a list of people to call"],"label":"fine","likeness":0.4788237898657528,"closeness":5.123117438564958,"helps":0.7637822998940615,"reason":"both about Nina and her habits"}
+{"space":"life","titles":["Call dentist","Make a list of people to call"],"label":"no","likeness":0.43920057199240653,"closeness":3.7400810386257124,"helps":0.3958192861776356}
+{"space":"life","titles":["Find a language exchange partner","Make a list of people to call"],"label":"no","likeness":0.3895676507428737,"closeness":3.823667990870607,"helps":0.6818440690406611,"reason":"both about people to call or partner"}
+{"space":"life","titles":["Attend language cafe","Make a list of people to call"],"label":"no","likeness":0.3778188038061643,"closeness":2.962471627720783,"helps":0.49153065034831733}
+{"space":"life","titles":["Learn Spanish for Valencia trip","Make a list of people to call"],"label":"no","likeness":0.29514320469977107,"closeness":3.110791555008472,"helps":0.24950050168563276}
+{"space":"life","titles":["Two evenings with nothing in them","Make a list of people to call"],"label":"no","likeness":0.28963877165520413,"closeness":3.596344441004749,"helps":0.4195627482162172}
+{"space":"life","titles":["Renew passport","Make a list of people to call"],"label":"no","likeness":0.2850891548488418,"closeness":2.234581939911242}
+{"space":"life","titles":["Talk to Nina more","Send Nina the soup recipe"],"label":"strong","likeness":0.45311558133402374,"closeness":4.763062882924212,"helps":0.5216908497438868,"reason":"both about Nina's soup recipe and habits book"}
+{"space":"life","titles":["Make a list of people to call","Send Nina the soup recipe"],"label":"fine","likeness":0.4440025240746005,"closeness":4.321193265602767,"helps":0.7036006484666307,"reason":"both about Nina and others"}
+{"space":"life","titles":["Mum's birthday watercolor course","Send Nina the soup recipe"],"label":"no","likeness":0.34341041484124124,"closeness":2.7444377307657026,"helps":0.0603227066438448}
+{"space":"life","titles":["Cook on Sunday for three days","Send Nina the soup recipe"],"label":"fine","likeness":0.29659990664835595,"closeness":3.232155051270971,"helps":0.3910328760991055}
+{"space":"life","titles":["Learn Spanish for Valencia trip","Send Nina the soup recipe"],"label":"no","likeness":0.2792150992415682,"closeness":2.216607720832046}
+{"space":"life","titles":["Do long calls with people I miss","Send Nina the soup recipe"],"label":"no","likeness":0.27015967883149455,"closeness":2.0421936075034326}
+{"space":"life","titles":["Find a language exchange partner","Send Nina the soup recipe"],"label":"no","likeness":0.2614936418690319,"closeness":2.051603327550685}
+{"space":"life","titles":["Do long calls with people I miss","Walking phone club"],"label":"strong","likeness":0.6178232144174548,"closeness":5.669032094547312,"helps":0.788205551312936,"reason":"both about walking phone calls"}
+{"space":"life","titles":["Sleeping well after walks","Walking phone club"],"label":"strong","likeness":0.5526203006906509,"closeness":5.16032458200009,"helps":0.5509235564842694,"reason":"both about walking"}
+{"space":"life","titles":["Walk after work without deciding","Walking phone club"],"label":"strong","likeness":0.5212687799230861,"closeness":5.292448814258133,"helps":0.6084938506229269,"reason":"both about walking after work"}
+{"space":"life","titles":["Make a list of people to call","Walking phone club"],"label":"fine","likeness":0.4702265942389013,"closeness":4.236781364794693,"helps":0.5037889436444589}
+{"space":"life","titles":["Talk to Nina more","Walking phone club"],"label":"fine","likeness":0.42338027262540096,"closeness":3.800765415699595,"helps":0.5668080688672692}
+{"space":"life","titles":["Call dentist","Walking phone club"],"label":"no","likeness":0.4037441294401153,"closeness":2.3674242857308294}
+{"space":"life","titles":["Two evenings with nothing in them","Walking phone club"],"label":"no","likeness":0.38238594111568996,"closeness":3.37371474198562,"helps":0.3925502317268358}
+{"space":"life","titles":["Attend language cafe","Walking phone club"],"label":"no","likeness":0.3732793021165337,"closeness":3.0590444105686805,"helps":0.3194586579811934}
