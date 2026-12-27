@@ -135,10 +135,12 @@ test("a todo is checked off at once, however long it takes to save", async ({ ap
   await app.open();
   await app.dump("I need to call the dentist.");
   await app.node("I need to call the dentist").click();
-  // It never answers.
+  // It never answers. The promises are kept, because Electron reports an error for one that is
+  // cleaned up from memory, and then the box is right to change back.
   await app.electron.evaluate(({ ipcMain }) => {
+    const waiting: unknown[] = [];
     ipcMain.removeHandler("updateNode");
-    ipcMain.handle("updateNode", () => new Promise(() => {}));
+    ipcMain.handle("updateNode", () => new Promise((resolve) => waiting.push(resolve)));
   });
   await app.panel.getByRole("checkbox", { name: "Done" }).check();
   await expect(app.panel.getByRole("checkbox", { name: "Done" })).toBeChecked();
