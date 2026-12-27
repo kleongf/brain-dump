@@ -211,11 +211,17 @@ test("the Claude app gets an extension that works", async ({ app, other }) => {
   await app.page.keyboard.press("Meta+,");
   await allow(app, "Overall");
   await app.electron.evaluate(({ shell }) => {
-    shell.openPath = (path) => Promise.resolve(path.endsWith(".mcpb") ? "" : "Wrong file");
+    shell.openPath = (path) => {
+      (globalThis as { opened?: string }).opened = path;
+      return Promise.resolve("");
+    };
   });
   await app.page.getByRole("button", { name: "Add to Claude" }).click();
   const file = join(app.dataFolder, "extension/Brain Dump.mcpb");
-  await expect.poll(() => existsSync(file)).toBe(true);
+  // The file is there a moment earlier, and what comes below must not reach this first click.
+  await expect
+    .poll(() => app.electron.evaluate(() => (globalThis as { opened?: string }).opened))
+    .toBe(file);
 
   const folder = join(app.dataFolder, "installed");
   execFileSync("unzip", ["-q", file, "-d", folder]);
