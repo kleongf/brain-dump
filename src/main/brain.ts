@@ -96,6 +96,9 @@ const PATIENCE_MS = 150;
 
 const NOTHING_FOUND = "Nothing here is about that yet.";
 
+/** Only for the lab. */
+export const onRated: { tell?: (idea: Seen, rated: object[]) => void } = {};
+
 /** Turns dumps into graphs, and answers questions about them. */
 export class Brain {
   private readonly turns = new Turns();
@@ -505,6 +508,15 @@ export class Brain {
       const isSame = await this.isSame(server, idea, candidate, likeness, signal);
       return { ...rating, candidate, isSame };
     });
+    onRated.tell?.(
+      idea,
+      rated.map(({ candidate, isSame, ...rating }) => ({
+        ...rating,
+        isSame,
+        title: candidate.title,
+        about: candidate.about ?? null,
+      })),
+    );
     const twin = rated.find(({ isSame }) => isSame);
     const chosen = chooseLinks(rated.filter((one) => one !== twin));
     const links = await this.forEach(chosen, signal, async (server, { candidate }) => {
