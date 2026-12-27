@@ -152,6 +152,25 @@ describe("spaces", () => {
     expect(reasons(store.getGraph(null))).toEqual(["like b"]);
   });
 
+  test("a link that only helps is still one after a move and back", () => {
+    const space = store.createSpace("Garden");
+    dump([plan("a"), plan("b", { links: [{ to: "a", reason: "alike" }] })]);
+    dump([plan("c", { links: [{ to: idOf("a"), reason: "for it", helps: true }] })]);
+    const helping = (spaceId: string | null) => {
+      const ids = store.listHelping(spaceId);
+      return store.getGraph(spaceId).edges.flatMap((e) => (ids.includes(e.id) ? [e.reason] : []));
+    };
+    expect(helping(null)).toEqual(["for it"]);
+    const { id } = store.moveNodes([idOf("a")], space.id);
+    expect(store.addLinks(idOf("c"), null, [{ to: idOf("b"), reason: "too", helps: true }])).toBe(
+      1,
+    );
+    expect([helping(null), helping(space.id)]).toEqual([["too"], []]);
+    store.undoMove(id);
+    expect(store.getGraph(null).edges).toHaveLength(3);
+    expect(helping(null).sort()).toEqual(["for it", "too"]);
+  });
+
   test("an idea whose space is gone comes back to the overall graph", () => {
     const [from, to] = [store.createSpace("From"), store.createSpace("To")];
     dump([plan("a")], from.id);
@@ -216,6 +235,13 @@ describe("finding", () => {
     expect(store.withoutTopicVector(9).map(({ id }) => id)).toEqual([tune, photos]);
   });
 
+  test("ideas about one thing are found in their space", () => {
+    const space = store.createSpace("Podcast");
+    dump([plan("blankets", { about: "Podcast" }), plan("dentist", { about: "Dentist" })]);
+    dump([plan("tune", { about: "Podcast" })], space.id);
+    expect(store.idsAbout("podcast", null)).toEqual([idOf("blankets")]);
+  });
+
   test("where ideas lie is remembered", () => {
     dump([plan("one")]);
     store.savePlaces({ [idOf("one")]: [1, -2.5, 3], gone: [0, 0, 0] });
@@ -237,6 +263,7 @@ test("after a crash, dumps wait again and questions do not", () => {
 });
 
 const WITHOUT_LOOKS = `
+  ALTER TABLE edges DROP COLUMN helps;
   DROP TABLE jobs; DROP TABLE making;
   DROP TABLE findings; DROP TABLE looks; DROP TABLE look_off; DROP TRIGGER nodes_removed_findings;
   DROP TABLE findings_fts;`;
@@ -373,6 +400,7 @@ describe("looking things up", () => {
     const before = new DatabaseSync(path);
     before.exec(`
       DROP TABLE look_off; DROP TABLE jobs; DROP TABLE making;
+      ALTER TABLE edges DROP COLUMN helps;
       CREATE TABLE look_alone (space TEXT PRIMARY KEY) STRICT;
       PRAGMA user_version = 6;
     `);

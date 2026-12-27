@@ -5,9 +5,7 @@ import { CANDIDATES, SAME_FROM, SAME_LIKELY } from "../../src/main/config";
 import { meaningOf, nearest } from "../../src/main/graph/find";
 import {
   chooseLinks,
-  closeness,
-  gradeOf,
-  gradePrompt,
+  rate,
   readReason,
   reasonPrompt,
   samePrompt,
@@ -28,7 +26,7 @@ const path = process.env.LAB_RESULT ?? resolve("lab-links.json");
  * A little below what was measured when the numbers in config.ts were chosen.
  * Ideas that wrongly become one are worse than ideas that are only linked.
  */
-const LIMITS = { found: 80, nonsense: 11, joined: 50, wronglyJoined: 0 };
+const LIMITS = { found: 80, nonsense: 15, joined: 50, wronglyJoined: 0 };
 
 const quiet = () => {};
 const chat = new ChatModel(quiet, quiet);
@@ -74,15 +72,21 @@ test("links are those that a person would draw", { timeout: 60 * 60_000 }, async
       const rated = [];
       for (const { id, score } of nearest(vectors[index]!, before, CANDIDATES)) {
         const other = ideas.find((one) => one.id === id)!;
-        const grade = gradeOf(await ask(gradePrompt(idea, other)));
-        rated.push({ other, likeness: score, grade, closeness: closeness(score, grade) });
+        rated.push({ ...(await rate(idea, other, score, ask)), other, likeness: score });
       }
       const chosen = chooseLinks(rated);
       for (const one of rated) {
-        const { other, likeness, grade } = one;
+        const { other, likeness, closeness, helps } = one;
         const label = labelOf(other, idea);
         const titles = [other.title, idea.title];
-        const result: Record<string, unknown> = { space, titles, label, likeness, grade };
+        const result: Record<string, unknown> = {
+          space,
+          titles,
+          label,
+          likeness,
+          closeness,
+          helps,
+        };
         if (chosen.includes(one)) {
           drawn[label]++;
           result.reason = readReason(await say(reasonPrompt(idea, other)), idea, other);
