@@ -67,8 +67,6 @@ function Search() {
       if (!current) return;
       wasInList.current = !!list.current?.contains(document.activeElement);
       setFound({ query: wanted, where, results });
-      if (hurry.current && results[0]) choose(results[0].node);
-      hurry.current = false;
     }, showError);
     return () => {
       current = false;
@@ -84,6 +82,13 @@ function Search() {
 
   const { results } = found;
   const isCurrent = found.query === query.trim() && found.where === where;
+
+  // Not when the results come, because Enter can still be pressed before they are on screen.
+  useEffect(() => {
+    if (!hurry.current || !isCurrent) return;
+    hurry.current = false;
+    if (results[0]) choose(results[0].node);
+  }, [results, isCurrent]);
 
   const buttons = () => [...(list.current?.querySelectorAll("button") ?? [])];
   /** Up from the first one leads back to the text. */

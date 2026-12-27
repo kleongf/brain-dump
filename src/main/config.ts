@@ -118,3 +118,20 @@ export const MAX_FILE_TOKENS = 2_000;
  * long, and twice as long each time after that. */
 export const TRY_AGAIN_MS = 15 * 60_000;
 export const TRY_AGAIN_AT_MOST_MS = 4 * 60 * 60_000;
+
+/** Someone who was away for this long gets to see what is new. */
+export const AWAY_MS = 4 * 60 * 60_000;
+/** The last dumps are those from so long before the newest one. Older ideas are
+ * those that did not come up or change since then. */
+export const LATELY_MS = 3 * 24 * 60 * 60_000;
+/** How many older ideas come back at a time, and how long each then stays away. */
+export const BRING_BACK = 3;
+export const NOT_AGAIN_MS = 30 * 24 * 60 * 60_000;
+/**
+ * Not every link is worth coming back for. A pair has to be this alike, and more
+ * so if one of the two is only a name, because the model then guesses what it
+ * means. From two runs of tests/real/news.spec.ts: below this, most pairs share
+ * a word and not much more, and names alone go wrong up to 0.54.
+ */
+export const BACK_FROM = 0.48;
+export const BACK_FROM_NAME = 0.6;

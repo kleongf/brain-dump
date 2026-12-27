@@ -252,6 +252,33 @@ const MIGRATIONS = [
     auto INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  -- Null for those from before this was kept.
+  ALTER TABLE findings ADD COLUMN created_at INTEGER;
+
+  -- When the user was here. There is only one row.
+  CREATE TABLE visit (
+    only INTEGER PRIMARY KEY CHECK (only = 1),
+    -- When they came back after being away for a while, and when they had left
+    -- before that. Null if they never were away for long.
+    began_at INTEGER,
+    since INTEGER,
+    left_at INTEGER NOT NULL
+  ) STRICT;
+  -- Nothing says when they last used an older version, but their last dump comes close.
+  INSERT INTO visit (only, left_at) SELECT 1, max(created_at) FROM entries HAVING count(*) > 0;
+
+  -- Older ideas that were shown again, and the recent ones that they fit.
+  CREATE TABLE brought_back (
+    node_id TEXT PRIMARY KEY REFERENCES nodes (id) ON DELETE CASCADE,
+    -- Null if it is gone. The older one still does not come back too soon.
+    beside_id TEXT REFERENCES nodes (id) ON DELETE SET NULL,
+    reason TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    -- The began_at of that visit.
+    at INTEGER NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** What a look came to. */
@@ -289,6 +316,13 @@ export interface TopicToName {
   titles: string[];
   /** What each of its ideas is about. */
   abouts: (string | null)[];
+}
+
+/** A link between an older idea and one that came up lately. */
+export interface OldLink {
+  id: string;
+  beside: string;
+  reason: string;
 }
 
 /** An idea of which nobody asked yet what it is about. */
@@ -1117,8 +1151,8 @@ export class BrainStore {
       for (const { text, sentence, title, address } of findings) {
         // Also not if the user took it out.
         this.run(
-          `INSERT INTO findings (id, node_id, look_id, text, sentence, title, address)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+          `INSERT INTO findings (id, node_id, look_id, text, sentence, title, address, created_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
            WHERE NOT EXISTS (SELECT 1 FROM findings WHERE node_id = ?2 AND sentence = ?5)`,
           randomUUID(),
           nodeId,
@@ -1127,6 +1161,7 @@ export class BrainStore {
           sentence,
           title,
           address,
+          Date.now(),
         );
       }
       this.indexFindings(nodeId);
@@ -1309,10 +1344,120 @@ export class BrainStore {
     );
   }
 
+  // ── since the last visit ────────────────────────────
+
+  getVisit(): { at: number; since: number } | null {
+    const row = this.get("SELECT * FROM visit WHERE began_at IS NOT NULL");
+    return row ? { at: row.began_at as number, since: row.since as number } : null;
+  }
+
+  /** Returns whether they were away for at least so long. */
+  arrive(now: number, away: number): boolean {
+    const isBack =
+      this.run(
+        "UPDATE visit SET began_at = ?1, since = left_at WHERE left_at <= ?1 - ?2",
+        now,
+        away,
+      ) > 0;
+    this.leave(now);
+    return isBack;
+  }
+
+  leave(now: number): void {
+    this.run(
+      "INSERT INTO visit (only, left_at) VALUES (1, ?1) ON CONFLICT DO UPDATE SET left_at = ?1",
+      now,
+    );
+  }
+
+  /**
+   * Links that the model drew between ideas from the last dumps and older ones.
+   * Those that the user drew are no news to them. An idea from a file or a web
+   * page is somebody else's, so it does not come back.
+   */
+  listOldLinks(lately: number, shownBefore: number): OldLink[] {
+    return this.all(
+      `WITH last AS (SELECT max(created_at) - ?1 AS start FROM entries
+         WHERE kind = 'dump' AND status = 'done'),
+       recent AS (SELECT DISTINCT node_id FROM passages JOIN entries ON entries.id = entry_id
+         WHERE created_at >= (SELECT start FROM last)),
+       pairs AS (
+         SELECT a AS id, b AS beside, reason FROM edges WHERE by = 'model' AND b IN recent
+         UNION ALL
+         SELECT b, a, reason FROM edges WHERE by = 'model' AND a IN recent)
+       SELECT pairs.* FROM pairs JOIN nodes ON nodes.id = pairs.id
+       WHERE updated_at < (SELECT start FROM last)
+         AND kind IN ('idea', 'question', 'todo') AND done = 0
+         AND NOT EXISTS (SELECT 1 FROM brought_back WHERE node_id = nodes.id AND at > ?2)
+         AND NOT EXISTS (SELECT 1 FROM entries WHERE id = nodes.entry_id AND source IS NOT NULL)
+       ORDER BY nodes.rowid`,
+      lately,
+      shownBefore,
+    ) as unknown as OldLink[];
+  }
+
+  saveBroughtBack(at: number, links: OldLink[]): void {
+    this.together(() => {
+      links.forEach(({ id, beside, reason }, position) => {
+        this.run(
+          `INSERT OR REPLACE INTO brought_back (node_id, beside_id, reason, position, at)
+           VALUES (?, ?, ?, ?, ?)`,
+          id,
+          beside,
+          reason,
+          position,
+          at,
+        );
+      });
+    });
+  }
+
+  /** Those of one visit, best first. */
+  listBroughtBack(at: number): OldLink[] {
+    return this.all(
+      `SELECT node_id AS id, beside_id AS beside, reason FROM brought_back
+       WHERE at = ? AND beside_id IS NOT NULL ORDER BY position`,
+      at,
+    ) as unknown as OldLink[];
+  }
+
+  /** Ideas with something from the web that is newer than this, the newest first. */
+  listFoundSince(since: number): { id: string; findings: string[] }[] {
+    return this.all(
+      `SELECT node_id, json_group_array(id) AS findings FROM findings
+       WHERE created_at > ? AND removed = 0 GROUP BY node_id ORDER BY max(created_at) DESC`,
+      since,
+    ).map((row) => ({
+      id: row.node_id as string,
+      findings: JSON.parse(row.findings as string) as string[],
+    }));
+  }
+
+  /** What was made since then, the newest first, and the idea that it is for. */
+  listMadeSince(since: number): { id: string; madeFor: string | null }[] {
+    return this.all(
+      `SELECT nodes.id, jobs.node_id AS madeFor FROM jobs JOIN nodes ON nodes.id = made_id
+       WHERE nodes.created_at > ? ORDER BY nodes.rowid DESC`,
+      since,
+    ) as { id: string; madeFor: string | null }[];
+  }
+
+  /** Ideas for which something waits for the user's OK, the oldest first. */
+  listAsking(): string[] {
+    return this.all(
+      "SELECT node_id FROM jobs WHERE status = 'asking' AND node_id IS NOT NULL ORDER BY rowid",
+    ).map((row) => row.node_id as string);
+  }
+
   // ── finding ideas ───────────────────────────────────
 
   saveVector(nodeId: string, vector: Float32Array): void {
     this.run("INSERT OR REPLACE INTO vectors VALUES (?, ?)", nodeId, toBytes(vector));
+  }
+
+  getVector(nodeId: string): Float32Array | null {
+    const row = this.get("SELECT * FROM vectors WHERE node_id = ?", nodeId);
+    return row ? toVector(row).vector : null;
   }
 
   /** Of one space, or with undefined, of all of them. */

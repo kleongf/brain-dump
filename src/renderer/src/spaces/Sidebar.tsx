@@ -1,6 +1,6 @@
 import type { SpaceId } from "@shared/types";
 import clsx from "clsx";
-import { Orbit, PanelLeft, Plus, Search, Settings } from "lucide-react";
+import { Orbit, PanelLeft, Plus, Search, Settings, Sunrise } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { iconButton } from "../components/buttons";
 import { UpdateCard } from "../components/Updates";
@@ -8,7 +8,9 @@ import { showError } from "../errors";
 import { useKeys } from "../shortcuts";
 import {
   createSpace,
+  hasNews,
   openSpace,
+  setNewsOpen,
   setSearchOpen,
   setSettingsOpen,
   setSidebarOpen,
@@ -26,6 +28,8 @@ export default function Sidebar() {
   const spaces = useStore((state) => state.spaces);
   const spaceId = useStore((state) => state.spaceId);
   const settingsOpen = useStore((state) => state.settingsOpen);
+  const isNews = useStore((state) => hasNews(state.news));
+  const newsOpen = useStore((state) => state.newsOpen && !state.settingsOpen);
   const sidebarKeys = useKeys("sidebar");
   const searchKeys = useKeys("search");
   const newSpaceKeys = useKeys("newSpace");
@@ -63,10 +67,15 @@ export default function Sidebar() {
       <Row icon={<Search size={15} />} title={searchKeys} onClick={() => setSearchOpen(true)}>
         Find ideas
       </Row>
+      {isNews && (
+        <Row icon={<Sunrise size={15} />} active={newsOpen} onClick={() => setNewsOpen(!newsOpen)}>
+          Since last time
+        </Row>
+      )}
       <DropTarget spaceId={null}>
         <Row
           icon={<Orbit size={15} />}
-          active={spaceId === null && !settingsOpen}
+          active={spaceId === null && !settingsOpen && !newsOpen}
           onClick={() => void openSpace(null).catch(showError)}
         >
           Overall
