@@ -1,6 +1,6 @@
 # Brain Dump
 
-An Electron app for one person's Mac. You talk, type, or add files. A local model turns that into a graph of linked ideas, which you explore in 3D. Nothing leaves the Mac, except search words, unless the user turns off that new ideas are looked up. Based on [local-voice-assistant](https://github.com/kleongf/local-voice-assistant), whose conventions apply here too.
+An Electron app for one person's Mac. You talk, type, or add files. A local model turns that into a graph of linked ideas, which you explore in 3D. Nothing leaves the Mac, except search words, unless the user turns off that new ideas are looked up, and what the user lets other AI apps read. Based on [local-voice-assistant](https://github.com/kleongf/local-voice-assistant), whose conventions apply here too.
 
 ## How it fits together
 
@@ -16,6 +16,7 @@ An Electron app for one person's Mac. You talk, type, or add files. A local mode
 - `src/main/visits.ts` knows when the user was last here. After four hours or more, the window opens the page "Since you were last here" (`src/renderer/src/news`) in place of the graph, if there is something on it: what the app wants to ask, what it made and found meanwhile, and up to three older ideas. Those come from the links that the model drew between the last dumps and ideas that nobody touched for days, so no model has to run for it, and the page can say why each one fits. `graph/back.ts` picks the best, and leaves out those that are only a little alike, because about a third of the first ones that came back did not fit. An idea that was shown stays away for a month.
 - Models run as Python processes (`python/`), which speak JSON lines. `src/main/models.ts` keeps them alive.
 - The 3D view (`src/renderer/src/graph/GraphScene.ts`) is plain three.js, with d3-force-3d for where ideas go (`layout.ts`). It draws only after something calls `wake`, and `data-drawing` says whether it is still moving, which is what tests wait for. Ideas with a saved place are drawn back to it, so the graph stays familiar. In a large graph, only the ideas around a new one move. The name of an idea becomes an element when it could be shown for the first time. Ideas are balls or Platonic solids (`solids.ts`), as chosen in the settings. Both are painted on flat squares by the graphics card, in one go.
+- `src/main/apps/` lets other AI apps look up ideas, and never change them. The other app starts `server.ts`, a small program that speaks the Model Context Protocol and knows no ideas. It passes each question on through a socket in the data folder (`door.ts`), and `reader.ts` answers. So the app alone decides what is read, only in the spaces that the user chose, which are none at first. What was handed out is written down first (`reads.ts`), and shown in the settings. Ideas from web pages and files are marked as such, because the other app might follow orders in them. `tools.ts` has what can be asked for. A program from an older version may still be running, so only add to it. On a Mac, the program runs in Electron's helper and not in the app itself, or an update could not tell whether the new version runs.
 - `src/main/updates.ts` replaces the installed app with the newest release on GitHub, because Electron's own updater needs an Apple developer ID. `swap.ts` puts the old version and its ideas back if the new one does not start. `build/release.sh` makes a release, and takes what is new from the commit titles, so write them for the person who uses the app.
 - The window keeps its state in `src/renderer/src/store.ts`. The main process is the only one that writes data. The window asks, and then hears about the change through an event.
 
@@ -30,6 +31,7 @@ Folders are split so that several sessions can work at the same time. Stay in yo
 | `src/renderer/src/spaces` | Sidebar, search, list |
 | `src/renderer/src/news`, `src/main/visits.ts` | What is new since the last visit |
 | `src/renderer/src/export`, `src/main/export.ts` | Export |
+| `src/main/apps`, `src/renderer/src/components/OtherApps.tsx` | What other AI apps can read |
 | `src/main/graph`, `src/main/make`, `src/main/brain.ts`, `python`, `tests/trial` | From dump to graph, and trying it with the real model |
 
 Work on a branch. Rebase on `main` often. Something is ready when `npm run check` passes.

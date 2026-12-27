@@ -100,6 +100,30 @@ for (const colorScheme of ["light", "dark"] as const) {
     website.close();
   });
 
+  test(`what other apps have read is readable in the ${colorScheme} theme`, async ({
+    app,
+  }, info) => {
+    const ideas = [{ id: "1", title: "Grow tomatoes on the balcony" }];
+    const reads = [
+      { id: "b", app: "Claude", at: Date.now(), asked: "Ideas about “tomatoes”", ideas },
+      { id: "a", app: "Claude", at: 1, asked: "Which spaces and topics there are", ideas: [] },
+    ];
+    await writeFile(join(app.dataFolder, "app-reads.json"), JSON.stringify(reads));
+    await app.open();
+    await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await app.newSpace("Kitchen");
+    await app.page.keyboard.press("Meta+,");
+    const part = app.page.getByRole("region", { name: "Other AI apps" });
+    await part.getByRole("switch", { name: "Other AI apps may read Kitchen" }).click();
+    await part.getByText("What they have read").scrollIntoViewIfNeeded();
+    expect.soft(await problems(app.page)).toEqual([]);
+    await app.page.screenshot({ path: info.outputPath("other-apps.png") });
+    await part.getByRole("button", { name: "Show", exact: true }).click();
+    await app.page.getByText("Got 1 idea").click();
+    expect.soft(await problems(app.page)).toEqual([]);
+    await app.page.screenshot({ path: info.outputPath("app-reads.png") });
+  });
+
   test(`what was made is readable in the ${colorScheme} theme`, async ({ app }, info) => {
     await app.open();
     await app.page.emulateMedia({ colorScheme, reducedMotion: "reduce" });

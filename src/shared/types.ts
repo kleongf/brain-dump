@@ -402,6 +402,26 @@ export interface AppUpdate {
   now: UpdateState;
 }
 
+/** One time that another AI app read something. */
+export interface AppRead {
+  id: string;
+  /** What the app calls itself. */
+  app: string;
+  at: number;
+  /** What it wanted, in words. */
+  asked: string;
+  /** What it got to see, if only by title. The titles are those of that time. */
+  ideas: { id: string; title: string }[];
+}
+
+/** What connects another AI app, to be pasted there. */
+export interface AppSetup {
+  /** A command for the terminal. */
+  claudeCode: string;
+  /** For the file in which most other apps list their MCP servers. */
+  other: string;
+}
+
 /** Everything the window can ask the main process to do. */
 export interface BrainApi {
   getSettings(): Promise<Settings>;
@@ -494,6 +514,13 @@ export interface BrainApi {
   getSinceLast(): Promise<SinceLast | null>;
   /** They are back after being away for a while. */
   onBack(listener: () => void): () => void;
+  /** What other AI apps have read, newest first. */
+  listAppReads(): Promise<AppRead[]>;
+  onAppReads(listener: () => void): () => void;
+  clearAppReads(): Promise<void>;
+  getAppSetup(): Promise<AppSetup>;
+  /** Hands an extension to the Claude app, which asks whether to install it. */
+  addToClaude(): Promise<void>;
 
   previewExport(spaceId: SpaceId, options: ExportOptions): Promise<ExportPreview>;
   /** Lets the user pick where to save it. False if they changed their mind. */

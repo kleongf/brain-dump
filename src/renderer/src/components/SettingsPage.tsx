@@ -17,6 +17,7 @@ import { keysOf, problemWith, showKeys } from "../keys";
 import { changeSettings, useSettings } from "../settings";
 import { setSettingsOpen } from "../store";
 import LookingUp from "./LookingUp";
+import OtherApps from "./OtherApps";
 import PageFrame from "./PageFrame";
 import Part from "./Part";
 import { Choices, Row, Rows, Toggle } from "./SettingControls";
@@ -38,6 +39,7 @@ export default function SettingsPage() {
       <Appearance />
       <Writing />
       <LookingUp />
+      <OtherApps />
       <Shortcuts />
       <Updates />
     </PageFrame>
